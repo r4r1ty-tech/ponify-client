@@ -1,8 +1,10 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsDjSection.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import com.varuna.rustify.ui.theme.SpotikPalette
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,11 +56,11 @@ import org.jetbrains.compose.resources.stringResource
 // Health dot color (same scheme as the DJ model latency indicator).
 private fun voiceDotColor(l: com.varuna.rustify.dj.DjProviders.Latency?): Color =
     when (l ?: com.varuna.rustify.dj.DjProviders.Latency.UNKNOWN) {
-        com.varuna.rustify.dj.DjProviders.Latency.FAST -> AccentColor
-        com.varuna.rustify.dj.DjProviders.Latency.OK -> Color(0xFFFFC107)
+        com.varuna.rustify.dj.DjProviders.Latency.FAST -> SpotikPalette.current.primary
+        com.varuna.rustify.dj.DjProviders.Latency.OK -> SpotikPalette.current.tertiary
         com.varuna.rustify.dj.DjProviders.Latency.SLOW -> Color(0xFFFF7043)
-        com.varuna.rustify.dj.DjProviders.Latency.DOWN -> Color(0xFFE53935)
-        else -> Color.Gray
+        com.varuna.rustify.dj.DjProviders.Latency.DOWN -> SpotikPalette.current.error
+        else -> SpotikPalette.current.onSurfaceVariant
     }
 
 /**
@@ -98,7 +100,7 @@ fun DjSettingsSection() {
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // AI provider: free/keyless list plus a latency indicator and add/remove controls.
-                        Text(stringResource(Res.string.settings_dj_provider), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(Res.string.settings_dj_provider), color = SpotikPalette.current.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.height(6.dp))
                         var providersVersion by remember { mutableIntStateOf(0) }
                         val djProviders = remember(providersVersion) { com.varuna.rustify.dj.DjProviders.visibleProviders(platform) }
@@ -125,19 +127,19 @@ fun DjSettingsSection() {
                                 RadioButton(
                                     selected = djSelectedId == p.id,
                                     onClick = null,
-                                    colors = RadioButtonDefaults.colors(selectedColor = AccentColor)
+                                    colors = RadioButtonDefaults.colors(selectedColor = SpotikPalette.current.primary)
                                 )
                                 Spacer(modifier = Modifier.padding(start = 8.dp))
                                 val dotColor = when (djLatencies[p.id] ?: com.varuna.rustify.dj.DjProviders.Latency.UNKNOWN) {
-                                    com.varuna.rustify.dj.DjProviders.Latency.FAST -> AccentColor
-                                    com.varuna.rustify.dj.DjProviders.Latency.OK -> Color(0xFFFFC107)
+                                    com.varuna.rustify.dj.DjProviders.Latency.FAST -> SpotikPalette.current.primary
+                                    com.varuna.rustify.dj.DjProviders.Latency.OK -> SpotikPalette.current.tertiary
                                     com.varuna.rustify.dj.DjProviders.Latency.SLOW -> Color(0xFFFF7043)
-                                    com.varuna.rustify.dj.DjProviders.Latency.DOWN -> Color(0xFFE53935)
-                                    else -> Color.Gray
+                                    com.varuna.rustify.dj.DjProviders.Latency.DOWN -> SpotikPalette.current.error
+                                    else -> SpotikPalette.current.onSurfaceVariant
                                 }
                                 Text("●", color = dotColor, fontSize = 12.sp)
                                 Spacer(modifier = Modifier.padding(start = 8.dp))
-                                Text(p.label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                Text(p.label, color = SpotikPalette.current.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                 TextButton(onClick = {
                                     com.varuna.rustify.dj.DjProviders.removeProvider(platform, p)
                                     providersVersion++
@@ -148,7 +150,7 @@ fun DjSettingsSection() {
                         }
                         var showAddProvider by remember { mutableStateOf(false) }
                         TextButton(onClick = { showAddProvider = true }) {
-                            Text(stringResource(Res.string.settings_dj_add_provider), color = AccentColor)
+                            Text(stringResource(Res.string.settings_dj_add_provider), color = SpotikPalette.current.primary)
                         }
                         if (showAddProvider) {
                             var npLabel by remember { mutableStateOf("") }
@@ -163,7 +165,7 @@ fun DjSettingsSection() {
                                             com.varuna.rustify.dj.DjProviders.addCustom(platform, npLabel, npUrl, npModel, npKey)
                                             showAddProvider = false; providersVersion++
                                         }
-                                    }) { Text(stringResource(Res.string.settings_dj_add_provider), color = AccentColor) }
+                                    }) { Text(stringResource(Res.string.settings_dj_add_provider), color = SpotikPalette.current.primary) }
                                 },
                                 dismissButton = { TextButton(onClick = { showAddProvider = false }) { Text(stringResource(Res.string.common_cancel)) } },
                                 title = { Text(stringResource(Res.string.settings_dj_add_provider)) },
@@ -183,10 +185,10 @@ fun DjSettingsSection() {
 
                         Spacer(modifier = Modifier.height(12.dp))
                         val djFieldColors = TextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedContainerColor = AppBackground,
-                            unfocusedContainerColor = AppBackground
+                            focusedTextColor = SpotikPalette.current.onSurface,
+                            unfocusedTextColor = SpotikPalette.current.onSurface,
+                            focusedContainerColor = SpotikPalette.current.surface,
+                            unfocusedContainerColor = SpotikPalette.current.surface
                         )
                         OutlinedTextField(
                             value = djApiBaseUrl,
@@ -225,16 +227,16 @@ fun DjSettingsSection() {
 
                     // DJ voice (hybrid: native TTS plus an optional cloud endpoint).
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(stringResource(Res.string.settings_dj_voice), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(Res.string.settings_dj_voice), color = SpotikPalette.current.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     // Said, not hidden: the settings stay, and apply once there is a voice.
                     if (!services.can(com.varuna.rustify.ui.AppServices.Feature.DJ_VOICE)) {
                         Hint(stringResource(Res.string.settings_dj_voice_none), Modifier.padding(top = 4.dp))
                     }
                     val djVoiceFieldColors = TextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedContainerColor = AppBackground,
-                        unfocusedContainerColor = AppBackground
+                        focusedTextColor = SpotikPalette.current.onSurface,
+                        unfocusedTextColor = SpotikPalette.current.onSurface,
+                        focusedContainerColor = SpotikPalette.current.surface,
+                        unfocusedContainerColor = SpotikPalette.current.surface
                     )
                     var djVoiceEnabled by remember { mutableStateOf(prefs.getBoolean(com.varuna.rustify.dj.DjSettings.KEY_VOICE_ENABLED, true)) }
                     var djVoiceLang by remember { mutableStateOf(prefs.getString(com.varuna.rustify.dj.DjSettings.KEY_VOICE_LANG) ?: "") }
@@ -247,7 +249,7 @@ fun DjSettingsSection() {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(stringResource(Res.string.settings_dj_voice_enabled), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(stringResource(Res.string.settings_dj_voice_enabled), color = SpotikPalette.current.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Switch(
                             checked = djVoiceEnabled,
                             onCheckedChange = {
@@ -523,17 +525,17 @@ fun DjSettingsSection() {
                             voice.preview(onDone = { previewLoading = false })
                         },
                         enabled = !previewLoading,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotikPalette.current.primary, contentColor = SpotikPalette.current.onPrimary),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (previewLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.Black
+                                color = SpotikPalette.current.onPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(Res.string.common_loading), color = Color.Black, fontSize = 14.sp)
+                            Text(stringResource(Res.string.common_loading), color = SpotikPalette.current.onPrimary, fontSize = 14.sp)
                         } else {
                             Icon(
                                 Icons.Filled.PlayArrow,

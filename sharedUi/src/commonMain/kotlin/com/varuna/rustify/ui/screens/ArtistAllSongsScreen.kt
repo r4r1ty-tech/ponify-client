@@ -1,7 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,7 +52,7 @@ fun ArtistAllSongsScreen(
     onShufflePlay: (List<FullTrack>) -> Unit = {},
     currentTrackId: String?,
 ) {
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
     val tracks = spotifyRepo.artistAllTracksLive(artistId)
     val loading = spotifyRepo.isArtistAllLoading(artistId)
     val listState = rememberLazyListState()
@@ -61,14 +61,14 @@ fun ArtistAllSongsScreen(
 
     Scaffold(
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        containerColor = AppBackground,
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                title = { Text(artistName, color = Color.White, maxLines = 1, fontWeight = FontWeight.Bold) },
+                title = { Text(artistName, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = {
@@ -79,7 +79,7 @@ fun ArtistAllSongsScreen(
                         Icon(Icons.Default.PlayArrow, contentDescription = stringResource(Res.string.match_play), tint = green)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -87,13 +87,13 @@ fun ArtistAllSongsScreen(
             if (tracks.isEmpty() && loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = green) }
             } else if (tracks.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.common_no_tracks), color = Color.Gray) }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.common_no_tracks), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     item {
                         Text(
                             if (tracks.size == 1) stringResource(Res.string.songs_count_one) else stringResource(Res.string.songs_count, tracks.size),
-                            color = Color.Gray, fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }

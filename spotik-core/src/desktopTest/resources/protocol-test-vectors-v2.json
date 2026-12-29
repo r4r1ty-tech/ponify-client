@@ -1,0 +1,1076 @@
+{
+  "version": 2,
+  "description": "Spotik reducer test vectors for protocol v2 (album_completion). Each case applies ops (full stored op shape) with Reduce and must match expected_snapshot exactly, including album_completion:null where unset. Reduction is order-independent; tie-break is max(ts, device_id, op_id) per field. See docs/protocol.md.",
+  "cases": [
+    {
+      "name": "add_with_album_completion_and_extended_fields",
+      "description": "v2 add with extended track fields and canonical album_completion; expected_track_ids sorted",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-v2-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "isrc": "TEST00000001",
+              "title": "Track One",
+              "artists": [
+                "Artist A"
+              ],
+              "album": "Album",
+              "album_artist": "Artist A",
+              "release_date": "2024-01-02",
+              "duration_ms": 180000,
+              "track_no": 1,
+              "disc_no": 1,
+              "path": "Artist A/Album/01 - Track One.flac",
+              "format": "flac",
+              "size_bytes": 12345678,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "source": {
+                "type": "torrent",
+                "infohash": "abc123",
+                "files": [
+                  "x.flac"
+                ],
+                "quality": "flac_16_44100"
+              },
+              "alt_sources": [
+                {
+                  "type": "youtube",
+                  "query": "Artist A Track One",
+                  "quality": "opus_128"
+                }
+              ],
+              "ids": {
+                "spotify_track_id": "sp1",
+                "deezer_id": "dz1"
+              },
+              "contexts": [
+                "liked",
+                "album_complete"
+              ],
+              "album_completion": {
+                "album": "Album",
+                "album_artist": "Artist A",
+                "complete": true,
+                "expected_total": 2,
+                "expected_track_ids": [
+                  "trk_TEST00000002",
+                  "trk_TEST00000001"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 1,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": "TEST00000001",
+            "title": "Track One",
+            "artists": [
+              "Artist A"
+            ],
+            "album": "Album",
+            "album_artist": "Artist A",
+            "release_date": "2024-01-02",
+            "duration_ms": 180000,
+            "track_no": 1,
+            "disc_no": 1,
+            "label": null,
+            "path": "Artist A/Album/01 - Track One.flac",
+            "format": "flac",
+            "size_bytes": 12345678,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": {
+              "files": [
+                "x.flac"
+              ],
+              "infohash": "abc123",
+              "quality": "flac_16_44100",
+              "type": "torrent"
+            },
+            "alt_sources": [
+              {
+                "quality": "opus_128",
+                "query": "Artist A Track One",
+                "type": "youtube"
+              }
+            ],
+            "ids": {
+              "deezer_id": "dz1",
+              "spotify_track_id": "sp1"
+            },
+            "contexts": [
+              "album_complete",
+              "liked"
+            ],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Album",
+              "album_artist": "Artist A",
+              "complete": true,
+              "expected_total": 2,
+              "expected_track_ids": [
+                "trk_TEST00000001",
+                "trk_TEST00000002"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "v1_add_defaults_album_completion_null",
+      "description": "add without album_completion leaves the field null in the snapshot",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-v1-1",
+          "device_id": "laptop",
+          "track_id": "trk_LEGACY000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "isrc": "LEGACY000001",
+              "title": "Legacy Track",
+              "artists": [
+                "Legacy Artist"
+              ],
+              "album": "Legacy Album",
+              "contexts": [
+                "liked"
+              ]
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 1,
+        "tracks": [
+          {
+            "id": "trk_LEGACY000001",
+            "isrc": "LEGACY000001",
+            "title": "Legacy Track",
+            "artists": [
+              "Legacy Artist"
+            ],
+            "album": "Legacy Album",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [
+              "liked"
+            ],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": null,
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_lww_replaces_whole_object",
+      "description": "newer album_completion replaces the whole object (not a field merge); older ts loses",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-lww-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "Track",
+              "album": "Album",
+              "album_completion": {
+                "album": "Album",
+                "album_artist": "Artist A",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TEST00000001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-lww-2",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:01.000Z",
+          "set": {
+            "update": {
+              "album_completion": {
+                "album": "Album Deluxe",
+                "album_artist": null,
+                "complete": false,
+                "expected_total": 2,
+                "expected_track_ids": [
+                  "trk_TEST00000002",
+                  "trk_TEST00000001"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 2,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": null,
+            "title": "Track",
+            "artists": [],
+            "album": "Album",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Album Deluxe",
+              "album_artist": null,
+              "complete": false,
+              "expected_total": 2,
+              "expected_track_ids": [
+                "trk_TEST00000001",
+                "trk_TEST00000002"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:01.000Z",
+            "updated_by": "phone"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_tie_break_device_then_op_id",
+      "description": "ts dominates, then device_id, then op_id, per album_completion field",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-z",
+          "device_id": "zzz",
+          "track_id": "trk_TIE00000001",
+          "ts": "2026-12-29T11:59:59.999Z",
+          "set": {
+            "add": {
+              "title": "Tie",
+              "album_completion": {
+                "album": "Stale",
+                "album_artist": "Z",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TIE00000001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-2",
+          "device_id": "alpha",
+          "track_id": "trk_TIE00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "update": {
+              "album_completion": {
+                "album": "AlphaAlbum",
+                "album_artist": "Alpha",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TIE00000001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 3,
+          "op_id": "op-1",
+          "device_id": "beta",
+          "track_id": "trk_TIE00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "update": {
+              "album_completion": {
+                "album": "BetaAlbum",
+                "album_artist": "Beta",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TIE00000001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 4,
+          "op_id": "op-2",
+          "device_id": "beta",
+          "track_id": "trk_TIE00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "update": {
+              "album_completion": {
+                "album": "BetaAlbum2",
+                "album_artist": "Beta",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TIE00000001"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 4,
+        "tracks": [
+          {
+            "id": "trk_TIE00000001",
+            "isrc": null,
+            "title": "Tie",
+            "artists": [],
+            "album": null,
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "BetaAlbum2",
+              "album_artist": "Beta",
+              "complete": true,
+              "expected_total": 1,
+              "expected_track_ids": [
+                "trk_TIE00000001"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "beta"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_update_null_clears",
+      "description": "update with album_completion:null clears the field by LWW",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-clear-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "Track",
+              "album": "Album",
+              "album_completion": {
+                "album": "Album",
+                "album_artist": "Artist A",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TEST00000001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-clear-2",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:01.000Z",
+          "set": {
+            "update": {
+              "album_completion": null
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 2,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": null,
+            "title": "Track",
+            "artists": [],
+            "album": "Album",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": null,
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:01.000Z",
+            "updated_by": "phone"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_old_null_does_not_override_new_object",
+      "description": "null has an older tuple than a newer object and must not clear it regardless of seq order",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-new",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:01.000Z",
+          "set": {
+            "add": {
+              "title": "Track",
+              "album": "Album",
+              "album_completion": {
+                "album": "Album",
+                "album_artist": "Artist A",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TEST00000001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-old-null",
+          "device_id": "zzz",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "update": {
+              "album_completion": null
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 2,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": null,
+            "title": "Track",
+            "artists": [],
+            "album": "Album",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Album",
+              "album_artist": "Artist A",
+              "complete": true,
+              "expected_total": 1,
+              "expected_track_ids": [
+                "trk_TEST00000001"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:01.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_album_artist_null",
+      "description": "album_completion.album_artist may be null and is emitted as an explicit null key",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-null-artist",
+          "device_id": "laptop",
+          "track_id": "trk_NULLART0001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "Unknown Artist Track",
+              "artists": [
+                "Someone"
+              ],
+              "album": "Unknown Album",
+              "album_completion": {
+                "album": "Unknown Album",
+                "album_artist": null,
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_NULLART0001"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 1,
+        "tracks": [
+          {
+            "id": "trk_NULLART0001",
+            "isrc": null,
+            "title": "Unknown Artist Track",
+            "artists": [
+              "Someone"
+            ],
+            "album": "Unknown Album",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Unknown Album",
+              "album_artist": null,
+              "complete": true,
+              "expected_total": 1,
+              "expected_track_ids": [
+                "trk_NULLART0001"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_compilation_various_artists",
+      "description": "compilation tracks keep different artists/track album_artist but share album_completion with Various Artists",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-comp-1",
+          "device_id": "laptop",
+          "track_id": "trk_COMP00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "Song A",
+              "artists": [
+                "Artist A"
+              ],
+              "album": "Hits",
+              "album_artist": null,
+              "contexts": [
+                "album_complete",
+                "liked"
+              ],
+              "album_completion": {
+                "album": "Hits",
+                "album_artist": "Various Artists",
+                "complete": true,
+                "expected_total": 2,
+                "expected_track_ids": [
+                  "trk_COMP00000001",
+                  "trk_COMP00000002"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-comp-2",
+          "device_id": "laptop",
+          "track_id": "trk_COMP00000002",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "Song B",
+              "artists": [
+                "Artist B"
+              ],
+              "album": "Hits",
+              "album_artist": "Artist B",
+              "contexts": [
+                "album_complete"
+              ],
+              "album_completion": {
+                "album": "Hits",
+                "album_artist": "Various Artists",
+                "complete": true,
+                "expected_total": 2,
+                "expected_track_ids": [
+                  "trk_COMP00000001",
+                  "trk_COMP00000002"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 2,
+        "tracks": [
+          {
+            "id": "trk_COMP00000001",
+            "isrc": null,
+            "title": "Song A",
+            "artists": [
+              "Artist A"
+            ],
+            "album": "Hits",
+            "album_artist": "",
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [
+              "album_complete",
+              "liked"
+            ],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Hits",
+              "album_artist": "Various Artists",
+              "complete": true,
+              "expected_total": 2,
+              "expected_track_ids": [
+                "trk_COMP00000001",
+                "trk_COMP00000002"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          },
+          {
+            "id": "trk_COMP00000002",
+            "isrc": null,
+            "title": "Song B",
+            "artists": [
+              "Artist B"
+            ],
+            "album": "Hits",
+            "album_artist": "Artist B",
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [
+              "album_complete"
+            ],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Hits",
+              "album_artist": "Various Artists",
+              "complete": true,
+              "expected_total": 2,
+              "expected_track_ids": [
+                "trk_COMP00000001",
+                "trk_COMP00000002"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_untouched_by_update_delete_restore",
+      "description": "update of another field, delete and restore do not change album_completion",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-keep-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "Track",
+              "artists": [
+                "Artist A"
+              ],
+              "album": "Album",
+              "album_completion": {
+                "album": "Album",
+                "album_artist": "Artist A",
+                "complete": true,
+                "expected_total": 1,
+                "expected_track_ids": [
+                  "trk_TEST00000001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-keep-2",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:01.000Z",
+          "set": {
+            "update": {
+              "title": "Track Renamed"
+            }
+          }
+        },
+        {
+          "seq": 3,
+          "op_id": "op-keep-3",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:02.000Z",
+          "set": {
+            "deleted": true
+          }
+        },
+        {
+          "seq": 4,
+          "op_id": "op-keep-4",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:03.000Z",
+          "set": {
+            "restore": true
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 4,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": null,
+            "title": "Track Renamed",
+            "artists": [
+              "Artist A"
+            ],
+            "album": "Album",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Album",
+              "album_artist": "Artist A",
+              "complete": true,
+              "expected_total": 1,
+              "expected_track_ids": [
+                "trk_TEST00000001"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:03.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "add_ulid_track_without_isrc",
+      "description": "track without ISRC uses trk_<ULID> id and null isrc field",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-ulid-1",
+          "device_id": "laptop",
+          "track_id": "trk_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "ULID Track",
+              "artists": [
+                "Artist A"
+              ],
+              "album": "Album",
+              "album_artist": "Artist A",
+              "contexts": [
+                "album_complete"
+              ],
+              "album_completion": {
+                "album": "Album",
+                "album_artist": "Artist A",
+                "complete": true,
+                "expected_total": 2,
+                "expected_track_ids": [
+                  "trk_TEST00000001",
+                  "trk_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 1,
+        "tracks": [
+          {
+            "id": "trk_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "isrc": null,
+            "title": "ULID Track",
+            "artists": [
+              "Artist A"
+            ],
+            "album": "Album",
+            "album_artist": "Artist A",
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [
+              "album_complete"
+            ],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Album",
+              "album_artist": "Artist A",
+              "complete": true,
+              "expected_total": 2,
+              "expected_track_ids": [
+                "trk_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "trk_TEST00000001"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "album_completion_canonicalizes_expected_track_ids",
+      "description": "expected_track_ids are sorted and deduplicated on parse; expected_total matches unique count",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-canon-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000002",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "Canonical",
+              "artists": [
+                "Artist A"
+              ],
+              "album": "Album",
+              "album_completion": {
+                "album": "Album",
+                "album_artist": "Artist A",
+                "complete": true,
+                "expected_total": 2,
+                "expected_track_ids": [
+                  "trk_TEST00000002",
+                  "trk_TEST00000001",
+                  "trk_TEST00000002"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 1,
+        "tracks": [
+          {
+            "id": "trk_TEST00000002",
+            "isrc": null,
+            "title": "Canonical",
+            "artists": [
+              "Artist A"
+            ],
+            "album": "Album",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "album_completion": {
+              "album": "Album",
+              "album_artist": "Artist A",
+              "complete": true,
+              "expected_total": 2,
+              "expected_track_ids": [
+                "trk_TEST00000001",
+                "trk_TEST00000002"
+              ]
+            },
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    }
+  ]
+}

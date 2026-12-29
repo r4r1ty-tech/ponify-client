@@ -1,7 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +87,7 @@ fun MatchEditorScreen(
     onBack: () -> Unit,
 ) {
     val platform = com.varuna.rustify.ui.LocalAppPlatform.current
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
 
     // Loaded in a `LaunchedEffect` rather than in the `remember` initialiser: reading it is disk
     // I/O, and a `remember` initialiser runs on the thread that composes, which is the main one.
@@ -145,16 +145,16 @@ fun MatchEditorScreen(
         topBar = {
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(Res.string.match_editor_title), color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(Res.string.match_editor_title), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
-        containerColor = AppBackground
+        containerColor = MaterialTheme.colorScheme.surface
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)
@@ -163,7 +163,7 @@ fun MatchEditorScreen(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { showAdd = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = Color.Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = MaterialTheme.colorScheme.onPrimary),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -178,8 +178,8 @@ fun MatchEditorScreen(
                     label = { Text(stringResource(Res.string.match_editor_search_hint)) },
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedContainerColor = Color(0xFF1E1E1E), unfocusedContainerColor = Color(0xFF1E1E1E),
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         focusedLabelColor = green, focusedIndicatorColor = green
                     )
                 )
@@ -194,7 +194,7 @@ fun MatchEditorScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("${filtered.size} / ${mappings.size} matches", color = Color.Gray, fontSize = 12.sp)
+                Text("${filtered.size} / ${mappings.size} matches", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Spacer(Modifier.height(4.dp))
             }
 
@@ -213,18 +213,18 @@ fun MatchEditorScreen(
                     AsyncImage(
                         model = ft?.album?.images?.firstOrNull()?.url,
                         contentDescription = null,
-                        modifier = Modifier.size(46.dp).background(Color(0xFF222222), RoundedCornerShape(6.dp))
+                        modifier = Modifier.size(46.dp).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp))
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(ft?.name ?: tid, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ft?.name ?: tid, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             ft?.artists?.joinToString(", ") { it.name } ?: "…",
-                            color = Color.Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             "YT: $ytId · " + stringResource(if (isUser) Res.string.match_chosen else Res.string.match_auto),
-                            color = if (isUser) green else Color(0xFF888888), fontSize = 11.sp, maxLines = 1
+                            color = if (isUser) green else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1
                         )
                     }
                     // Play the current match. Resolving goes to the network, so show a spinner while
@@ -263,7 +263,7 @@ fun MatchEditorScreen(
                             durationMs = 0, isrc = "", artists = emptyList(), album = null
                         )
                     }) {
-                        Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.match_edit), tint = Color.White)
+                        Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.match_edit), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     // Delete.
                     IconButton(onClick = { editorScope.launch { MatchStore.remove(platform.filesDir, audioPlayerService, tid); mappings = MatchStore.readAll(platform.filesDir).toList() } }) {
@@ -277,7 +277,7 @@ fun MatchEditorScreen(
                     Text(
                         if (mappings.isEmpty()) stringResource(Res.string.match_none_saved)
                         else stringResource(Res.string.match_none_found),
-                        color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 24.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(vertical = 24.dp)
                     )
                 }
             }
@@ -318,7 +318,7 @@ private fun SongPickerDialog(
     onDismiss: () -> Unit,
     onPick: (FullTrack) -> Unit,
 ) {
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<FullTrack>>(emptyList()) }
@@ -335,8 +335,8 @@ private fun SongPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
-        title = { Text(stringResource(Res.string.match_editor_find_song), color = Color.White) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text(stringResource(Res.string.match_editor_find_song), color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 OutlinedTextField(
@@ -348,7 +348,7 @@ private fun SongPickerDialog(
                 )
                 Button(
                     onClick = { search() },
-                    colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = Color.Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = MaterialTheme.colorScheme.onPrimary),
                     modifier = Modifier.padding(top = 8.dp).align(Alignment.End)
                 ) { Text(stringResource(Res.string.common_search)) }
                 Spacer(Modifier.height(8.dp))
@@ -361,16 +361,16 @@ private fun SongPickerDialog(
                             AsyncImage(
                                 model = t.album?.images?.firstOrNull()?.url,
                                 contentDescription = null,
-                                modifier = Modifier.size(42.dp).background(Color(0xFF222222), RoundedCornerShape(6.dp))
+                                modifier = Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp))
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(t.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t.artists.joinToString(", ") { it.name }, color = Color.Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.artists.joinToString(", ") { it.name }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    if (searching) item { Text(stringResource(Res.string.common_searching), color = Color.Gray, modifier = Modifier.padding(8.dp)) }
+                    if (searching) item { Text(stringResource(Res.string.common_searching), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp)) }
                 }
             }
         },

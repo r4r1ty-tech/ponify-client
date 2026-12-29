@@ -2,6 +2,7 @@
 package com.varuna.rustify.desktop
 
 import com.varuna.rustify.bridge.effectiveCoverUrl
+import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.engine.MediaRequest
 import com.varuna.rustify.engine.QueuePlayer
 import com.varuna.rustify.engine.SystemMediaControls
@@ -21,7 +22,7 @@ object MediaKeys {
     private const val POSITION_EVERY_MS = 2_000L
 
     suspend fun run(player: QueuePlayer, windowHandle: Long, onRaise: () -> Unit, onQuit: () -> Unit) = coroutineScope {
-        if (!SystemMediaControls.start("Rustify", windowHandle)) return@coroutineScope
+        if (!SystemMediaControls.start(SpotikMode.APP_NAME, windowHandle)) return@coroutineScope
 
         launch {
             var lastTrack: String? = null

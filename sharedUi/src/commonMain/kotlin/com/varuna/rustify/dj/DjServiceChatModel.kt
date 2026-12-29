@@ -1,6 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/dj/DjServiceChatModel.kt
 package com.varuna.rustify.dj
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -67,7 +69,7 @@ class DjServiceChatModel(private val platform: AppPlatform, override val device:
 
     @Composable
     override fun SetupPanel() {
-        Text(stringResource(Res.string.chat_no_service), color = Color.Gray, fontSize = 13.sp)
+        Text(stringResource(Res.string.chat_no_service), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
     }
 
     // Never asked: [supportsImages] is false.

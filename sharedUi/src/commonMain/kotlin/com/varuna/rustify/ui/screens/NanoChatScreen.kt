@@ -1,7 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,7 +111,7 @@ fun NanoChatScreen(
     val platform = com.varuna.rustify.ui.LocalAppPlatform.current
     val services = com.varuna.rustify.ui.LocalAppServices.current
     val scope = rememberCoroutineScope()
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
     val ready = chat.isReady()
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var input by remember { mutableStateOf("") }
@@ -219,30 +219,30 @@ fun NanoChatScreen(
     }
 
     Scaffold(
-        containerColor = AppBackground,
+        containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0),
                 title = {
                     Column {
-                        Text(stringResource(chat.title), color = Color.White)
-                        Text(chat.subtitle(), color = Color.Gray, fontSize = 12.sp)
+                        Text(stringResource(chat.title), color = MaterialTheme.colorScheme.onSurface)
+                        Text(chat.subtitle(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = {
                     if (messages.isNotEmpty() && !busy) {
                         IconButton(onClick = { messages.clear() }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = stringResource(Res.string.nano_chat_clear), tint = Color.White)
+                            Icon(Icons.Default.DeleteSweep, contentDescription = stringResource(Res.string.nano_chat_clear), tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -259,13 +259,13 @@ fun NanoChatScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
             ) {
                 if (messages.isEmpty()) {
-                    item { Text(stringResource(chat.intro), color = Color.Gray, fontSize = 14.sp) }
+                    item { Text(stringResource(chat.intro), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
                     // What this model cannot do, said where the photo button and the speed would be missed.
                     if (!chat.supportsImages) {
-                        item { Text(stringResource(Res.string.chat_no_images), color = Color.Gray, fontSize = 12.sp) }
+                        item { Text(stringResource(Res.string.chat_no_images), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
                     }
                     if (!chat.countsTokens) {
-                        item { Text(stringResource(Res.string.chat_no_token_count), color = Color.Gray, fontSize = 12.sp) }
+                        item { Text(stringResource(Res.string.chat_no_token_count), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
                     }
                 }
                 items(messages) { m ->
@@ -277,31 +277,31 @@ fun NanoChatScreen(
                     Image(bmp, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)))
                     IconButton(onClick = { image = null }) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.nano_chat_remove_image), tint = Color.Gray)
+                        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.nano_chat_remove_image), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (pickImage != null) {
                     IconButton(onClick = { pickImage() }, enabled = !busy) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = stringResource(Res.string.nano_chat_attach), tint = Color.LightGray)
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = stringResource(Res.string.nano_chat_attach), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text(stringResource(Res.string.nano_chat_hint), color = Color.Gray) },
+                    placeholder = { Text(stringResource(Res.string.nano_chat_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.weight(1f),
                     maxLines = 4,
                     colors = TextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedContainerColor = Color(0xFF242424), unfocusedContainerColor = Color(0xFF242424),
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         cursorColor = green
                     )
                 )
                 IconButton(onClick = { send() }, enabled = !busy && input.isNotBlank() && ready) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(Res.string.nano_chat_send),
-                        tint = if (!busy && input.isNotBlank()) green else Color.Gray)
+                        tint = if (!busy && input.isNotBlank()) green else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -315,7 +315,7 @@ private fun Bubble(m: ChatMessage, green: Color, onPlay: (FullTrack) -> Unit, on
             Modifier
                 .widthIn(max = 320.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (m.fromUser) Color(0xFF1F3A2A) else Color(0xFF242424))
+                .background(if (m.fromUser) Color(0xFF1F3A2A) else MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(12.dp)
         ) {
             m.image?.let {
@@ -323,7 +323,7 @@ private fun Bubble(m: ChatMessage, green: Color, onPlay: (FullTrack) -> Unit, on
                     modifier = Modifier.size(160.dp).clip(RoundedCornerShape(8.dp)))
                 Spacer(Modifier.height(6.dp))
             }
-            Text(if (m.fromUser) androidx.compose.ui.text.AnnotatedString(m.text) else simpleMarkdown(m.text.ifEmpty { "…" }), color = Color.White, fontSize = 15.sp)
+            Text(if (m.fromUser) androidx.compose.ui.text.AnnotatedString(m.text) else simpleMarkdown(m.text.ifEmpty { "…" }), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
             m.done?.let { Text(it, color = green, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
             m.tracks.forEach { t ->
                 Row(
@@ -334,11 +334,11 @@ private fun Bubble(m: ChatMessage, green: Color, onPlay: (FullTrack) -> Unit, on
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = green, modifier = Modifier.size(20.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                        Text(t.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text(t.artists.joinToString(", ") { it.name }, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+                        Text(t.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(t.artists.joinToString(", ") { it.name }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
                     }
                     IconButton(onClick = { onQueue(t) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.nano_chat_add_to_queue), tint = Color.LightGray)
+                        Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.nano_chat_add_to_queue), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

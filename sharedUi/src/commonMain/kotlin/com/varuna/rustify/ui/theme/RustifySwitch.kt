@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.theme
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
@@ -14,10 +15,10 @@ import androidx.compose.ui.graphics.Color
 object RustifySwitch {
     @Composable
     fun colors(): SwitchColors = SwitchDefaults.colors(
-        checkedThumbColor = Color.White,
-        checkedTrackColor = AccentColor,
-        uncheckedThumbColor = Color(0xFFB3B3B3),
-        uncheckedTrackColor = Color(0xFF3E3E3E),
-        uncheckedBorderColor = Color(0xFF3E3E3E)
+        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+        checkedTrackColor = MaterialTheme.colorScheme.primary,
+        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        uncheckedBorderColor = MaterialTheme.colorScheme.outline
     )
 }

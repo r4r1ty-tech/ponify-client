@@ -1,7 +1,10 @@
 // sharedUi/src/desktopMain/kotlin/com/varuna/rustify/ui/DesktopLocalDjPanel.kt
 package com.varuna.rustify.ui
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,7 +67,7 @@ import com.varuna.rustify.ui.resources.settings_dj_local_rescan
 import com.varuna.rustify.ui.resources.settings_dj_local_source
 import org.jetbrains.compose.resources.stringResource
 
-private val Green get() = AccentColor
+private val Green get() = SpotikPalette.current.primary
 
 /**
  * The desktop's panel under the DJ's "local" mode: which model servers are running on this
@@ -87,8 +90,8 @@ internal fun DesktopLocalDjPanel(platform: AppPlatform, manager: LocalModelManag
     Column {
         val found = servers
         when {
-            found == null -> Text(stringResource(Res.string.settings_dj_local_detecting), color = Color.Gray, fontSize = 12.sp)
-            found.isEmpty() -> Text(stringResource(Res.string.settings_dj_local_none), color = Color.Gray, fontSize = 12.sp)
+            found == null -> Text(stringResource(Res.string.settings_dj_local_detecting), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            found.isEmpty() -> Text(stringResource(Res.string.settings_dj_local_none), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             else -> Text(
                 stringResource(Res.string.settings_dj_local_found, found.joinToString(", ") { "${it.kind.label} (${it.address})" }),
                 color = Green,
@@ -97,7 +100,7 @@ internal fun DesktopLocalDjPanel(platform: AppPlatform, manager: LocalModelManag
         }
 
         Spacer(Modifier.height(10.dp))
-        Text(stringResource(Res.string.settings_dj_local_source), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(Res.string.settings_dj_local_source), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         // Every kind, running or not, so a choice whose server has stopped still shows as chosen.
         val options = listOf(LocalLlmSettings.AUTO to stringResource(Res.string.settings_dj_local_auto)) +
             LocalLlmDetector.PROBED.map { kind ->
@@ -121,9 +124,9 @@ internal fun DesktopLocalDjPanel(platform: AppPlatform, manager: LocalModelManag
         val server = found?.firstOrNull { it.kind == target?.kind } ?: found?.firstOrNull { it.kind.code == source }
         if (server != null) {
             Spacer(Modifier.height(10.dp))
-            Text(stringResource(Res.string.settings_dj_local_model), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(Res.string.settings_dj_local_model), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (server.models.isEmpty()) {
-                Text(stringResource(Res.string.settings_dj_local_no_models), color = Color.Gray, fontSize = 12.sp)
+                Text(stringResource(Res.string.settings_dj_local_no_models), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             server.models.forEach { m ->
                 Choice(selected = m == target?.model, label = m) {
@@ -151,8 +154,8 @@ private fun ManagedModel(prefs: com.varuna.rustify.platform.KeyValueStore, manag
     val downloaded = remember(status) { LocalModelCatalog.MODELS.filter { manager.isDownloaded(it) }.toSet() }
 
     Spacer(Modifier.height(14.dp))
-    Text(stringResource(Res.string.settings_dj_local_managed), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    Text(stringResource(Res.string.settings_dj_local_managed_desc), color = Color.Gray, fontSize = 12.sp)
+    Text(stringResource(Res.string.settings_dj_local_managed), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(Res.string.settings_dj_local_managed_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     val onDisk = stringResource(Res.string.settings_dj_local_on_disk)
     LocalModelCatalog.MODELS.forEach { m ->
         val label = stringResource(Res.string.settings_dj_local_model_size, m.label, formatBytes(m.sizeBytes)) +
@@ -170,38 +173,38 @@ private fun ManagedModel(prefs: com.varuna.rustify.platform.KeyValueStore, manag
     when (val s = status) {
         is LocalModelManager.Status.Downloading -> {
             val progress = if (s.total > 0) " ${formatBytes(s.done)} / ${formatBytes(s.total)}" else " ${formatBytes(s.done)}"
-            Text(stringResource(Res.string.settings_dj_local_downloading_what, s.what, progress), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.settings_dj_local_downloading_what, s.what, progress), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             if (s.total > 0) {
                 LinearProgressIndicator(
                     progress = { (s.done.toFloat() / s.total).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     color = Green,
-                    trackColor = Color.Gray.copy(alpha = 0.3f),
+                    trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                 )
             }
         }
         is LocalModelManager.Status.Unpacking ->
-            Text(stringResource(Res.string.settings_dj_local_unpacking, s.what), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.settings_dj_local_unpacking, s.what), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         is LocalModelManager.Status.Starting ->
-            Text(stringResource(Res.string.settings_dj_local_starting, s.what), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.settings_dj_local_starting, s.what), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         is LocalModelManager.Status.Running ->
             Text(stringResource(Res.string.settings_dj_local_running, s.address, "${s.model.label}, ${s.backend}"), color = Green, fontSize = 12.sp)
         is LocalModelManager.Status.Failed ->
-            Text(stringResource(Res.string.settings_dj_local_failed, s.message), color = Color(0xFFE57373), fontSize = 12.sp)
+            Text(stringResource(Res.string.settings_dj_local_failed, s.message), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         LocalModelManager.Status.Idle -> if (build != null) {
-            Text(stringResource(Res.string.settings_dj_local_installed, build.tag, build.backend), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.settings_dj_local_installed, build.tag, build.backend), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
     }
 
     val running = status as? LocalModelManager.Status.Running
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
-            busy -> TextButton(onClick = { manager.cancel() }) { Text(stringResource(Res.string.cancel), color = Color.White) }
+            busy -> TextButton(onClick = { manager.cancel() }) { Text(stringResource(Res.string.cancel), color = MaterialTheme.colorScheme.onSurface) }
             running != null && running.model == chosen ->
-                TextButton(onClick = { manager.stop() }) { Text(stringResource(Res.string.settings_dj_local_stop), color = Color.White) }
+                TextButton(onClick = { manager.stop() }) { Text(stringResource(Res.string.settings_dj_local_stop), color = MaterialTheme.colorScheme.onSurface) }
             else -> Button(
                 onClick = { manager.start(chosen) },
-                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = MaterialTheme.colorScheme.onPrimary),
             ) {
                 Text(
                     stringResource(if (build != null && chosen in downloaded) Res.string.settings_dj_local_start else Res.string.settings_dj_local_get),
@@ -211,7 +214,7 @@ private fun ManagedModel(prefs: com.varuna.rustify.platform.KeyValueStore, manag
         }
         if (chosen in downloaded && !busy && running?.model != chosen) {
             TextButton(onClick = { manager.deleteModel(chosen) }) {
-                Text(stringResource(Res.string.settings_dj_local_delete), color = Color.Gray)
+                Text(stringResource(Res.string.settings_dj_local_delete), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -232,6 +235,6 @@ private fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
     ) {
         RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Green))
         Spacer(Modifier.padding(start = 8.dp))
-        Text(label, color = Color.White, fontSize = 14.sp)
+        Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
     }
 }

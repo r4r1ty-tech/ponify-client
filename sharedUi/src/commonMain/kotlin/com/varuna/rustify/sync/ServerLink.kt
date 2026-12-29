@@ -1,5 +1,6 @@
 package com.varuna.rustify.sync
 
+import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.platform.httpClient
 import com.varuna.rustify.util.parseObject
 import io.ktor.client.plugins.HttpTimeout
@@ -88,6 +89,7 @@ object ServerLink {
     }
 
     suspend fun link(address: String, user: String, password: String, spDc: String): Outcome {
+        if (!SpotikMode.SERVER_LINK) return Outcome.Failed("disabled in ${SpotikMode.APP_NAME}")
         val base = normalise(address) ?: return Outcome.BadAddress
         if (!mayCarryCookie(base)) return Outcome.Insecure
         return try {

@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.components
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,11 +47,11 @@ fun TrackCreditsDialog(
         credits = runCatching { spotifyRepo.getTrackCredits(trackId) }.getOrNull()
         failed = credits == null
     }
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF282828),
-        title = { Text(stringResource(Res.string.track_menu_credits), color = Color.White) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(Res.string.track_menu_credits), color = MaterialTheme.colorScheme.onSurface) },
         text = {
             val c = credits
             when {
@@ -70,8 +71,8 @@ fun TrackCreditsDialog(
                                     .padding(vertical = 6.dp)
                             ) {
                                 androidx.compose.foundation.layout.Column {
-                                    Text(p.name, color = if (id != null) Color.White else Color.LightGray, fontSize = 15.sp)
-                                    if (p.role.isNotEmpty()) Text(p.role, color = Color.Gray, fontSize = 12.sp)
+                                    Text(p.name, color = if (id != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                                    if (p.role.isNotEmpty()) Text(p.role, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -79,11 +80,11 @@ fun TrackCreditsDialog(
                     if (c.sources.isNotEmpty()) item {
                         Text(
                             stringResource(Res.string.track_credits_source, c.sources.joinToString(", ")),
-                            color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp)
                         )
                     }
                 }
-                failed || c != null -> Text(stringResource(Res.string.track_credits_none), color = Color.Gray)
+                failed || c != null -> Text(stringResource(Res.string.track_credits_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = green)
                 }

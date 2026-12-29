@@ -1,6 +1,5 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.runtime.rememberUpdatedState
 import com.varuna.rustify.player.QueueRowKeys
 import androidx.compose.foundation.background
@@ -84,8 +83,8 @@ fun QueueBottomSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
-        contentColor = Color.White
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -107,13 +106,13 @@ fun QueueBottomSheet(
                         text = stringResource(Res.string.queue_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
-                    activeQueue?.let { Text(it, color = AccentColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    activeQueue?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 IconButton(onClick = { showSaveQueue = true }, enabled = playerState.queue.isNotEmpty()) {
-                    Icon(Icons.Default.Save, contentDescription = stringResource(Res.string.queue_save_as), tint = Color.White)
+                    Icon(Icons.Default.Save, contentDescription = stringResource(Res.string.queue_save_as), tint = MaterialTheme.colorScheme.onSurface)
                 }
                 IconButton(onClick = { showSavedQueues = true }) {
-                    Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(Res.string.queue_saved), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(Res.string.queue_saved), tint = MaterialTheme.colorScheme.onSurface)
                 }
                 val devices by com.varuna.rustify.devices.MyDevices.ui.collectAsState()
                 if (devices.on) {
@@ -122,7 +121,7 @@ fun QueueBottomSheet(
                         Icon(
                             Icons.Default.Devices,
                             contentDescription = stringResource(Res.string.my_devices),
-                            tint = if (devices.others.isNotEmpty()) AccentColor else Color.White
+                            tint = if (devices.others.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
                     if (showDevices) MyDevicesDialog(onDismiss = { showDevices = false })
@@ -133,7 +132,7 @@ fun QueueBottomSheet(
                     Icon(
                         Icons.Default.Groups,
                         contentDescription = stringResource(Res.string.jam_title),
-                        tint = if (LocalAppServices.current.inJam()) AccentColor else Color.White
+                        tint = if (LocalAppServices.current.inJam()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
                 if (showJam) LocalAppServices.current.JamDialog(onDismiss = { showJam = false })
@@ -169,7 +168,7 @@ fun QueueBottomSheet(
                     title = { Text(stringResource(Res.string.queue_saved)) },
                     text = {
                         if (savedQueues.isEmpty()) {
-                            Text(stringResource(Res.string.queue_saved_empty), color = Color.Gray)
+                            Text(stringResource(Res.string.queue_saved_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                                 items(savedQueues.size, key = { savedQueues[it].name }) { i ->
@@ -187,16 +186,16 @@ fun QueueBottomSheet(
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 q.name,
-                                                color = if (q.name == activeQueue) AccentColor else Color.White,
+                                                color = if (q.name == activeQueue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 pluralStringResource(Res.plurals.track_count, q.tracks.size, q.tracks.size),
-                                                color = Color.Gray, fontSize = 12.sp
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
                                             )
                                         }
                                         IconButton(onClick = { audioPlayerService.deleteSavedQueue(q.name) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.queue_saved_delete), tint = Color.Gray)
+                                            Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.queue_saved_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -213,7 +212,7 @@ fun QueueBottomSheet(
             Text(
                 text = stringResource(Res.string.queue_now_playing),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
             playerState.currentTrack?.let { current ->
@@ -226,7 +225,7 @@ fun QueueBottomSheet(
                     val imgUrl = current.album?.images?.minByOrNull { it.width ?: 999 }?.url
                     Surface(
                         modifier = Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)),
-                        color = Color.DarkGray
+                        color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         if (!imgUrl.isNullOrEmpty()) {
                             AsyncImage(
@@ -238,8 +237,8 @@ fun QueueBottomSheet(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(current.name, fontWeight = FontWeight.SemiBold, color = AccentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(current.artists.joinToString(", ") { it.name }, color = Color.LightGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current.name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current.artists.joinToString(", ") { it.name }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -253,11 +252,11 @@ fun QueueBottomSheet(
                 Text(
                     text = stringResource(Res.string.queue_next_up),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 if (LocalAppPlatform.current.kind != AppPlatform.Kind.WEB) TextButton(onClick = { scope.launch { flow() } }) {
-                    Text(stringResource(Res.string.queue_flow), color = AccentColor, fontSize = 13.sp)
+                    Text(stringResource(Res.string.queue_flow), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                 }
             }
 
@@ -266,9 +265,9 @@ fun QueueBottomSheet(
             LaunchedEffect(removed) { if (removed != null) { kotlinx.coroutines.delay(6_000); removed = null } }
             removed?.let { name ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.queue_removed, name), color = Color.LightGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.queue_removed, name), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     TextButton(onClick = { audioPlayerService.undoRemoval(); removed = null }) {
-                        Text(stringResource(Res.string.undo), color = AccentColor)
+                        Text(stringResource(Res.string.undo), color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -285,7 +284,7 @@ fun QueueBottomSheet(
                     modifier = Modifier.fillMaxWidth().height(100.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(Res.string.queue_empty), color = Color.Gray)
+                    Text(stringResource(Res.string.queue_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 // Drag-to-reorder (4.7), on sh.calvin.reorderable. The hand-written version lived in
@@ -356,14 +355,14 @@ fun QueueBottomSheet(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(Color(0xFFCC2200))
+                                            .background(MaterialTheme.colorScheme.error)
                                             .padding(horizontal = 20.dp),
                                         contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,
                                             contentDescription = stringResource(Res.string.settings_remove),
-                                            tint = Color.White
+                                            tint = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 },
@@ -371,7 +370,7 @@ fun QueueBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(if (isDragging) Color(0xFF2A2A2A) else Color(0xFF1E1E1E))
+                                            .background(if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
                                             .clickable {
                                                 track.id?.let { id ->
                                                     // Pass the row's real position so tapping a repeated
@@ -387,7 +386,7 @@ fun QueueBottomSheet(
                                         Icon(
                                             imageVector = Icons.Default.DragHandle,
                                             contentDescription = stringResource(Res.string.cd_reorder),
-                                            tint = if (isDragging) AccentColor else Color.Gray,
+                                            tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier
                                                 .padding(end = 12.dp)
                                                 .draggableHandle(
@@ -411,7 +410,7 @@ fun QueueBottomSheet(
                                         val imgUrl = track.album?.images?.minByOrNull { it.width ?: 999 }?.url
                                         Surface(
                                             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)),
-                                            color = Color.DarkGray
+                                            color = MaterialTheme.colorScheme.surfaceVariant
                                         ) {
                                             if (!imgUrl.isNullOrEmpty()) {
                                                 AsyncImage(
@@ -423,8 +422,8 @@ fun QueueBottomSheet(
                                         }
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(track.name, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(track.artists.joinToString(", ") { it.name }, color = Color.LightGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(track.name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(track.artists.joinToString(", ") { it.name }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                         // A remote cannot swipe: on a television the row has a button for it.
                                         if (com.varuna.rustify.ui.LocalAppPlatform.current.isTelevision) {
@@ -436,7 +435,7 @@ fun QueueBottomSheet(
                                     removed = track.name
                                                 }
                                             }) {
-                                                Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.settings_remove), tint = Color.Gray)
+                                                Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.settings_remove), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                     }

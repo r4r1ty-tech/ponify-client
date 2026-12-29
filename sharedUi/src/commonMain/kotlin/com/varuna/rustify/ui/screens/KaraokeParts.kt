@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +40,6 @@ import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.child
 import com.varuna.rustify.ui.fullPath
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -75,18 +76,18 @@ internal fun KaraokeBar(modifier: Modifier = Modifier) {
                 Karaoke.State.Impossible -> stringResource(Res.string.karaoke_impossible)
                 is Karaoke.State.Failed -> stringResource(Res.string.karaoke_failed, now.why)
             }
-            if (on && said != null) Text(said, color = Color.LightGray, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+            if (on && said != null) Text(said, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
             if (on && state == Karaoke.State.Ready) {
                 val level by Karaoke.level.collectAsState()
-                Text(stringResource(Res.string.karaoke_voice), color = Color.LightGray, fontSize = 13.sp)
+                Text(stringResource(Res.string.karaoke_voice), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Slider(level * 100f, { Karaoke.setVoice(prefs, it.toInt()) }, valueRange = 0f..100f, modifier = Modifier.weight(1f))
-                Text("${(level * 100).toInt()} %", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.width(44.dp))
+                Text("${(level * 100).toInt()} %", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.width(44.dp))
             }
         }
         AnimatedVisibility(on && (state is Karaoke.State.Working || state == Karaoke.State.FetchingModel)) {
             val part = (state as? Karaoke.State.Working)?.part ?: 0f
-            if (part > 0f) LinearProgressIndicator({ part }, Modifier.fillMaxWidth().padding(vertical = 6.dp), color = AccentColor)
-            else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp), color = AccentColor)
+            if (part > 0f) LinearProgressIndicator({ part }, Modifier.fillMaxWidth().padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary)
+            else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -128,7 +129,7 @@ fun KaraokeSection() {
         Hint(stringResource(Res.string.karaoke_desc, (space / Karaoke.MB_A_MINUTE / 4).toInt()))
         val taken = takenMb ?: 0
         if (taken > 0) TextButton({ scope.launch { trim(0) } }) {
-            Text(stringResource(Res.string.karaoke_clear, taken.toString()), color = AccentColor)
+            Text(stringResource(Res.string.karaoke_clear, taken.toString()), color = MaterialTheme.colorScheme.primary)
         }
     }
 }

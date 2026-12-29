@@ -8,7 +8,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.combinedClickable
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -79,7 +78,7 @@ fun TrackRowItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (chosen) Modifier.background(AccentColor.copy(alpha = 0.16f)) else Modifier)
+            .then(if (chosen) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) else Modifier)
             // While songs are being chosen a tap chooses, everywhere a song is shown.
             .rowClickable(
                 onClick = { if (choosing && TrackSelection.canHold(track)) TrackSelection.toggle(track) else onClick() },
@@ -102,11 +101,11 @@ fun TrackRowItem(
             val heard = isListened && !isCurrentTrack && !choosing
             if (choosing && TrackSelection.canHold(track)) Icon(
                 if (chosen) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, contentDescription = null,
-                tint = if (chosen) AccentColor else Color.Gray, modifier = Modifier.size(20.dp)
+                tint = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
             ) else if (isCurrentTrack) PlayingBars(Modifier.size(16.dp)) else Text(
                 text = index.toString(),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (heard) AccentColor else Color.Gray,
+                color = if (heard) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false
             )
@@ -115,7 +114,7 @@ fun TrackRowItem(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = stringResource(Res.string.track_already_listened),
-                    tint = AccentColor,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(12.dp)
                 )
             }
@@ -137,7 +136,7 @@ fun TrackRowItem(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(4.dp)),
-            color = Color.DarkGray
+            color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             if (!trackImageUrl.isNullOrEmpty()) {
                 SubcomposeAsyncImage(
@@ -168,7 +167,7 @@ fun TrackRowItem(
             Text(
                 text = track.name,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isCurrentTrack) AccentColor else Color.White,
+                color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -182,13 +181,13 @@ fun TrackRowItem(
                     Box(
                         modifier = Modifier
                             .padding(end = 6.dp)
-                            .background(Color.Gray.copy(alpha = 0.6f), RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(2.dp))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "E",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.Black,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.8f
                         )
                     }
@@ -196,7 +195,7 @@ fun TrackRowItem(
                 Text(
                     text = track.artists.joinToString(", ") { it.name },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.LightGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -206,7 +205,7 @@ fun TrackRowItem(
                 Text(
                     text = formatDuration(track.durationMs),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -234,7 +233,7 @@ fun TrackRowItem(
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = stringResource(Res.string.cd_more_options),
-                    tint = Color.LightGray,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -279,13 +278,13 @@ fun SpotifyLikeButton(
             Box(
                 modifier = Modifier
                     .size(22.dp)
-                    .background(AccentColor, CircleShape),
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = stringResource(Res.string.cd_liked),
-                    tint = Color.Black,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -293,7 +292,7 @@ fun SpotifyLikeButton(
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = stringResource(Res.string.cd_like),
-                tint = Color.Gray,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -305,13 +304,13 @@ private fun TrackPlaceholder(track: FullTrack) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Gray),
+            .background(MaterialTheme.colorScheme.onSurfaceVariant),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = track.name.take(1).uppercase(),
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.White
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }

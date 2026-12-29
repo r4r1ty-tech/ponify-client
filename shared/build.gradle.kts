@@ -114,6 +114,14 @@ kotlin {
         }
     }
 }
+// Spotik desktop-only dependency: share the exact token-file implementation with spotik-core's
+// headless CLI (only present in desktop builds; Android/iOS never compile desktopMain).
+if (rootProject.findProject(":spotik-core") != null) {
+    kotlin.sourceSets.getByName("desktopMain").dependencies {
+        implementation(project(":spotik-core"))
+    }
+}
+
 // The desktop's core for the tests that call it, as in :sharedUi: on java.library.path for the test JVM only.
 if (rootProject.findProject(":desktopApp") != null) {
     tasks.matching { it.name == "desktopTest" }.configureEach {

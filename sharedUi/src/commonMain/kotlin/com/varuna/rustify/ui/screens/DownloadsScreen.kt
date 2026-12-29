@@ -15,8 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,32 +80,32 @@ fun DownloadsScreen(
         topBar = {
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(Res.string.home_downloads), color = Color.White) },
+                title = { Text(stringResource(Res.string.home_downloads), color = MaterialTheme.colorScheme.onSurface) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = {
                     if (kept.isNotEmpty() || downloads.any { it.status == DownloadStatus.COMPLETE || it.status == DownloadStatus.ERROR }) {
                         TextButton(onClick = { services.clearCompleted(); RecentDownloads.clear(prefs); kept = emptyList() }) {
-                            Text(stringResource(Res.string.downloads_clear), color = AccentColor)
+                            Text(stringResource(Res.string.downloads_clear), color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     // Custom download by URL: paste any link to choose video/audio qualities.
                     IconButton(onClick = onOpenCustom) {
-                        Icon(Icons.Default.AddLink, contentDescription = stringResource(Res.string.cd_title), tint = AccentColor)
+                        Icon(Icons.Default.AddLink, contentDescription = stringResource(Res.string.cd_title), tint = MaterialTheme.colorScheme.primary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
-        containerColor = AppBackground,
+        containerColor = MaterialTheme.colorScheme.surface,
         modifier = modifier
     ) { innerPadding ->
         if (tasks.isEmpty() && kept.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                Text(stringResource(Res.string.downloads_no_active), color = Color.Gray, style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(Res.string.downloads_no_active), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             }
         } else {
             LazyColumn(
@@ -123,7 +121,7 @@ fun DownloadsScreen(
                 }
                 if (kept.isNotEmpty()) item(key = "recent") {
                     Text(
-                        stringResource(Res.string.downloads_recent), color = Color.White, fontWeight = FontWeight.Bold,
+                        stringResource(Res.string.downloads_recent), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
@@ -144,14 +142,14 @@ private fun DownloadRow(task: DownloadTask, modifier: Modifier, onRetry: (() -> 
         modifier.fillMaxWidth().clickable(enabled = task.track != null, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF282828)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
             val cover = task.track?.effectiveCoverUrl()
             if (cover != null) AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(if (cover == null) Modifier else Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+            Box(if (cover == null) Modifier else Modifier.fillMaxSize().background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                 when (task.status) {
-                    DownloadStatus.COMPLETE -> Icon(Icons.Default.CheckCircle, contentDescription = stringResource(Res.string.track_menu_download_complete), tint = AccentColor)
-                    DownloadStatus.ERROR -> Icon(Icons.Default.Error, contentDescription = stringResource(Res.string.general_error), tint = Color(0xFFFF6B6B))
-                    else -> Icon(Icons.Default.FileDownload, contentDescription = stringResource(Res.string.a11y_downloading), tint = Color.White)
+                    DownloadStatus.COMPLETE -> Icon(Icons.Default.CheckCircle, contentDescription = stringResource(Res.string.track_menu_download_complete), tint = MaterialTheme.colorScheme.primary)
+                    DownloadStatus.ERROR -> Icon(Icons.Default.Error, contentDescription = stringResource(Res.string.general_error), tint = MaterialTheme.colorScheme.error)
+                    else -> Icon(Icons.Default.FileDownload, contentDescription = stringResource(Res.string.a11y_downloading), tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -161,7 +159,7 @@ private fun DownloadRow(task: DownloadTask, modifier: Modifier, onRetry: (() -> 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = task.title,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -170,7 +168,7 @@ private fun DownloadRow(task: DownloadTask, modifier: Modifier, onRetry: (() -> 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = task.artist,
-                    color = Color.LightGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -185,14 +183,14 @@ private fun DownloadRow(task: DownloadTask, modifier: Modifier, onRetry: (() -> 
                             DownloadStatus.RESOLVING -> stringResource(Res.string.track_menu_getting_url)
                             DownloadStatus.DOWNLOADING -> stringResource(Res.string.track_menu_download_progress, task.progress)
                         },
-                        color = AccentColor,
+                        color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
             }
             if (task.status == DownloadStatus.ERROR && task.errorMessage != null) Text(
                 text = task.errorMessage.orEmpty(),
-                color = Color(0xFFFF6B6B),
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -203,17 +201,17 @@ private fun DownloadRow(task: DownloadTask, modifier: Modifier, onRetry: (() -> 
                 LinearProgressIndicator(
                     progress = { if (task.status == DownloadStatus.DOWNLOADING) task.progress / 100f else 0f },
                     modifier = Modifier.fillMaxWidth().height(4.dp),
-                    color = AccentColor,
-                    trackColor = Color(0xFF333333),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
             }
         }
         if (task.status == DownloadStatus.ERROR && onRetry != null) IconButton(onClick = onRetry) {
-            Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.general_retry), tint = Color.White)
+            Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.general_retry), tint = MaterialTheme.colorScheme.onSurface)
         }
         // Stops one that is going, and takes a failed one off the list.
         if (task.status != DownloadStatus.COMPLETE) IconButton(onClick = onCancel) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.cancel), tint = Color.LightGray)
+            Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.cancel), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

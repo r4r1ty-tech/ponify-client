@@ -1,7 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsScrobbleSections.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,7 +64,7 @@ fun ListenBrainzSection() {
             TextButton(onClick = {
                 prefs.remove(lb.PREF_TOKEN); prefs.remove(lb.PREF_USER)
                 token = ""; user = null
-            }) { Text(stringResource(Res.string.settings_listenbrainz_disconnect), color = Color(0xFFCC2200)) }
+            }) { Text(stringResource(Res.string.settings_listenbrainz_disconnect), color = MaterialTheme.colorScheme.error) }
         } else {
             OutlinedTextField(
                 value = token,
@@ -72,7 +73,7 @@ fun ListenBrainzSection() {
                 placeholder = { Text(stringResource(Res.string.settings_listenbrainz_token)) },
                 modifier = Modifier.fillMaxWidth()
             )
-            if (invalid) Text(stringResource(Res.string.settings_listenbrainz_invalid), color = Color(0xFFCC2200), fontSize = 12.sp)
+            if (invalid) Text(stringResource(Res.string.settings_listenbrainz_invalid), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             TextButton(
                 enabled = token.isNotBlank() && !checking,
                 onClick = {
@@ -87,7 +88,7 @@ fun ListenBrainzSection() {
                         }
                     }
                 }
-            ) { Text(stringResource(Res.string.settings_listenbrainz_connect), color = AccentColor) }
+            ) { Text(stringResource(Res.string.settings_listenbrainz_connect), color = MaterialTheme.colorScheme.primary) }
         }
     }
 }
@@ -111,7 +112,7 @@ fun LastFmSection() {
         if (user != null) {
             SettingName(stringResource(Res.string.settings_listenbrainz_connected, user!!))
             TextButton(onClick = { lf.logout(platform); user = null }) {
-                Text(stringResource(Res.string.settings_listenbrainz_disconnect), color = Color(0xFFCC2200))
+                Text(stringResource(Res.string.settings_listenbrainz_disconnect), color = MaterialTheme.colorScheme.error)
             }
         } else {
             @Composable
@@ -128,7 +129,7 @@ fun LastFmSection() {
             field(secret, Res.string.settings_lastfm_secret, secretText = true) { secret = it }
             field(name, Res.string.settings_lastfm_user) { name = it }
             field(password, Res.string.settings_lastfm_password, secretText = true) { password = it }
-            error?.let { Text(it, color = Color(0xFFCC2200), fontSize = 12.sp) }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             TextButton(
                 enabled = !busy && apiKey.isNotBlank() && secret.isNotBlank() && name.isNotBlank() && password.isNotBlank(),
                 onClick = {
@@ -140,7 +141,7 @@ fun LastFmSection() {
                         if (why == null) user = lf.user(platform) else error = why
                     }
                 }
-            ) { Text(stringResource(Res.string.settings_listenbrainz_connect), color = AccentColor) }
+            ) { Text(stringResource(Res.string.settings_listenbrainz_connect), color = MaterialTheme.colorScheme.primary) }
         }
     }
 }

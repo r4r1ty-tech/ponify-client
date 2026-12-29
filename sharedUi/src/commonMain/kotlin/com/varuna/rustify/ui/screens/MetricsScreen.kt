@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -125,11 +127,11 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
         topBar = {
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(Res.string.metrics_title), color = Color.White, fontWeight = FontWeight.Bold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) } },
+                title = { Text(stringResource(Res.string.metrics_title), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = MaterialTheme.colorScheme.onSurface) } },
                 actions = {
                     IconButton(onClick = ::exportHistory) {
-                        Icon(Icons.Default.GetApp, contentDescription = stringResource(Res.string.metrics_export), tint = Color.White)
+                        Icon(Icons.Default.GetApp, contentDescription = stringResource(Res.string.metrics_export), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = {
                         val (from, to) = rangeToFrom(selectedRange)
@@ -138,10 +140,10 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                             it.write(ListeningTracker.topCsv(platform, from, to, kind).encodeToByteArray())
                         }
                     }) {
-                        Icon(Icons.Default.TableChart, contentDescription = stringResource(Res.string.metrics_export_csv), tint = Color.White)
+                        Icon(Icons.Default.TableChart, contentDescription = stringResource(Res.string.metrics_export_csv), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = openHistory) {
-                        Icon(Icons.Default.FileUpload, contentDescription = stringResource(Res.string.metrics_import), tint = Color.White)
+                        Icon(Icons.Default.FileUpload, contentDescription = stringResource(Res.string.metrics_import), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ChartBackground)
@@ -171,17 +173,17 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                     onClick = { recapOf = currentYear() },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(Res.string.recap_open, currentYear()), color = Color.White)
+                    Text(stringResource(Res.string.recap_open, currentYear()), color = MaterialTheme.colorScheme.onSurface)
                 }
                 if (pastYears.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pastYears.forEach { year -> androidx.compose.material3.TextButton(onClick = { recapOf = year }) { Text("$year", color = ChartGreen) } }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.OutlinedButton(onClick = onSmartPlaylists, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.smart_playlists), color = Color.White, maxLines = 1)
+                        Text(stringResource(Res.string.smart_playlists), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                     }
                     androidx.compose.material3.OutlinedButton(onClick = onMinigames, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.minigames), color = Color.White, maxLines = 1)
+                        Text(stringResource(Res.string.minigames), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -197,7 +199,7 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
             }
 
             if (stats.totalPlays == 0 && stats.totalMs == 0L) {
-                item { Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.metrics_empty), color = Color.Gray) } }
+                item { Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.metrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                 return@LazyColumn
             }
 
@@ -210,9 +212,9 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                         Triple(stats.totalPlays.toString(), stringResource(Res.string.metrics_total_plays), ChartGreen),
                         Triple(listened, stringResource(Res.string.metrics_stat_hours), Color(0xFF4FC3F7)),
                         Triple(stats.distinctTracks.toString(), stringResource(Res.string.metrics_stat_tracks), Color(0xFFBA68C8)),
-                        Triple(stats.distinctArtists.toString(), stringResource(Res.string.metrics_stat_artists), Color(0xFFFFB74D)),
+                        Triple(stats.distinctArtists.toString(), stringResource(Res.string.metrics_stat_artists), MaterialTheme.colorScheme.tertiary),
                         Triple(stats.distinctAlbums.toString(), stringResource(Res.string.metrics_stat_albums), Color(0xFF4DB6AC)),
-                        Triple(stats.daysListened.toString(), stringResource(Res.string.metrics_stat_days), Color(0xFFE57373)),
+                        Triple(stats.daysListened.toString(), stringResource(Res.string.metrics_stat_days), MaterialTheme.colorScheme.error),
                         Triple(formatListened(stats.avgPerDayMin * 60_000L), stringResource(Res.string.metrics_stat_avg_day), Color(0xFF90A4AE)),
                         Triple("${stats.completionRate}%", stringResource(Res.string.metrics_stat_completion), Color(0xFFAED581))
                     )
@@ -227,7 +229,7 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                     val sign = if (delta >= 0) "+" else ""
                     Text(
                         stringResource(Res.string.metrics_vs_previous, "$sign$delta%", stats.previousPlays),
-                        color = if (delta >= 0) ChartGreen else Color(0xFFE57373),
+                        color = if (delta >= 0) ChartGreen else MaterialTheme.colorScheme.error,
                         fontSize = 13.sp
                     )
                     Spacer(Modifier.height(16.dp))
@@ -239,7 +241,7 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                 StatGrid(
                     listOf(
                         Triple(stats.currentStreakDays.toString(), stringResource(Res.string.metrics_streak_current), Color(0xFFFF8A65)),
-                        Triple(stats.longestStreakDays.toString(), stringResource(Res.string.metrics_streak_longest), Color(0xFFFFD54F))
+                        Triple(stats.longestStreakDays.toString(), stringResource(Res.string.metrics_streak_longest), MaterialTheme.colorScheme.tertiary)
                     )
                 )
                 Spacer(Modifier.height(20.dp))
@@ -252,14 +254,14 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                     stats.milestones.take(10).forEach { m ->
                         val (color, label) = when (m.tier) {
                             "platinum" -> Color(0xFFE5E4E2) to stringResource(Res.string.metrics_tier_platinum)
-                            "gold" -> Color(0xFFFFD700) to stringResource(Res.string.metrics_tier_gold)
+                            "gold" -> MaterialTheme.colorScheme.tertiary to stringResource(Res.string.metrics_tier_gold)
                             "silver" -> Color(0xFFC0C0C0) to stringResource(Res.string.metrics_tier_silver)
                             else -> Color(0xFFCD7F32) to stringResource(Res.string.metrics_tier_bronze)
                         }
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(12.dp).clip(CircleShape).background(color))
                             Spacer(Modifier.width(10.dp))
-                            Text(m.name, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text(m.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
                             Text("$label · ${m.plays}", color = color, fontSize = 12.sp)
                         }
                     }
@@ -311,7 +313,7 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
             item {
                 SectionTitle(stringResource(Res.string.metrics_by_month))
                 val m = listOf("1","2","3","4","5","6","7","8","9","10","11","12")
-                MiniBarChart(m.mapIndexed { i, l -> l to stats.playsByMonth[i].toFloat() }, Color(0xFFFFB74D))
+                MiniBarChart(m.mapIndexed { i, l -> l to stats.playsByMonth[i].toFloat() }, MaterialTheme.colorScheme.tertiary)
                 Spacer(Modifier.height(20.dp))
             }
 
@@ -332,7 +334,7 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                     Spacer(Modifier.height(12.dp))
                     LineChartView(stats.cumulativePlays.map { it.toFloat() }, Color(0xFF4FC3F7), stringResource(Res.string.metrics_cumulative_plays))
                     Spacer(Modifier.height(12.dp))
-                    LineChartView(stats.minutesPerDay.map { it.toFloat() }, Color(0xFFFFB74D), stringResource(Res.string.metrics_minutes_per_day))
+                    LineChartView(stats.minutesPerDay.map { it.toFloat() }, MaterialTheme.colorScheme.tertiary, stringResource(Res.string.metrics_minutes_per_day))
                     Spacer(Modifier.height(20.dp))
                 }
             }
@@ -358,7 +360,7 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
             }
             val topData = when (selectedTopTab) { 0 -> stats.topTracks; 1 -> stats.topArtists; else -> stats.topAlbums }
             if (topData.isEmpty()) {
-                item { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.metrics_empty), color = Color.Gray) } }
+                item { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.metrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
                 val maxPlays = topData.maxOf { it.plays }.coerceAtLeast(1)
                 itemsIndexedTop(topData) { index, row -> TopRowItem(index, row, maxPlays) }
@@ -393,28 +395,28 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsRecent(
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+    Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
 }
 
 @Composable
 private fun TopRowItem(index: Int, row: TopRow, maxPlays: Int) {
-    val rankColor = when (index) { 0 -> Color(0xFFFFD700); 1 -> Color(0xFFC0C0C0); 2 -> Color(0xFFCD7F32); else -> Color.Gray }
+    val rankColor = when (index) { 0 -> MaterialTheme.colorScheme.tertiary; 1 -> Color(0xFFC0C0C0); 2 -> Color(0xFFCD7F32); else -> MaterialTheme.colorScheme.onSurfaceVariant }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text((index + 1).toString().padStart(2, '0'), color = rankColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(26.dp))
         Cover(row.imageUrl, row.name, circle = false)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(row.name.ifBlank { "—" }, color = Color.White, fontSize = 14.sp, maxLines = 1, fontWeight = FontWeight.Medium)
-            if (row.subtitle.isNotBlank()) Text(row.subtitle, color = Color.Gray, fontSize = 11.sp, maxLines = 1)
+            Text(row.name.ifBlank { "—" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1, fontWeight = FontWeight.Medium)
+            if (row.subtitle.isNotBlank()) Text(row.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
             Spacer(Modifier.height(3.dp))
             LinearProgressIndicator(
                 progress = { row.plays.toFloat() / maxPlays },
                 modifier = Modifier.fillMaxWidth().height(3.dp),
-                color = ChartGreen, trackColor = Color(0xFF2A2A2A)
+                color = ChartGreen, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
             )
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(row.plays.toString(), color = ChartGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("${row.ms / 60000}m", color = Color.Gray, fontSize = 10.sp)
+            Text("${row.ms / 60000}m", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
         }
     }
 }
@@ -422,11 +424,11 @@ private fun TopRowItem(index: Int, row: TopRow, maxPlays: Int) {
 @Composable
 private fun Cover(url: String, name: String, circle: Boolean) {
     val shape = if (circle) CircleShape else RoundedCornerShape(4.dp)
-    Box(Modifier.size(40.dp).clip(shape).background(Color(0xFF2A2A2A)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         if (url.isNotBlank()) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = Color.Gray, fontWeight = FontWeight.Bold)
+            Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -441,10 +443,10 @@ private fun RecentRow(e: PlayEvent) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(img, name, circle = false)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(name.ifBlank { "—" }, color = Color.White, fontSize = 13.sp, maxLines = 1)
-            Text(artist, color = Color.Gray, fontSize = 11.sp, maxLines = 1)
+            Text(name.ifBlank { "—" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, maxLines = 1)
+            Text(artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
         }
-        Text(rel, color = Color.Gray, fontSize = 10.sp)
+        Text(rel, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
     }
 }
 

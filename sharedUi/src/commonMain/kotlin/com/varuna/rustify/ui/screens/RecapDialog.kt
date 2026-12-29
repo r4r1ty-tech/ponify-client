@@ -1,5 +1,9 @@
 package com.varuna.rustify.ui.screens
 
+import com.varuna.rustify.ui.theme.SpotikPalette
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -173,15 +177,15 @@ fun RecapDialog(year: Int, spotifyRepo: SpotifyRepository, onDismiss: () -> Unit
         Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0B))) {
             val r = recap
             when {
-                !loaded -> CircularProgressIndicator(color = Color(0xFF1DB954), modifier = Modifier.align(Alignment.Center))
+                !loaded -> CircularProgressIndicator(color = SpotikPalette.current.primary, modifier = Modifier.align(Alignment.Center))
                 r == null -> Text(
-                    stringResource(Res.string.recap_empty, year), color = Color.Gray,
+                    stringResource(Res.string.recap_empty, year), color = SpotikPalette.current.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center).padding(32.dp), textAlign = TextAlign.Center
                 )
                 else -> Crossfade(ready, animationSpec = tween(700)) { if (it) RecapStory(r, onDismiss) else Opening(r) { hurried = true } }
             }
             if (r == null || !ready) IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp)) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.settings_close), tint = Color.White)
+                Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.settings_close), tint = SpotikPalette.current.onSurface)
             }
         }
     }
@@ -189,12 +193,12 @@ fun RecapDialog(year: Int, spotifyRepo: SpotifyRepository, onDismiss: () -> Unit
 
 /** A card's own two colours, for what its cover leaves uncovered. */
 private val palettes = mapOf(
-    RecapMusic.Card.MINUTES to (Color(0xFF1DB954) to Color(0xFF06280F)),
+    RecapMusic.Card.MINUTES to (SpotikPalette.current.primary to Color(0xFF06280F)),
     RecapMusic.Card.TOP_TRACK to (Color(0xFFFF4D8D) to Color(0xFF33051A)),
     RecapMusic.Card.TOP_TRACKS to (Color(0xFF7B2FF7) to Color(0xFF16062F)),
     RecapMusic.Card.TOP_ARTIST to (Color(0xFFFF6B35) to Color(0xFF351004)),
     RecapMusic.Card.TOP_ARTISTS to (Color(0xFF00B4D8) to Color(0xFF02242F)),
-    RecapMusic.Card.TOP_ALBUMS to (Color(0xFFFFC400) to Color(0xFF332600)),
+    RecapMusic.Card.TOP_ALBUMS to (SpotikPalette.current.tertiary to Color(0xFF332600)),
     RecapMusic.Card.WHEN to (Color(0xFF4361EE) to Color(0xFF0A1036)),
     RecapMusic.Card.SUMMARY to (Color(0xFFE63946) to Color(0xFF2C060A)),
 )
@@ -278,8 +282,8 @@ private fun RecapStory(r: Recap, onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 cards.indices.forEach { i ->
                     val done = if (i < page) 1f else if (i == page) progress else 0f
-                    Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.3f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(done).background(Color.White))
+                    Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(SpotikPalette.current.onSurface.copy(alpha = 0.3f))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(done).background(SpotikPalette.current.onSurface))
                     }
                 }
             }
@@ -287,7 +291,7 @@ private fun RecapStory(r: Recap, onDismiss: () -> Unit) {
                 IconButton(onClick = { soundOn = !soundOn }) {
                     Icon(
                         if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = stringResource(Res.string.recap_sound), tint = Color.White
+                        contentDescription = stringResource(Res.string.recap_sound), tint = SpotikPalette.current.onSurface
                     )
                 }
                 IconButton(onClick = {
@@ -300,10 +304,10 @@ private fun RecapStory(r: Recap, onDismiss: () -> Unit) {
                         shareImage(file, "", "image/png")
                     }
                 }) {
-                    Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.recap_share), tint = Color.White)
+                    Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.recap_share), tint = SpotikPalette.current.onSurface)
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.settings_close), tint = Color.White)
+                    Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.settings_close), tint = SpotikPalette.current.onSurface)
                 }
             }
         }
@@ -320,18 +324,18 @@ private fun Opening(r: Recap, onTap: () -> Unit) {
         1f, 1.12f, infiniteRepeatable(tween(4_000, easing = LinearEasing), RepeatMode.Reverse)
     )
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1DB954), Color(0xFF06280F))))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SpotikPalette.current.primary, Color(0xFF06280F))))
             .pointerInput(Unit) { detectTapGestures { onTap() } }
     ) {
         CoverWall(covers, Modifier.fillMaxSize().graphicsLayer { scaleX = breath; scaleY = breath; alpha = 0.55f })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.85f)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SpotikPalette.current.onPrimary.copy(alpha = 0.35f), SpotikPalette.current.onPrimary.copy(alpha = 0.85f)))))
         Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                stringResource(Res.string.recap_open, r.year), color = Color.White, fontSize = 44.sp, lineHeight = 48.sp,
+                stringResource(Res.string.recap_open, r.year), color = SpotikPalette.current.onSurface, fontSize = 44.sp, lineHeight = 48.sp,
                 fontWeight = FontWeight.Black, textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(16.dp))
-            Text(stringResource(Res.string.recap_loading), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
+            Text(stringResource(Res.string.recap_loading), color = SpotikPalette.current.onSurface.copy(alpha = 0.8f), fontSize = 15.sp)
         }
     }
 }
@@ -360,8 +364,8 @@ private fun CoverWall(covers: List<String>, modifier: Modifier) {
 
 @Composable
 private fun Picture(url: String, modifier: Modifier, shape: Shape) {
-    Box(modifier.clip(shape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        if (url.isBlank()) Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
+    Box(modifier.clip(shape).background(SpotikPalette.current.onSurface.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        if (url.isBlank()) Icon(Icons.Default.MusicNote, contentDescription = null, tint = SpotikPalette.current.onSurface.copy(alpha = 0.5f))
         else AsyncImage(
             model = ImageRequest.Builder(LocalPlatformContext.current).data(url).crossfade(true).build(),
             contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
@@ -389,7 +393,7 @@ private fun RecapCard(card: RecapMusic.Card, r: Recap, active: Boolean) {
             )
             card == RecapMusic.Card.MINUTES -> CoverWall(remember(r) { coversOf(r) }, Modifier.fillMaxSize().graphicsLayer { alpha = 0.22f })
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), dark.copy(alpha = 0.85f)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SpotikPalette.current.onPrimary.copy(alpha = 0.25f), dark.copy(alpha = 0.85f)))))
         BoxWithConstraints(
             Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, top = 68.dp, bottom = 20.dp),
             contentAlignment = Alignment.Center
@@ -414,7 +418,7 @@ private fun RecapCard(card: RecapMusic.Card, r: Recap, active: Boolean) {
                     Entering(active, 6) { Sounding(song) }
                 }
                 Spacer(Modifier.height(18.dp))
-                Text("Rustify", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Rustify", color = SpotikPalette.current.onSurface.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -424,21 +428,21 @@ private fun RecapCard(card: RecapMusic.Card, r: Recap, active: Boolean) {
 @Composable
 private fun Sounding(song: TopRow) {
     Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.16f)).padding(8.dp),
+        Modifier.clip(RoundedCornerShape(14.dp)).background(SpotikPalette.current.onSurface.copy(alpha = 0.16f)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Picture(song.imageUrl, Modifier.size(42.dp), RoundedCornerShape(8.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f, fill = false)) {
-            Text(song.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.name, color = SpotikPalette.current.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val plays = pluralStringResource(Res.plurals.recap_plays, song.plays, song.plays)
             Text(
                 if (song.subtitle.isBlank()) plays else "${song.subtitle} · $plays",
-                color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                color = SpotikPalette.current.onSurface.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(10.dp))
-        Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(Icons.Default.MusicNote, contentDescription = null, tint = SpotikPalette.current.onSurface, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -454,7 +458,7 @@ private fun Entering(active: Boolean, order: Int, modifier: Modifier = Modifier,
 
 @Composable
 private fun Heading(text: String) = Text(
-    text, color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center
+    text, color = SpotikPalette.current.onSurface, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center
 )
 
 @Composable
@@ -463,21 +467,21 @@ private fun Minutes(r: Recap, active: Boolean) {
     Entering(active, 0) { Heading(stringResource(Res.string.recap_minutes_title, r.year)) }
     Spacer(Modifier.height(20.dp))
     Text(
-        formatCount((r.minutes * counted.toDouble()).toLong()), color = Color.White, fontSize = 76.sp, lineHeight = 80.sp,
+        formatCount((r.minutes * counted.toDouble()).toLong()), color = SpotikPalette.current.onSurface, fontSize = 76.sp, lineHeight = 80.sp,
         fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 1
     )
     Spacer(Modifier.height(16.dp))
     Entering(active, 2) {
         Text(
             pluralStringResource(Res.plurals.recap_minutes_sub, r.plays, formatCount(r.plays.toLong()), r.distinctArtists),
-            color = Color.White.copy(alpha = 0.9f), fontSize = 17.sp, textAlign = TextAlign.Center
+            color = SpotikPalette.current.onSurface.copy(alpha = 0.9f), fontSize = 17.sp, textAlign = TextAlign.Center
         )
     }
     val days = r.minutes / (24 * 60)
     if (days >= 2) {
         Spacer(Modifier.height(10.dp))
         Entering(active, 4) {
-            Text(stringResource(Res.string.recap_days, formatCount(days)), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(stringResource(Res.string.recap_days, formatCount(days)), color = SpotikPalette.current.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
     }
 }
@@ -492,19 +496,19 @@ private fun TheOne(title: String, top: TopRow, picture: Dp, shape: Shape, active
     Entering(active, 2) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                top.name, color = Color.White, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Black,
+                top.name, color = SpotikPalette.current.onSurface, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Black,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (top.subtitle.isNotBlank()) Text(
-                top.subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                top.subtitle, color = SpotikPalette.current.onSurface.copy(alpha = 0.85f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
     Spacer(Modifier.height(10.dp))
     Entering(active, 4) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(pluralStringResource(Res.plurals.recap_plays, top.plays, top.plays), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(Res.string.recap_together, formatCount(top.ms / 60_000)), color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
+            Text(pluralStringResource(Res.plurals.recap_plays, top.plays, top.plays), color = SpotikPalette.current.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.recap_together, formatCount(top.ms / 60_000)), color = SpotikPalette.current.onSurface.copy(alpha = 0.85f), fontSize = 15.sp)
         }
     }
 }
@@ -516,15 +520,15 @@ private fun TopFive(title: String, rows: List<TopRow>, height: Dp, shape: Shape,
     rows.forEachIndexed { i, row ->
         Entering(active, i + 1, Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().height(height + 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(34.dp))
+                Text("${i + 1}", color = SpotikPalette.current.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(34.dp))
                 Picture(row.imageUrl, Modifier.size(height), shape)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(row.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(row.name, color = SpotikPalette.current.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val plays = pluralStringResource(Res.plurals.recap_plays, row.plays, row.plays)
                     Text(
                         if (row.subtitle.isBlank()) plays else "${row.subtitle} · $plays",
-                        color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        color = SpotikPalette.current.onSurface.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -541,8 +545,8 @@ private fun Albums(rows: List<TopRow>, picture: Dp, active: Boolean) {
     Spacer(Modifier.height(12.dp))
     Entering(active, 2) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(first.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (first.subtitle.isNotBlank()) Text(first.subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(first.name, color = SpotikPalette.current.onSurface, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (first.subtitle.isNotBlank()) Text(first.subtitle, color = SpotikPalette.current.onSurface.copy(alpha = 0.85f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     if (rows.size > 1) {
@@ -552,7 +556,7 @@ private fun Albums(rows: List<TopRow>, picture: Dp, active: Boolean) {
                 Entering(active, i + 3, Modifier.weight(1f, fill = false).widthIn(max = 110.dp)) {
                     Column {
                         Picture(row.imageUrl, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(8.dp))
-                        Text(row.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text(row.name, color = SpotikPalette.current.onSurface, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }
@@ -576,7 +580,7 @@ private fun When(r: Recap, active: Boolean) {
     val grown by animateFloatAsState(if (active) 1f else 0f, if (active) tween(1_100, delayMillis = 300, easing = FastOutSlowInEasing) else tween(0))
     Entering(active, 0) { Heading(stringResource(Res.string.recap_when_title)) }
     Entering(active, 1) {
-        Text(listenerName(r), color = Color.White, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+        Text(listenerName(r), color = SpotikPalette.current.onSurface, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
     }
     Spacer(Modifier.height(30.dp))
     val hours = r.playsByHour
@@ -587,14 +591,14 @@ private fun When(r: Recap, active: Boolean) {
             hours.forEachIndexed { h, plays ->
                 val tall = (size.height * plays / most * grown).coerceAtLeast(slot * 0.3f)
                 drawRoundRect(
-                    Color.White.copy(alpha = if (plays == most) 1f else 0.45f),
+                    SpotikPalette.current.onSurface.copy(alpha = if (plays == most) 1f else 0.45f),
                     topLeft = Offset(h * slot + slot * 0.15f, size.height - tall), size = Size(slot * 0.7f, tall),
                     cornerRadius = CornerRadius(slot * 0.35f)
                 )
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf("0", "6", "12", "18", "24").forEach { Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp) }
+            listOf("0", "6", "12", "18", "24").forEach { Text(it, color = SpotikPalette.current.onSurface.copy(alpha = 0.7f), fontSize = 12.sp) }
         }
     }
     Spacer(Modifier.height(24.dp))
@@ -603,7 +607,7 @@ private fun When(r: Recap, active: Boolean) {
     Entering(active, 3) {
         Text(
             pluralStringResource(Res.plurals.recap_when_sub, r.longestStreakDays, month, day, r.longestStreakDays),
-            color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Center
+            color = SpotikPalette.current.onSurface.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Center
         )
     }
 }
@@ -633,10 +637,10 @@ private fun Summary(r: Recap, picture: Dp, active: Boolean) {
 
 @Composable
 private fun Ranking(title: String, rows: List<TopRow>, modifier: Modifier) = Column(modifier) {
-    Text(title, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(title, color = SpotikPalette.current.onSurface.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     rows.forEachIndexed { i, row ->
         Text(
-            "${i + 1}  ${row.name}", color = Color.White, fontSize = 15.sp, lineHeight = 21.sp,
+            "${i + 1}  ${row.name}", color = SpotikPalette.current.onSurface, fontSize = 15.sp, lineHeight = 21.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -644,6 +648,6 @@ private fun Ranking(title: String, rows: List<TopRow>, modifier: Modifier) = Col
 
 @Composable
 private fun Figure(title: String, value: String, modifier: Modifier) = Column(modifier) {
-    Text(title, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-    Text(value, color = Color.White, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(title, color = SpotikPalette.current.onSurface.copy(alpha = 0.75f), fontSize = 13.sp)
+    Text(value, color = SpotikPalette.current.onSurface, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

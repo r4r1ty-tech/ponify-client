@@ -22,14 +22,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">窗口</string>
     <string name="desktop_close_to_tray">关闭窗口后继续播放</string>
-    <string name="desktop_close_to_tray_desc">Rustify 会留在系统托盘中；在其菜单中选择“退出”即可关闭。</string>
-    <string name="desktop_close_to_tray_unavailable">此桌面没有系统托盘，因此关闭窗口会退出 Rustify。</string>
-    <string name="desktop_logs_desc">Rustify 启动以来写入的内容，关闭前保留在内存中。</string>
+    <string name="desktop_close_to_tray_desc">Spotik Linux 会留在系统托盘中；在其菜单中选择“退出”即可关闭。</string>
+    <string name="desktop_close_to_tray_unavailable">此桌面没有系统托盘，因此关闭窗口会退出 Spotik Linux。</string>
+    <string name="desktop_logs_desc">Spotik Linux 启动以来写入的内容，关闭前保留在内存中。</string>
     <string name="desktop_update_package">适用于这台电脑：%1$s</string>
     <string name="desktop_update_ready">已保存并校验：%1$s</string>
     <string name="desktop_update_open_folder">打开所在文件夹</string>
-    <string name="desktop_link_not_understood">Rustify 无法打开该链接</string>
-    <string name="tray_show">显示 Rustify</string>
+    <string name="desktop_link_not_understood">Spotik Linux 无法打开该链接</string>
+    <string name="tray_show">显示 Spotik Linux</string>
     <string name="tray_quit">退出</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">这台电脑上没有找到语音引擎，因此 DJ 不会说话。在 Linux 上请安装 speech-dispatcher（spd-say）或 espeak-ng。</string>
@@ -309,8 +309,10 @@ Ctrl + ↑ ↓：音量</string>
     <string name="appearance">外观</string>
     <string name="look_colour">颜色</string>
     <string name="look_cover">跟随封面</string>
+    <string name="look_matugen">Matugen</string>
     <string name="look_system">跟随系统</string>
     <string name="look_black">纯黑背景（OLED 更省电）</string>
+    <string name="look_dark">深色主题</string>
     <string name="lights">灯光</string>
     <string name="lights_beat">键盘和灯光跟随节奏</string>
     <string name="lights_beat_desc">随低音跳动，每秒最多三次。</string>

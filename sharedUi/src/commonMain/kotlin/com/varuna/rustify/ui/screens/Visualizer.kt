@@ -1,5 +1,9 @@
 package com.varuna.rustify.ui.screens
 
+import com.varuna.rustify.ui.theme.SpotikPalette
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -51,7 +55,6 @@ import com.varuna.rustify.player.rememberSongInsight
 import androidx.compose.ui.keepScreenOn
 import com.varuna.rustify.ui.resources.*
 import com.varuna.rustify.player.shownState
-import com.varuna.rustify.ui.theme.AccentColor
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.cos
@@ -74,8 +77,9 @@ internal fun Visualizer(player: PlayerController, onDismiss: () -> Unit) {
     val position = rememberSmoothPosition(state.positionMs, state.isPlaying)
     var tunnel by rememberSaveable { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black).keepScreenOn().noRippleClickable { tunnel = !tunnel }) {
-            val look = remember(insight) { Look(insight ?: SongInsight()) }
+        Box(Modifier.fillMaxSize().background(SpotikPalette.current.onPrimary).keepScreenOn().noRippleClickable { tunnel = !tunnel }) {
+            val neutralColor = MaterialTheme.colorScheme.onSurfaceVariant
+            val look = remember(insight, neutralColor) { Look(insight ?: SongInsight(), neutralColor) }
             Canvas(Modifier.fillMaxSize()) { if (tunnel) tunnel(look, position.value) else halo(look, position.value) }
             if (!tunnel) AsyncImage(
                 model = track?.album?.images?.maxByOrNull { it.width ?: 0 }?.url,
@@ -89,17 +93,17 @@ internal fun Visualizer(player: PlayerController, onDismiss: () -> Unit) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(track?.name.orEmpty(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(track?.artists.orEmpty().joinToString(", ") { it.name }, color = Color.LightGray, fontSize = 14.sp, maxLines = 1)
+                        Text(track?.name.orEmpty(), color = SpotikPalette.current.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(track?.artists.orEmpty().joinToString(", ") { it.name }, color = SpotikPalette.current.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.lyrics_close), tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.lyrics_close), tint = SpotikPalette.current.onSurface)
                     }
                 }
                 Box(Modifier.weight(1f))
                 Text(
                     if (insight == null) stringResource(Res.string.visualizer_unheard) else factsOf(insight),
-                    color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                    color = SpotikPalette.current.onSurface.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -128,7 +132,7 @@ private const val CARRY_ON_MS = 1_500L
 private const val COVER_DP = 168
 
 /** What a moment of the song looks like. */
-internal class Look(private val insight: SongInsight) {
+internal class Look(private val insight: SongInsight, private val neutralColor: Color = Color.Unspecified) {
     val wave: List<Int> = insight.wave
 
     /** 1 on the beat and falling after it; the first of the bar pushes more. */
@@ -151,14 +155,14 @@ internal class Look(private val insight: SongInsight) {
     /** The colour of the chord sounding, coming from the one before for a third of a second. */
     fun colour(ms: Long): Color {
         val i = insight.chords.indexOfLast { it[0] <= ms }
-        if (i < 0) return AccentColor
+        if (i < 0) return SpotikPalette.current.primary
         val now = of(insight.chords[i][1].toInt())
         val before = insight.chords.getOrNull(i - 1)?.let { of(it[1].toInt()) } ?: return now
         return lerp(before, now, ((ms - insight.chords[i][0]) / 330f).coerceIn(0f, 1f))
     }
 
     private fun of(chord: Int): Color {
-        if (chord !in 0 until SongInsight.NO_CHORD) return Color(0xFF8A8A8A)
+        if (chord !in 0 until SongInsight.NO_CHORD) return neutralColor.takeIf { it != Color.Unspecified } ?: SpotikPalette.current.onSurfaceVariant
         val minor = chord >= 12
         // Fifth by fifth round the hues, a minor chord with its relative major and darker.
         val hue = (if (minor) (chord + 3) % 12 else chord) * 7 % 12 * 30f
@@ -193,7 +197,7 @@ internal fun DrawScope.halo(look: Look, ms: Long) {
         val angle = turn + i * 2 * PI.toFloat() / rays - PI.toFloat() / 2
         val way = Offset(cos(angle), sin(angle))
         drawLine(
-            lerp(colour, Color.White, 0.25f * push).copy(alpha = 0.35f + 0.65f * sample / 255f),
+            lerp(colour, SpotikPalette.current.onSurface, 0.25f * push).copy(alpha = 0.35f + 0.65f * sample / 255f),
             center + way * inner, center + way * (inner + tall.coerceAtLeast(2.dp.toPx())), 2.5.dp.toPx(), StrokeCap.Round,
         )
     }

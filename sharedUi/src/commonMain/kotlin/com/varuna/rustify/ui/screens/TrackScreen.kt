@@ -1,7 +1,5 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.bridge.TrackRef
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -244,8 +242,8 @@ fun TrackScreen(
         }
     }
 
-    val spotifyGreen = AccentColor
-    val darkBackground = AppBackground
+    val spotifyGreen = MaterialTheme.colorScheme.primary
+    val darkBackground = MaterialTheme.colorScheme.surface
 
     val imgUrl = trackToShow?.effectiveCoverUrl()
 
@@ -282,6 +280,7 @@ fun TrackScreen(
     }
     LaunchedEffect(trackId) {
         canvasUrl = null
+        if (com.varuna.rustify.platform.SpotikMode.ENABLED) return@LaunchedEffect
         // Through the repository rather than the bridge: the canvas endpoint needs the user token,
         // so it is one of the calls that stops working once the session ages out, and going direct
         // meant no session refresh and no retry. Silence was the second half of the problem — a
@@ -318,7 +317,7 @@ fun TrackScreen(
             // system back, so without this one a track that does not load is the end of the road.
             if (isLoading || errorMessage != null) {
                 IconButton(onClick = onBackClick, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
             if (isLoading) {
@@ -380,13 +379,13 @@ fun TrackScreen(
                                 if (videoLookup == 1) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(28.dp),
-                                        color = AccentColor,
+                                        color = MaterialTheme.colorScheme.primary,
                                         strokeWidth = 2.dp
                                     )
                                 } else {
                                     Text(
                                         text = stringResource(Res.string.track_video_unavailable),
-                                        color = Color(0xFFB0B0B0),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 13.sp
                                     )
                                 }
@@ -419,7 +418,7 @@ fun TrackScreen(
                                         .background(
                                             if (isVideoOrCanvas) {
                                                 Brush.verticalGradient(
-                                                    colors = listOf(Color(0xFF0A0A0A), Color.Transparent, Color.Transparent, Color(0xFF0A0A0A)),
+                                                    colors = listOf(MaterialTheme.colorScheme.surface, Color.Transparent, Color.Transparent, MaterialTheme.colorScheme.surface),
                                                     startY = 0f,
                                                     endY = Float.POSITIVE_INFINITY
                                                 )
@@ -570,14 +569,14 @@ fun TrackScreen(
                                         Row(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(20.dp))
-                                                .background(Color.White.copy(alpha = 0.10f))
+                                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
                                                 .padding(2.dp)
                                         ) {
                                             mediaTabs.forEach { (mode, label) ->
                                                 val selected = mediaTab == mode
                                                 Text(
                                                     text = label,
-                                                    color = if (selected) Color.Black else Color.White,
+                                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                                     fontSize = 12.sp,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                                     modifier = Modifier
@@ -605,7 +604,7 @@ fun TrackScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         IconButton(onClick = onBackClick) {
-                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                                         }
                                         if (isLandscape) tabSelector() else Spacer(Modifier.weight(1f))
                                         AbRepeatButton(audioPlayerService)
@@ -613,7 +612,7 @@ fun TrackScreen(
                                         SleepTimerButton(audioPlayerService)
                                         trackToShow.let {
                                             IconButton(onClick = { showOptionsMenu = true }) {
-                                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.cd_more_options), tint = Color.White)
+                                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.cd_more_options), tint = MaterialTheme.colorScheme.onSurface)
                                             }
                                         }
                                     }

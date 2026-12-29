@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -98,7 +99,7 @@ fun YouTubeMappingDialog(
                         currentAltId.isNotBlank() -> "Match actual: YouTube ($currentAltId)"
                         else -> "Match actual: automático"
                     },
-                    color = AccentColor, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
+                    color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
                 )
                 OutlinedTextField(
                     value = query,
@@ -106,8 +107,8 @@ fun YouTubeMappingDialog(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.track_search_youtube)) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentColor,
-                        focusedLabelColor = AccentColor
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary
                     )
                 )
                 Button(
@@ -120,7 +121,7 @@ fun YouTubeMappingDialog(
                         }
                     },
                     modifier = Modifier.padding(top = 8.dp).align(Alignment.End),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentColor)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text(stringResource(Res.string.common_search))
                 }
@@ -128,7 +129,7 @@ fun YouTubeMappingDialog(
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 if (isSearching) {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = AccentColor)
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = MaterialTheme.colorScheme.primary)
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f)) {
                         items(results) { yt ->
@@ -138,8 +139,8 @@ fun YouTubeMappingDialog(
                                     .clickable { selectedTrackId = yt.id }
                                     .background(
                                         when {
-                                            selectedTrackId == yt.id -> Color.White.copy(alpha = 0.1f)
-                                            yt.id == currentAltId && currentAltId.isNotBlank() -> AccentColor.copy(alpha = 0.14f)
+                                            selectedTrackId == yt.id -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                                            yt.id == currentAltId && currentAltId.isNotBlank() -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                             else -> Color.Transparent
                                         }
                                     )
@@ -158,7 +159,7 @@ fun YouTubeMappingDialog(
                                         yt.title + (if (yt.id == currentAltId && currentAltId.isNotBlank()) "  · actual" else ""),
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 14.sp
                                     )
-                                    Text(yt.author, fontSize = 12.sp, color = Color.Gray)
+                                    Text(yt.author, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 
                                 // Preview play button
@@ -179,7 +180,7 @@ fun YouTubeMappingDialog(
                                     Icon(
                                         imageVector = if (playingPreviewId == yt.id && playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                         contentDescription = stringResource(Res.string.travel_preview),
-                                        tint = AccentColor
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -193,7 +194,7 @@ fun YouTubeMappingDialog(
                 onClick = { selectedTrackId?.let { onMappingSelected(it) } },
                 enabled = selectedTrackId != null
             ) {
-                Text(stringResource(Res.string.common_confirm), color = AccentColor)
+                Text(stringResource(Res.string.common_confirm), color = MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = {

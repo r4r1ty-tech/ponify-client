@@ -1,3 +1,8 @@
+> **Spotik Linux fork:** this repository carries the Spotik Linux fork of Rustify (P0 rebranding,
+> own app-id `fun.r4r1ty.spotik`, upstream integrations disabled/hidden in `spotikMode`). See
+> [README.SPOTIK.md](README.SPOTIK.md) and [NOTICE](NOTICE). Upstream Rustify remains the base under
+> GPL-3.0-only; the original history and attribution are preserved.
+
 # Rustify
 
 **Your music is spread over a streaming library, YouTube Music, a folder of files and a few radio and

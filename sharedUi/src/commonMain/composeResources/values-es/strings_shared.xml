@@ -20,14 +20,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">Ventana</string>
     <string name="desktop_close_to_tray">Seguir sonando al cerrar la ventana</string>
-    <string name="desktop_close_to_tray_desc">Rustify se queda en la bandeja del sistema; «Salir» en su menú lo cierra.</string>
-    <string name="desktop_close_to_tray_unavailable">Este escritorio no tiene bandeja del sistema, así que cerrar la ventana cierra Rustify.</string>
-    <string name="desktop_logs_desc">Lo que Rustify ha escrito desde que arrancó; se guarda en memoria hasta que se cierra.</string>
+    <string name="desktop_close_to_tray_desc">Spotik Linux se queda en la bandeja del sistema; «Salir» en su menú lo cierra.</string>
+    <string name="desktop_close_to_tray_unavailable">Este escritorio no tiene bandeja del sistema, así que cerrar la ventana cierra Spotik Linux.</string>
+    <string name="desktop_logs_desc">Lo que Spotik Linux ha escrito desde que arrancó; se guarda en memoria hasta que se cierra.</string>
     <string name="desktop_update_package">Para este ordenador: %1$s</string>
     <string name="desktop_update_ready">Guardada y comprobada: %1$s</string>
     <string name="desktop_update_open_folder">Abrir su carpeta</string>
-    <string name="desktop_link_not_understood">Rustify no sabe abrir ese enlace</string>
-    <string name="tray_show">Mostrar Rustify</string>
+    <string name="desktop_link_not_understood">Spotik Linux no sabe abrir ese enlace</string>
+    <string name="tray_show">Mostrar Spotik Linux</string>
     <string name="tray_quit">Salir</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">No se ha encontrado ningún motor de voz en este ordenador, así que el DJ no habla. En Linux, instala speech-dispatcher (spd-say) o espeak-ng.</string>
@@ -307,8 +307,10 @@ Ctrl + ↑ ↓: volumen</string>
     <string name="appearance">Apariencia</string>
     <string name="look_colour">Color</string>
     <string name="look_cover">El de la carátula</string>
+    <string name="look_matugen">Matugen</string>
     <string name="look_system">El del sistema</string>
     <string name="look_black">Fondo negro (ahorra batería en OLED)</string>
+    <string name="look_dark">Tema oscuro</string>
     <string name="lights">Luces</string>
     <string name="lights_beat">Teclado y luces al ritmo</string>
     <string name="lights_beat_desc">Laten con los graves, tres veces por segundo como mucho.</string>

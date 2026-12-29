@@ -10,11 +10,21 @@
 // .rpm and AppImage, macOS → .dmg. Each carries the core and the sign-in window (desktopApp/login)
 // built for the host it was made on.
 
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -31,6 +41,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(project(":shared"))
             implementation(project(":sharedUi"))
+            implementation(project(":spotik-core"))
             // Since Compose Multiplatform 1.13 these carry the native binaries of every desktop OS
             // (packaging drops the others), so `compose.desktop.currentOs` is no longer needed.
             implementation(libs.compose.ui)
@@ -196,6 +207,9 @@ val copyRustCoreDesktop = tasks.register<Copy>("copyRustCoreDesktop") {
             filePermissions { unix("rwxr-xr-x") }
         }
     }
+    from(rootProject.file("LICENSE")) { rename { "LICENSE" } }
+    from(rootProject.file("NOTICE")) { rename { "NOTICE" } }
+    from(rootProject.file("THIRD-PARTY-NOTICES")) { rename { "THIRD-PARTY-NOTICES" } }
     into(coreResources.map { it.dir("$hostOs-$hostArch") })
 }
 
@@ -221,66 +235,45 @@ compose.desktop {
                 // tools/desktop/make-appimage.sh wraps createDistributable's folder.
                 else -> targetFormats(TargetFormat.Deb, TargetFormat.Rpm)
             }
-            packageName = "Rustify"
+            packageName = "Spotik"
             // jpackage wants MAJOR.MINOR.PATCH with numbers only (an MSI refuses "5.0.0b"): the
             // app's versionName without the beta letter, read from the app's build so the desktop's
             // version (and so its update check) moves with every release instead of being pinned.
             packageVersion = appPackageVersion
-            description = "Music player over your Spotify library, with the audio from a backend you choose"
-            vendor = "Pablo Soage Rodas"
-            copyright = "Copyright (C) 2026 Pablo Soage Rodas. GPL-3.0."
+            description = "Spotik Linux — local FLAC/Opus music player with Spotik sync"
+            vendor = "Spotik Linux fork (based on Rustify by Pablo Soage Rodas)"
+            copyright = "Copyright (C) 2026 Spotik Linux fork contributors; Rustify (C) 2026 Pablo Soage Rodas. GPL-3.0-only."
             licenseFile.set(rootProject.file("LICENSE"))
             appResourcesRootDir.set(coreResources)
             // What jlink keeps besides the modules Compose already needs: Preferences backs the
             // settings (PreferencesStore). Check with ./gradlew :desktopApp:suggestRuntimeModules.
             // java.net.http: the covers (ui/RemoteImage.kt) are fetched with the JDK's client.
             // jdk.httpserver: the loopback MCP endpoint for AI agents (DesktopMcp, docs serie-4.x/34).
-            modules("java.prefs", "java.net.http", "jdk.httpserver")
+            modules("java.prefs", "java.net.http", "jdk.httpserver", "java.sql", "java.naming", "jdk.crypto.ec")
 
             windows {
-                menuGroup = "Rustify"
-                // Fixed for ever: it is how an installed Rustify recognises a newer one as an upgrade.
-                upgradeUuid = "2D8650AB-0888-4F10-BFCE-958AA45D56C9"
+                menuGroup = "Spotik Linux"
+                // New UUID for the fork (never shares the upstream Rustify upgrade identity).
+                upgradeUuid = "B4F2A6D1-7C3E-4A9B-9F21-6E8D5C4B3A10"
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
-                // The phone's launcher icon (app/src/main/res/playstore-icon.png), in each system's format.
-                iconFile.set(project.file("icons/rustify.ico"))
-                // rustify:// is not written by the MSI: this DSL has no URL schemes and jpackage only
-                // associates file extensions. The app registers it for the user at first run, under
-                // HKCU\Software\Classes\rustify (sharedUi's UrlScheme).
+                iconFile.set(project.file("icons/spotik.ico"))
             }
             linux {
-                packageName = "rustify"
+                packageName = "spotik-linux"
                 appCategory = "AudioVideo"
-                shortcut = true
-                iconFile.set(project.file("icons/rustify.png"))
-                // Nor by the .deb/.rpm: jpackage's .desktop template has no MimeType and no %u, and the
-                // resource folder that could replace it is cleared by Compose before each package. The
-                // app adds its own hidden handler entry at first run (UrlScheme); the AppImage's entry
-                // declares the scheme itself (tools/desktop/make-appimage.sh).
+                // The fork installs its own desktop file `fun.r4r1ty.spotik.desktop` (spotikRpm).
+                shortcut = false
+                iconFile.set(project.file("icons/spotik.png"))
             }
             macOS {
-                bundleID = "com.varuna.rustify.desktop"
-                iconFile.set(project.file("icons/rustify.icns"))
-                // Unsigned until there is an Apple developer account (docs 24 §5): Gatekeeper will ask.
-                // rustify:// opens this app; the link arrives through Desktop.setOpenURIHandler
-                // (sharedUi's DesktopLinks), not as an argument.
+                bundleID = "fun.r4r1ty.spotik"
+                iconFile.set(project.file("icons/spotik.icns"))
                 infoPlist {
                     extraKeysRawXml = """
                         <key>NSMicrophoneUsageDescription</key>
-                        <string>Rustify listens to tell you what song is playing around you.</string>
-                        <key>CFBundleURLTypes</key>
-                        <array>
-                            <dict>
-                                <key>CFBundleURLName</key>
-                                <string>com.varuna.rustify.desktop</string>
-                                <key>CFBundleURLSchemes</key>
-                                <array>
-                                    <string>rustify</string>
-                                </array>
-                            </dict>
-                        </array>
+                        <string>Spotik Linux listens to tell you what song is playing around you.</string>
                     """.trimIndent()
                 }
             }
@@ -293,6 +286,211 @@ compose.desktop {
 // creates them after this script runs.
 tasks.matching { it.name == "prepareAppResources" || it.name == "run" || it.name.startsWith("package") || it.name.startsWith("createDistributable") }
     .configureEach { dependsOn(copyRustCoreDesktop) }
+
+// --- SPOTIK RPM ---------------------------------------------------------------------------------
+//
+// jpackage builds the app-image and its own intermediate RPM, but names the desktop file
+// `<package>-<name>.desktop`. Spotik needs the stable desktop id `fun.r4r1ty.spotik.desktop` and
+// package name `spotik-linux`, so the final RPM is assembled from the app-image with rpmbuild and a
+// minimal spec (installed under /opt/spotik-linux, desktop file + icon + symlink + license/NOTICE).
+abstract class SpotikRpmTask : DefaultTask() {
+    @get:Input abstract val spotikVersion: Property<String>
+    @get:Input abstract val spotikArch: Property<String>
+    @get:InputFile abstract val icon: RegularFileProperty
+    @get:InputFile abstract val license: RegularFileProperty
+    @get:InputFile abstract val notice: RegularFileProperty
+    @get:InputFile abstract val thirdParty: RegularFileProperty
+    @get:InputFile abstract val systemdService: RegularFileProperty
+    @get:InputFile abstract val systemdTimer: RegularFileProperty
+    @get:InputFile abstract val configExample: RegularFileProperty
+    @get:InputFile abstract val readmeSpotik: RegularFileProperty
+    @get:Internal abstract val appImageDir: DirectoryProperty
+    @get:Internal abstract val outDir: DirectoryProperty
+    @get:Internal abstract val workDir: DirectoryProperty
+
+    @TaskAction
+    fun assemble() {
+        val version = spotikVersion.get()
+        val arch = spotikArch.get()
+        val appImage = appImageDir.get().asFile
+        check(appImage.isDirectory) { "app-image not found: $appImage" }
+        val rpmDir = outDir.get().asFile
+        rpmDir.mkdirs()
+        rpmDir.listFiles { f -> f.name.endsWith(".rpm") }?.forEach { it.delete() }
+        val top = workDir.get().asFile
+        listOf("BUILD", "RPMS", "SOURCES", "SPECS", "SRPMS").forEach { File(top, it).mkdirs() }
+        val desktop = File(top, "SOURCES/fun.r4r1ty.spotik.desktop")
+        desktop.writeText(
+            listOf(
+                "[Desktop Entry]",
+                "Type=Application",
+                "Name=Spotik Linux",
+                "Comment=Local FLAC/Opus music player with Spotik sync",
+                "Exec=/opt/spotik-linux/bin/Spotik",
+                "Icon=fun.r4r1ty.spotik",
+                "Terminal=false",
+                "Categories=AudioVideo;Audio;Player;",
+                "StartupNotify=true",
+                "",
+            ).joinToString("\n")
+        )
+        val spec = File(top, "SPECS/spotik-linux.spec")
+        spec.writeText(
+            """
+            Name: spotik-linux
+            Version: $version
+            Release: 1
+            Summary: Spotik Linux music player
+            License: GPL-3.0-only
+            BuildArch: $arch
+            AutoReqProv: no
+
+            %description
+            Spotik Linux — local FLAC/Opus music library player with Spotik sync, forked from Rustify.
+
+            %install
+            mkdir -p %{buildroot}/opt/spotik-linux
+            cp -a "$appImage"/. %{buildroot}/opt/spotik-linux/
+            install -d -m 755 %{buildroot}/usr/share/applications
+            install -m 644 "$desktop" %{buildroot}/usr/share/applications/fun.r4r1ty.spotik.desktop
+            install -d -m 755 %{buildroot}/usr/share/icons/hicolor/512x512/apps
+            install -m 644 "${icon.get().asFile}" %{buildroot}/usr/share/icons/hicolor/512x512/apps/fun.r4r1ty.spotik.png
+            install -d -m 755 %{buildroot}/usr/bin
+            ln -s /opt/spotik-linux/bin/Spotik %{buildroot}/usr/bin/spotik-linux
+            install -d -m 755 %{buildroot}/usr/share/licenses/spotik-linux
+            install -m 644 "${license.get().asFile}" %{buildroot}/usr/share/licenses/spotik-linux/LICENSE
+            install -m 644 "${notice.get().asFile}" %{buildroot}/usr/share/licenses/spotik-linux/NOTICE
+            install -m 644 "${thirdParty.get().asFile}" %{buildroot}/usr/share/licenses/spotik-linux/THIRD-PARTY-NOTICES
+            install -d -m 755 %{buildroot}/usr/lib/systemd/user
+            install -m 644 "${systemdService.get().asFile}" %{buildroot}/usr/lib/systemd/user/spotik-sync.service
+            install -m 644 "${systemdTimer.get().asFile}" %{buildroot}/usr/lib/systemd/user/spotik-sync.timer
+            install -d -m 755 %{buildroot}/usr/share/doc/spotik-linux
+            install -m 644 "${configExample.get().asFile}" %{buildroot}/usr/share/doc/spotik-linux/config.example.json
+            install -m 644 "${readmeSpotik.get().asFile}" %{buildroot}/usr/share/doc/spotik-linux/README.SPOTIK.md
+
+            %post
+            update-desktop-database -q /usr/share/applications || :
+            gtk-update-icon-cache -q -t /usr/share/icons/hicolor || :
+
+            %postun
+            update-desktop-database -q /usr/share/applications || :
+            gtk-update-icon-cache -q -t /usr/share/icons/hicolor || :
+
+            %files
+            /opt/spotik-linux
+            /usr/bin/spotik-linux
+            /usr/share/applications/fun.r4r1ty.spotik.desktop
+            /usr/share/icons/hicolor/512x512/apps/fun.r4r1ty.spotik.png
+            /usr/share/licenses/spotik-linux/LICENSE
+            /usr/share/licenses/spotik-linux/NOTICE
+            /usr/share/licenses/spotik-linux/THIRD-PARTY-NOTICES
+            /usr/lib/systemd/user/spotik-sync.service
+            /usr/lib/systemd/user/spotik-sync.timer
+            /usr/share/doc/spotik-linux/config.example.json
+            /usr/share/doc/spotik-linux/README.SPOTIK.md
+            """.trimIndent() + "\n"
+        )
+        val process = ProcessBuilder(
+            "rpmbuild", "-bb",
+            "--define", "_topdir $top",
+            "--define", "__os_install_post %{nil}",
+            "--define", "debug_package %{nil}",
+            spec.absolutePath,
+        ).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        val rc = process.waitFor()
+        check(rc == 0) { "rpmbuild failed ($rc):\n$output" }
+        val built = File(top, "RPMS/$arch/spotik-linux-$version-1.$arch.rpm")
+        check(built.isFile) { "rpmbuild produced no rpm; output:\n$output" }
+        built.copyTo(File(rpmDir, built.name), overwrite = true)
+        logger.lifecycle("The distribution is written to ${File(rpmDir, built.name)}")
+    }
+}
+
+// Compose/jpackage launchers inherit the process locale. Java NIO derives sun.jnu.encoding from
+// it before -D options apply, so an ASCII locale under systemd would mangle non-ASCII library
+// paths (Cyrillic tags). Wrap the native launcher with a tiny POSIX shell script that forces a
+// UTF-8 locale, then execs the original binary (kept as bin/Spotik.bin).
+abstract class WrapSpotikLauncher : DefaultTask() {
+    @get:Internal abstract val appImage: DirectoryProperty
+
+    @TaskAction
+    fun wrap() {
+        val binDir = appImage.get().asFile.resolve("bin")
+        val launcher = binDir.resolve("Spotik")
+        val real = binDir.resolve("Spotik.bin")
+        check(launcher.isFile) { "launcher not found: $launcher" }
+        val current = runCatching { launcher.readBytes().toString(Charsets.ISO_8859_1) }.getOrDefault("")
+        if (!current.startsWith("#!/bin/sh")) {
+            Files.move(launcher.toPath(), real.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } else {
+            check(real.isFile) { "wrapped launcher missing ${real}" }
+        }
+        launcher.writeText(
+            """
+            #!/bin/sh
+            # Spotik launcher wrapper: ensure UTF-8 filesystem encoding for Java NIO paths.
+            SELF="${'$'}0"
+            case "${'$'}SELF" in
+              */*)
+                RL=""
+                [ -x /usr/bin/readlink ] && RL=/usr/bin/readlink
+                [ -z "${'$'}RL" ] && [ -x /bin/readlink ] && RL=/bin/readlink
+                if [ -n "${'$'}RL" ]; then
+                  SELF="${'$'}("${'$'}RL" -f "${'$'}SELF" 2>/dev/null || printf '%s' "${'$'}SELF")"
+                fi
+                ;;
+            esac
+            case "${'$'}SELF" in
+              */*) DIR="${'$'}{SELF%/*}"; [ -n "${'$'}DIR" ] || DIR=/ ;;
+              *) DIR=. ;;
+            esac
+            case "${'$'}{LC_ALL:-${'$'}{LANG:-}}" in
+              *UTF-8*|*utf-8*|*UTF8*|*utf8*) ;;
+              *) export LC_ALL=C.UTF-8; export LANG=C.UTF-8 ;;
+            esac
+            exec "${'$'}DIR/Spotik.bin" "${'$'}@"
+            """.trimIndent() + "\n",
+            Charsets.UTF_8,
+        )
+        launcher.setExecutable(true, false)
+        // jpackage derives the config file name from the executable basename.
+        val cfgDir = appImage.get().asFile.resolve("lib/app")
+        val cfg = cfgDir.resolve("Spotik.cfg")
+        if (cfg.isFile) {
+            Files.copy(cfg.toPath(), cfgDir.resolve("Spotik.bin.cfg").toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+val wrapSpotikLauncher = tasks.register<WrapSpotikLauncher>("wrapSpotikLauncher") {
+    group = "distribution"
+    description = "Wraps the generated app-image launcher to force a UTF-8 locale for Java paths"
+    appImage.set(layout.buildDirectory.dir("compose/binaries/main/app/Spotik"))
+    outputs.upToDateWhen { false }
+}
+
+val spotikRpm = tasks.register<SpotikRpmTask>("spotikRpm") {
+    group = "distribution"
+    description = "Builds the final spotik-linux RPM from the Spotik app-image"
+    dependsOn("createDistributable", "wrapSpotikLauncher")
+    spotikVersion.set(appPackageVersion)
+    spotikArch.set(when (hostArch) { "arm64" -> "aarch64"; else -> "x86_64" })
+    icon.set(file("icons/spotik.png"))
+    license.set(rootProject.file("LICENSE"))
+    notice.set(rootProject.file("NOTICE"))
+    thirdParty.set(rootProject.file("THIRD-PARTY-NOTICES"))
+    systemdService.set(rootProject.file("packaging/systemd/spotik-sync.service"))
+    systemdTimer.set(rootProject.file("packaging/systemd/spotik-sync.timer"))
+    configExample.set(rootProject.file("packaging/config.example.json"))
+    readmeSpotik.set(rootProject.file("README.SPOTIK.md"))
+    appImageDir.set(layout.buildDirectory.dir("compose/binaries/main/app/Spotik"))
+    outDir.set(layout.buildDirectory.dir("compose/binaries/main/rpm"))
+    workDir.set(layout.buildDirectory.dir("spotik-rpm"))
+}
+// `packageRpm` runs jpackage's intermediate RPM and then replaces it with the Spotik RPM.
+tasks.matching { it.name == "packageRpm" }.configureEach { finalizedBy(spotikRpm) }
+tasks.matching { it.name == "createDistributable" }.configureEach { finalizedBy(wrapSpotikLauncher) }
 
 // The JDK's own classes, already parsed, for the JVM to map at start: every JDK ships this archive and
 // jlink leaves it out. The image has no `java` to write it with, so the JDK's is lent for the while.

@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,14 +74,14 @@ fun SpotifyPlaysCard(repo: SpotifyRepository, onNewPlays: () -> Unit) {
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(Res.string.spotify_plays_title), color = Color.White,
+                    stringResource(Res.string.spotify_plays_title), color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 Switch(
@@ -91,17 +92,17 @@ fun SpotifyPlaysCard(repo: SpotifyRepository, onNewPlays: () -> Unit) {
                         services.keepSpotifyPlaysInBackground(it)
                         if (it) syncNow()
                     },
-                    colors = SwitchDefaults.colors(checkedTrackColor = AccentColor),
+                    colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                 )
             }
-            Text(stringResource(Res.string.spotify_plays_desc), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.spotify_plays_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             if (on) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (last > 0) stringResource(Res.string.spotify_plays_last, relativeTimeSpan(last)) else "",
-                    color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.weight(1f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = ::syncNow, enabled = !busy) {
-                    Text(stringResource(Res.string.spotify_plays_now), color = AccentColor)
+                    Text(stringResource(Res.string.spotify_plays_now), color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

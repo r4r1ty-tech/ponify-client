@@ -1,7 +1,6 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/HomeAgain.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -105,25 +104,25 @@ fun QuickAccess(shortcuts: List<ListenAgain.Shortcut>, actions: HomeAgainActions
 @Composable
 fun AskForSound(onClick: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF2A2A2A))
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = AccentColor, modifier = Modifier.size(20.dp))
+        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(stringResource(Res.string.sounds_home), color = Color.LightGray, fontSize = 15.sp)
+        Text(stringResource(Res.string.sounds_home), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
     }
 }
 
 @Composable
 private fun QuickTile(tile: Tile, modifier: Modifier) {
     Row(
-        modifier.height(56.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A2A2A)).clickable(onClick = tile.open),
+        modifier.height(56.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = tile.open),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (tile.icon != null) {
-            Box(Modifier.size(56.dp).background(AccentColor), contentAlignment = Alignment.Center) {
-                Icon(tile.icon, contentDescription = null, tint = Color.White)
+            Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Icon(tile.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
             }
         } else {
             val shape = if (tile.round) CircleShape else RoundedCornerShape(0.dp)
@@ -136,7 +135,7 @@ private fun QuickTile(tile: Tile, modifier: Modifier) {
             )
         }
         Text(
-            tile.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+            tile.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp),
         )
     }
@@ -149,7 +148,7 @@ fun ListenAgainRow(songs: List<PlayEvent>, actions: HomeAgainActions) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
             stringResource(Res.string.home_listen_again),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = Color.White),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -159,14 +158,14 @@ fun ListenAgainRow(songs: List<PlayEvent>, actions: HomeAgainActions) {
                         model = song.imageUrl.ifBlank { null },
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(120.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A2A2A)),
+                        modifier = Modifier.size(120.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     )
                     Text(
-                        song.trackName, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        song.trackName, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     Text(
-                        song.artistNames.joinToString(", "), color = Color(0xFF9E9E9E), fontSize = 11.sp, maxLines = 1,
+                        song.artistNames.joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -193,25 +192,25 @@ fun MixesRow(mixes: HomeMixes.Mixes, actions: HomeAgainActions) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
             stringResource(Res.string.home_mixes),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = Color.White),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(shown) { _, (title, tracks) ->
                 Column(Modifier.width(150.dp).clickable { actions.onPlayTracks(tracks) }) {
                     val covers = tracks.distinctBy { it.artists.firstOrNull()?.name }.mapNotNull { it.album?.images?.firstOrNull()?.url?.ifBlank { null } }.distinct().take(4)
-                    Column(Modifier.size(150.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A2A2A))) {
+                    Column(Modifier.size(150.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                         covers.chunked(2).take(2).forEach { pair ->
                             Row { pair.forEach { AsyncImage(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(75.dp)) } }
                         }
                     }
                     Text(
-                        title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
                     )
                     Text(
                         tracks.mapNotNull { it.artists.firstOrNull()?.name }.distinct().take(3).joinToString(", "),
-                        color = Color(0xFF9E9E9E), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

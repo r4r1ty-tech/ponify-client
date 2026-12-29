@@ -1,5 +1,9 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.SpotikUiPolicy
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -45,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import com.varuna.rustify.bridge.SongInsight
 import com.varuna.rustify.ui.formatMinSecUs
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -63,7 +66,7 @@ internal fun TrackSeekBar(positionMs: Long, durationMs: Long, insight: SongInsig
     val touches = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val wave = insight?.wave.orEmpty()
     val colors = SliderDefaults.colors(
-        thumbColor = Color.White, activeTrackColor = AccentColor, inactiveTrackColor = Color.Gray.copy(alpha = 0.5f),
+        thumbColor = MaterialTheme.colorScheme.onSurface, activeTrackColor = MaterialTheme.colorScheme.primary, inactiveTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
     )
 
     val state = remember { SliderState(shown / end) }
@@ -79,7 +82,7 @@ internal fun TrackSeekBar(positionMs: Long, durationMs: Long, insight: SongInsig
         interactionSource = touches,
         thumb = {
             if (wave.isEmpty()) SliderDefaults.Thumb(touches, colors = colors)
-            else Box(Modifier.size(3.dp, 44.dp).clip(CircleShape).background(Color.White))
+            else Box(Modifier.size(3.dp, 44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
         },
         track = {
             if (wave.isEmpty()) SliderDefaults.Track(it, colors = colors)
@@ -92,16 +95,16 @@ internal fun TrackSeekBar(positionMs: Long, durationMs: Long, insight: SongInsig
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(clock(shown.toLong()), color = Color.LightGray, fontSize = 12.sp)
+        Text(clock(shown.toLong()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         val facts = insight?.let(::factsOf).orEmpty()
         if (facts.isNotEmpty()) {
             Text(
-                facts, color = if (chords) AccentColor else Color(0xFFB8B8B8), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.07f))
+                facts, color = if (chords) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
                     .noRippleClickable { chords = !chords }.padding(horizontal = 10.dp, vertical = 3.dp),
             )
         }
-        Text(clock(durationMs), color = Color.LightGray, fontSize = 12.sp)
+        Text(clock(durationMs), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
     AnimatedVisibility(chords && insight?.chords?.isNotEmpty() == true) {
         insight?.let { ChordsNow(it, shown.toLong(), onVisualizer, onGoesWith) }
@@ -119,6 +122,8 @@ internal fun factsOf(insight: SongInsight): String = listOfNotNull(
 
 @Composable
 private fun Wave(wave: List<Int>, played: Float, modifier: Modifier) {
+    val playedColor = MaterialTheme.colorScheme.primary
+    val unplayedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
     Canvas(modifier) {
         val step = 4.dp.toPx()
         val bars = (size.width / step).toInt().coerceIn(1, wave.size)
@@ -130,7 +135,7 @@ private fun Wave(wave: List<Int>, played: Float, modifier: Modifier) {
             val level = (from until ((i + 1) * wave.size / bars).coerceAtLeast(from + 1)).maxOf { wave[it] } / 255f
             val tall = (size.height * level).coerceAtLeast(thick)
             drawRoundRect(
-                color = if ((i + 0.5f) / bars <= played) AccentColor else Color.White.copy(alpha = 0.28f),
+                color = if ((i + 0.5f) / bars <= played) playedColor else unplayedColor,
                 topLeft = Offset(i * each + (each - thick) / 2, (size.height - tall) / 2),
                 size = Size(thick, tall),
                 cornerRadius = CornerRadius(thick / 2),
@@ -149,27 +154,29 @@ private fun ChordsNow(insight: SongInsight, positionMs: Long, onVisualizer: () -
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         for (i in 0..3) {
-            Box(Modifier.padding(2.dp).size(7.dp).clip(CircleShape).background(if (i == beat) AccentColor else Color.White.copy(alpha = 0.2f)))
+            Box(Modifier.padding(2.dp).size(7.dp).clip(CircleShape).background(if (i == beat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)))
         }
         Text(
-            now ?: "–", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+            now ?: "–", color = MaterialTheme.colorScheme.onSurface, fontSize = 30.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 18.dp).width(76.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         Column {
-            Text(stringResource(Res.string.chord_next), color = Color.Gray, fontSize = 11.sp)
-            Text(next ?: "–", color = Color(0xFFB8B8B8), fontSize = 18.sp)
+            Text(stringResource(Res.string.chord_next), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text(next ?: "–", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
         }
         Spacer(Modifier.width(12.dp))
         IconButton(onClick = onVisualizer) {
-            Icon(Icons.Default.GraphicEq, contentDescription = stringResource(Res.string.visualizer), tint = Color.White)
+            Icon(Icons.Default.GraphicEq, contentDescription = stringResource(Res.string.visualizer), tint = MaterialTheme.colorScheme.onSurface)
         }
-        IconButton(onClick = onGoesWith) {
-            Icon(Icons.Default.JoinInner, contentDescription = stringResource(Res.string.goes_with_title), tint = Color.White)
+        if (SpotikUiPolicy.showUpstreamOverlays()) {
+            IconButton(onClick = onGoesWith) {
+                Icon(Icons.Default.JoinInner, contentDescription = stringResource(Res.string.goes_with_title), tint = MaterialTheme.colorScheme.onSurface)
+            }
         }
     }
     val words = insight.sound?.words.orEmpty().map { com.varuna.rustify.ui.components.soundWord(it) }
     if (words.isNotEmpty()) Text(
-        stringResource(Res.string.sounds_like, words.joinToString(", ")), color = Color.Gray, fontSize = 12.sp,
+        stringResource(Res.string.sounds_like, words.joinToString(", ")), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     )
 }

@@ -1,6 +1,9 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -77,8 +80,8 @@ import org.jetbrains.compose.resources.stringResource
 // four rows that page sideways, albums and playlists as squares, artists as circles, videos 16:9.
 // While nothing has arrived, grey placeholders of the same shapes stand in for a spinner.
 
-private val Green get() = AccentColor
-private val Placeholder = Color(0xFF2A2A2A)
+private val Green get() = SpotikPalette.current.primary
+private val Placeholder = SpotikPalette.current.surfaceContainerHigh
 private const val ROWS_PER_PAGE = 4
 private val ListRowHeight = 60.dp
 
@@ -147,7 +150,7 @@ internal fun YtmHomeFeed(
                     Icon(
                         Icons.Default.Refresh,
                         contentDescription = stringResource(Res.string.ytm_home_refresh),
-                        tint = if (refreshing) Color.Gray else Green
+                        tint = if (refreshing) SpotikPalette.current.onSurfaceVariant else Green
                     )
                 }
             }
@@ -158,7 +161,7 @@ internal fun YtmHomeFeed(
             }
             loaded && !refreshing -> item(key = "failed") {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(Res.string.ytm_home_load_failed), color = Color.Gray, fontSize = 14.sp)
+                    Text(stringResource(Res.string.ytm_home_load_failed), color = SpotikPalette.current.onSurfaceVariant, fontSize = 14.sp)
                     TextButton(onClick = { scope.launch { refreshing = true; repo.ensureHome(seeds, force = true); refreshing = false } }) {
                         Text(stringResource(Res.string.general_retry), color = Green)
                     }
@@ -176,7 +179,7 @@ private fun MoodChip(mood: YtmMood, onClick: () -> Unit) {
     Row(
         Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF242424))
+            .background(SpotikPalette.current.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .height(34.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -184,7 +187,7 @@ private fun MoodChip(mood: YtmMood, onClick: () -> Unit) {
         Box(Modifier.width(4.dp).height(34.dp).background(accent))
         Text(
             mood.name,
-            color = Color.White,
+            color = SpotikPalette.current.onSurface,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -197,7 +200,7 @@ private fun MoodChip(mood: YtmMood, onClick: () -> Unit) {
 private fun ShelfHeader(text: String) {
     Text(
         text,
-        color = Color.White,
+        color = SpotikPalette.current.onSurface,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         maxLines = 1,
@@ -250,7 +253,7 @@ private fun YtmShelf(
                     ) {
                         Cover(a.thumbnailUrl, Modifier.size(112.dp).clip(CircleShape), px = 336)
                         Spacer(Modifier.height(6.dp))
-                        Text(a.name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(a.name, color = SpotikPalette.current.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -291,15 +294,15 @@ private fun TrackRow(track: YtmTrack, rank: Int?, playing: Boolean, width: Dp, o
         if (rank != null) {
             Text(
                 "$rank",
-                color = if (rank <= 3) Green else Color.LightGray,
+                color = if (rank <= 3) Green else SpotikPalette.current.onSurfaceVariant,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
                 modifier = Modifier.width(36.dp).padding(start = 12.dp)
             )
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(track.title, color = if (playing) Green else Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artists.joinToString(", ") { it.name }, color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title, color = if (playing) Green else SpotikPalette.current.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artists.joinToString(", ") { it.name }, color = SpotikPalette.current.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -317,9 +320,9 @@ private fun Card(
     Column(Modifier.width(width).clickable(onClick = onClick)) {
         Cover(image, Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(8.dp)), px = 456)
         Spacer(Modifier.height(6.dp))
-        Text(title, color = if (highlight) Green else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, color = if (highlight) Green else SpotikPalette.current.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (subtitle.isNotBlank()) {
-            Text(subtitle, color = Color.Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = SpotikPalette.current.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -387,9 +390,9 @@ private fun YtmGenreView(
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.ytm_home_back), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.ytm_home_back), tint = SpotikPalette.current.onSurface)
                 }
-                Text(mood.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text(mood.name, color = SpotikPalette.current.onSurface, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
         }
         val g = genre
@@ -398,7 +401,7 @@ private fun YtmGenreView(
                 YtmShelf(shelf, null, { _, _ -> }, { _, _ -> }, { _, _ -> }, onOpenPlaylist)
             }
             loaded -> item(key = "failed") {
-                Text(stringResource(Res.string.ytm_home_load_failed), color = Color.Gray, modifier = Modifier.padding(24.dp))
+                Text(stringResource(Res.string.ytm_home_load_failed), color = SpotikPalette.current.onSurfaceVariant, modifier = Modifier.padding(24.dp))
             }
             else -> items(3, key = { "ghost$it" }) { ShelfPlaceholder(listRows = false) }
         }

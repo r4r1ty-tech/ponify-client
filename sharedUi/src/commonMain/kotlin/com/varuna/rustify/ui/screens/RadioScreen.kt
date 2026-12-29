@@ -1,7 +1,5 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,7 +86,7 @@ fun RadioScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AppBackground)
+            .background(MaterialTheme.colorScheme.surface)
     ) {
         // Top bar: back + "Radio" / seed track name.
         Row(
@@ -98,20 +96,20 @@ fun RadioScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBackClick) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
             }
             Spacer(Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Radio",
                     style = MaterialTheme.typography.labelMedium,
-                    color = AccentColor,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = trackName,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -120,12 +118,12 @@ fun RadioScreen(
 
         when {
             isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = AccentColor)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
             tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = stringResource(Res.string.radio_empty),
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp)
                 )
             }
@@ -138,20 +136,20 @@ fun RadioScreen(
                 ) {
                     Button(
                         onClick = { audioPlayerService.loadPlaylist(tracks, 0, context = radioContext) },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentColor),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black)
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(Res.string.radio_play_all), color = Color.Black)
+                        Text(stringResource(Res.string.radio_play_all), color = MaterialTheme.colorScheme.onPrimary)
                     }
                     OutlinedButton(
                         onClick = { audioPlayerService.enqueueAll(tracks) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(Res.string.track_menu_add_queue), color = Color.White)
+                        Text(stringResource(Res.string.track_menu_add_queue), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
 

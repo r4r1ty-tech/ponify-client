@@ -51,7 +51,6 @@ import com.varuna.rustify.platform.Log
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.appString
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -170,38 +169,38 @@ fun PlaylistPicker(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF1E1E1E), contentColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
                 stringResource(Res.string.track_menu_add_playlist), Modifier.padding(bottom = 12.dp),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             )
             if (home == null) {
-                Text(stringResource(Res.string.playlist_mixed_songs), Modifier.padding(vertical = 24.dp), color = Color.Gray)
+                Text(stringResource(Res.string.playlist_mixed_songs), Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
             PickerRow(!adding, onClick = { naming = true }) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = AccentColor, modifier = Modifier.padding(8.dp).size(24.dp))
-                Text(stringResource(Res.string.entity_menu_new_playlist), Modifier.padding(start = 16.dp).weight(1f), color = Color.White)
-                if (adding || playlists == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = AccentColor)
+                Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp).size(24.dp))
+                Text(stringResource(Res.string.entity_menu_new_playlist), Modifier.padding(start = 16.dp).weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                if (adding || playlists == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
             }
-            HorizontalDivider(color = Color.DarkGray)
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             if (playlists?.isEmpty() == true) Text(
                 stringResource(if (home == PlaylistHome.SPOTIFY) Res.string.playlist_none_owned else Res.string.playlist_not_found),
-                Modifier.padding(vertical = 24.dp), color = Color.Gray,
+                Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LazyColumn(Modifier.fillMaxHeight(0.6f)) {
                 items(playlists.orEmpty()) { playlist ->
                     PickerRow(!adding, onClick = { addTo { playlist } }) {
-                        Surface(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)), color = Color.DarkGray) {
-                            if (playlist.cover.isNullOrEmpty()) Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.padding(10.dp), tint = Color.Gray)
+                        Surface(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            if (playlist.cover.isNullOrEmpty()) Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             else AsyncImage(playlist.cover, contentDescription = null, contentScale = ContentScale.Crop)
                         }
                         Text(
                             playlist.name, Modifier.padding(horizontal = 16.dp).weight(1f), fontWeight = FontWeight.SemiBold,
-                            color = if (adding) Color.Gray else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (adding) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        Text(playlist.detail, color = Color.Gray, fontSize = 12.sp)
+                        Text(playlist.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     }
                 }
             }

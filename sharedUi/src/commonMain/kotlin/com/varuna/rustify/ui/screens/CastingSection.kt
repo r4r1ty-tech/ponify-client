@@ -1,7 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/CastingSection.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,13 +108,13 @@ fun CastingSection() {
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(Res.string.settings_local_network_permission_denied),
-                color = Color(0xFFE57373),
+                color = MaterialTheme.colorScheme.error,
                 fontSize = 12.sp
             )
             TextButton(onClick = { platform.openAppSettings() }) {
                 Text(
                     stringResource(Res.string.settings_open_app_settings),
-                    color = AccentColor,
+                    color = MaterialTheme.colorScheme.primary,
                     fontSize = 12.sp
                 )
             }
@@ -128,7 +129,7 @@ fun CastingSection() {
                 Text(
                     active?.let { stringResource(Res.string.settings_casting_to, it.friendlyName) }
                         ?: stringResource(Res.string.settings_casting_idle),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f)
                 )
@@ -140,7 +141,7 @@ fun CastingSection() {
                     }) {
                         Text(
                             stringResource(Res.string.settings_casting_stop),
-                            color = AccentColor
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 } else {
@@ -165,18 +166,18 @@ fun CastingSection() {
                                 if (searching) Res.string.settings_casting_searching
                                 else Res.string.settings_casting_search
                             ),
-                            color = AccentColor
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
             }
 
             if (active == null && !searching && devices.isEmpty()) {
-                Text(noneFound, color = Color.Gray, fontSize = 12.sp)
+                Text(noneFound, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             failure?.let {
                 Spacer(Modifier.height(6.dp))
-                Text(it, color = Color(0xFFE57373), fontSize = 12.sp)
+                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             }
             for (found in devices) {
                 Row(
@@ -196,8 +197,8 @@ fun CastingSection() {
                         .padding(vertical = 8.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(found.friendlyName, color = Color.White, fontSize = 14.sp)
-                        Text(found.address, color = Color.Gray, fontSize = 11.sp)
+                        Text(found.friendlyName, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                        Text(found.address, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }

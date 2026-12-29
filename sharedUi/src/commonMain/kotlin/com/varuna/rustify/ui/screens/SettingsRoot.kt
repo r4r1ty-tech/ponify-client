@@ -1,6 +1,10 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsRoot.kt
 package com.varuna.rustify.ui.screens
 
+import com.varuna.rustify.ui.theme.SpotikTokens
+
+import androidx.compose.material3.MaterialTheme
+
 import com.varuna.rustify.ui.resources.settings_between_songs
 import org.jetbrains.compose.resources.StringResource
 import com.varuna.rustify.util.LocalSearch
@@ -53,8 +57,8 @@ import com.varuna.rustify.ui.resources.settings_playback_sum
 import com.varuna.rustify.ui.resources.settings_playback
 import com.varuna.rustify.ui.resources.settings_look_sum
 import com.varuna.rustify.ui.resources.settings_look
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import com.varuna.rustify.platform.SpotikMode
+import com.varuna.rustify.ui.SpotikUiPolicy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -165,7 +169,8 @@ private val MENU = listOf(
 @Composable
 fun SettingsScreen(shell: AppShell, host: ShellHost) {
     // The open category is hoisted in the root, so it survives going to a sub-screen and back.
-    val open = MENU.flatten().firstOrNull { it.slot.name == host.settingsCategory }
+    val visibleMenu = MENU.map { group -> group.filter { SpotikUiPolicy.showSettingsSlot(it.slot) } }.filter { it.isNotEmpty() }
+    val open = visibleMenu.flatten().firstOrNull { it.slot.name == host.settingsCategory }
     var query by rememberSaveable { mutableStateOf("") }
     val menuScroll = rememberScrollState()
     fun show(category: Category?, setting: String? = null) { Overlays.setting = setting; host.onSettingsCategory(category?.slot?.name) }
@@ -176,17 +181,17 @@ fun SettingsScreen(shell: AppShell, host: ShellHost) {
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(open?.name ?: Res.string.settings_title), color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(open?.name ?: Res.string.settings_title), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { if (open != null) show(null) else host.back() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = { if (open == null) shell.SettingsActions(host) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
-        containerColor = AppBackground
+        containerColor = MaterialTheme.colorScheme.surface
     ) { padding ->
         AnimatedContent(
             open, Modifier.fillMaxSize().padding(padding), contentKey = { it?.slot },
@@ -199,10 +204,10 @@ fun SettingsScreen(shell: AppShell, host: ShellHost) {
             // A window's width is no reason for a switch to be a metre from its name.
             Column(
                 Modifier.fillMaxSize().verticalScroll(if (category == null) menuScroll else rememberScrollState())
-                    .wrapContentWidth().widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp)
+                    .wrapContentWidth().widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = SpotikTokens.Spacing.lg)
             ) {
                 if (category == null) {
-                    SettingsMenu(shell, query, { query = it }) { chosen, setting -> show(chosen, setting) }
+                    SettingsMenu(shell, query, visibleMenu, { query = it }) { chosen, setting -> show(chosen, setting) }
                 } else {
                     CompositionLocalProvider(LocalSettingsTarget provides Overlays.setting) { CategorySections(category.slot, shell, host) }
                 }
@@ -216,45 +221,41 @@ fun SettingsScreen(shell: AppShell, host: ShellHost) {
 @Composable
 internal fun settingNames(shell: AppShell): List<Pair<String, SettingsSlot>> {
     val kind = LocalAppPlatform.current.kind
-    return SETTINGS_INDEX.filter { kind in it.kinds }.map { stringResource(it.name) to it.slot } + shell.settingsIndex() +
-        MENU.flatten().map { stringResource(it.name) to it.slot }
+    return visibleSettingsIndex(kind).map { stringResource(it.name) to it.slot } +
+        shell.settingsIndex() +
+        MENU.flatten().filter { SpotikUiPolicy.showSettingsSlot(it.slot) }.map { stringResource(it.name) to it.slot }
 }
 
 @Composable
-private fun ColumnScope.SettingsMenu(shell: AppShell, query: String, onQuery: (String) -> Unit, onOpen: (Category, String?) -> Unit) {
+private fun ColumnScope.SettingsMenu(shell: AppShell, query: String, visibleMenu: List<List<Category>>, onQuery: (String) -> Unit, onOpen: (Category, String?) -> Unit) {
     OutlinedTextField(
         query, onQuery, Modifier.fillMaxWidth().padding(top = 4.dp), singleLine = true, shape = RoundedCornerShape(50),
-        placeholder = { Text(stringResource(Res.string.settings_search), color = Color.Gray) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
+        placeholder = { Text(stringResource(Res.string.settings_search), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         trailingIcon = {
-            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Clear, contentDescription = null, tint = Color.Gray) }
+            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Clear, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
         colors = TextFieldDefaults.colors(
-            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-            focusedContainerColor = Color(0xFF242424), unfocusedContainerColor = Color(0xFF242424),
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = AccentColor,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = MaterialTheme.colorScheme.primary,
         ),
     )
     if (query.isBlank()) {
-        MENU.forEach { group ->
+        visibleMenu.forEach { group ->
             SettingLinks { group.forEach { SettingLink(stringResource(it.name), it.icon, stringResource(it.about)) { onOpen(it, null) } } }
-        }
-        val platform = LocalAppPlatform.current
-        SettingLinks {
-            SettingLink("Ko-fi", KofiMark, stringResource(Res.string.support_rustify)) { platform.openUrl("https://ko-fi.com/pablosoage") }
-            SettingLink("GitHub Sponsors", SponsorsMark, stringResource(Res.string.support_rustify)) { platform.openUrl("https://github.com/sponsors/PabloSoage") }
         }
         VersionLine(shell)
         return
     }
-    val categories = MENU.flatten().associateBy { it.slot }
+    val categories = visibleMenu.flatten().associateBy { it.slot }
     val all = settingNames(shell)
     val found = remember(query, all) {
         LocalSearch.index("settings", all.withIndex().toList(), { "${it.index}" }) { listOf(it.value.first) }
         LocalSearch.filter("settings", all.withIndex().toList(), query) { "${it.index}" }.map { it.value }.distinct()
     }
     if (found.isEmpty()) {
-        Text(stringResource(Res.string.settings_search_none), color = Color.Gray, modifier = Modifier.align(Alignment.CenterHorizontally).padding(32.dp))
+        Text(stringResource(Res.string.settings_search_none), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(32.dp))
     } else {
         SettingLinks {
             found.forEach { (name, slot) ->
@@ -283,25 +284,25 @@ private fun CategorySections(slot: SettingsSlot, shell: AppShell, host: ShellHos
         }
         SettingsSlot.PLAYBACK -> {
             shell.SettingsSections(slot, host)
-            if (LocalAppServices.current.hasAlarm()) {
+            if (SpotikUiPolicy.showAlarm() && LocalAppServices.current.hasAlarm()) {
                 SettingsTitle(stringResource(Res.string.alarm))
                 SettingsCard { AlarmSettings() }
             }
         }
         SettingsSlot.SOUND -> shell.SettingsSections(slot, host)
-        SettingsSlot.DJ -> DjSettingsSection()
+        SettingsSlot.DJ -> if (SpotikUiPolicy.showKaraokeAndDj()) DjSettingsSection()
         SettingsSlot.SOURCES -> {
             shell.SettingsSections(slot, host)
-            LyricsProvidersSection()
+            if (SpotikUiPolicy.showUpstreamSources()) LyricsProvidersSection()
         }
         SettingsSlot.DOWNLOADS -> {
             shell.SettingsSections(slot, host)
-            // A browser keeps nothing: the server has its own cache.
-            if (here) SmartDownloadsSection()
+            // A browser keeps nothing: the server has its own cache. Spotik hides upstream auto-downloads.
+            if (here && SpotikUiPolicy.showAutoDownloads()) SmartDownloadsSection()
             CacheStorageSection()
             shell.SettingsSections(SettingsSlot.STORAGE, host)
         }
-        SettingsSlot.ACCOUNTS -> {
+        SettingsSlot.ACCOUNTS -> if (SpotikUiPolicy.showSettingsSlot(SettingsSlot.ACCOUNTS)) {
             SessionSection(host)
             // Not on the web: the server's settings are a file, and this is a whole Google account.
             if (here) YtmAccountSection(shell, host.ytmRepo)
@@ -317,28 +318,30 @@ private fun CategorySections(slot: SettingsSlot, shell: AppShell, host: ShellHos
                 }
             }
         }
-        SettingsSlot.DEVICES -> {
+        SettingsSlot.DEVICES -> if (SpotikUiPolicy.showSettingsSlot(SettingsSlot.DEVICES)) {
             MyDevicesSection()
             shell.SettingsSections(slot, host)
             // The web interface is the server; everywhere else can hand it this app's session.
             if (here) ServerLinkSection(host.spotifyRepo)
         }
-        SettingsSlot.BACKUP -> {
+        SettingsSlot.BACKUP -> if (SpotikUiPolicy.showSettingsSlot(SettingsSlot.BACKUP)) {
             DriveSyncSection(host.spotifyRepo, host.ytmRepo)
             LocalDataSection()
             DataExportSection()
             AdvancedDataSection(onNavigateMatchEditor = { host.navigate(Screen.MatchEditor) })
         }
         SettingsSlot.ADVANCED -> {
-            AdvancedLinks(
-                onMetrics = { host.navigate(Screen.Metrics) },
-                onMinigames = { host.navigate(Screen.Minigames) },
-                onMatchEditor = { host.navigate(Screen.MatchEditor) },
-                onNanoChat = { host.navigate(Screen.NanoChat) },
-                onAudioLab = { host.navigate(Screen.AudioLab) },
-            )
+            if (SpotikUiPolicy.showAdvancedTools()) {
+                AdvancedLinks(
+                    onMetrics = { host.navigate(Screen.Metrics) },
+                    onMinigames = { host.navigate(Screen.Minigames) },
+                    onMatchEditor = { host.navigate(Screen.MatchEditor) },
+                    onNanoChat = { host.navigate(Screen.NanoChat) },
+                    onAudioLab = { host.navigate(Screen.AudioLab) },
+                )
+            }
             shell.SettingsSections(slot, host)
-            RustifyLinkSection()
+            if (SpotikUiPolicy.showRustifyLinkSettings()) RustifyLinkSection()
         }
         SettingsSlot.STORAGE -> Unit
     }
@@ -349,13 +352,13 @@ private fun CategorySections(slot: SettingsSlot, shell: AppShell, host: ShellHos
 fun BetweenSongs(skipSilence: Boolean = true) {
     SettingsTitle(stringResource(Res.string.settings_between_songs))
     SongJoinSection()
-    KaraokeSection()
+    if (SpotikUiPolicy.showKaraokeAndDj()) KaraokeSection()
     PauseFadeSection()
     if (skipSilence) {
         SkipSilenceSection()
         SongInsightsSection()
     }
-    MusicOnlySection()
+    if (SpotikUiPolicy.showKaraokeAndDj()) MusicOnlySection()
     PreviousButtonSection()
     ShuffleSection()
 }
@@ -363,7 +366,7 @@ fun BetweenSongs(skipSilence: Boolean = true) {
 /** What plays once the queue is over, and what never does. */
 @Composable
 fun QueueEnd() {
-    AutoplayRadioSection()
+    if (SpotikUiPolicy.showRadioAndPodcasts()) AutoplayRadioSection()
     BlocklistSection()
 }
 
@@ -386,11 +389,13 @@ fun EngineSettings(slot: SettingsSlot, web: Boolean = false) {
             StereoToolsSection()
         }
         SettingsSlot.SOURCES -> {
-            AudioSourcesOrderSection()
+            if (SpotikUiPolicy.showUpstreamSources()) {
+                AudioSourcesOrderSection()
+                InvidiousBackendSection()
+                DeezerBackendSection()
+                SubsonicBackendSection()
+            }
             if (!web) LocalMusicSection()
-            InvidiousBackendSection()
-            DeezerBackendSection()
-            SubsonicBackendSection()
         }
         else -> Unit
     }
@@ -451,10 +456,10 @@ private fun RustifyLinkSection() {
         val customOption = stringResource(Res.string.settings_wrapper_custom)
         val blankOption = stringResource(Res.string.settings_wrapper_blank)
         val fieldColors = TextFieldDefaults.colors(
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
-            focusedContainerColor = AppBackground,
-            unfocusedContainerColor = AppBackground
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface
         )
         val selectionLabel = when {
             wrapperHostCustom -> customOption
@@ -547,12 +552,12 @@ private fun SessionSection(host: ShellHost) {
                     host.signedOut()
                     host.back()
                 }
-            }) { Text(stringResource(Res.string.settings_logout), color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold) }
+            }) { Text(stringResource(Res.string.settings_logout), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold) }
         }
     } else {
         SettingsCard {
-            Button(onClick = host.signIn, colors = ButtonDefaults.buttonColors(containerColor = AccentColor), modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(Res.string.spotify_sign_in), color = Color.Black, fontWeight = FontWeight.Bold)
+            Button(onClick = host.signIn, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.spotify_sign_in), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -564,6 +569,15 @@ private fun SessionSection(host: ShellHost) {
 @Composable
 private fun ColumnScope.VersionLine(shell: AppShell) {
     val platform = LocalAppPlatform.current
+    if (SpotikUiPolicy.useSpotikVersionLine()) {
+        Spacer(modifier = Modifier.height(24.dp))
+        Text(
+            "${SpotikMode.APP_NAME} ${platform.appVersion}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp),
+        )
+        return
+    }
     var eggTaps by remember { mutableIntStateOf(0) }
     var showEgg by remember { mutableStateOf(false) }
     var showJojo by remember { mutableStateOf(false) }
@@ -580,7 +594,7 @@ private fun ColumnScope.VersionLine(shell: AppShell) {
     Spacer(modifier = Modifier.height(24.dp))
     Text(
         "Rustify ${platform.appVersion} 🦀",
-        color = Color(0xFF555555), fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
         modifier = Modifier
             .align(Alignment.CenterHorizontally)
             // No ripple: the default highlight looked poor over the text.

@@ -1,6 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/components/AppMenu.kt
 package com.varuna.rustify.ui.components
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,26 +18,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.varuna.rustify.ui.theme.AccentColor
 
 /** The menu a button opens, the same everywhere. */
 @Composable
 fun AppMenu(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    DropdownMenu(open, onClose, containerColor = Color(0xFF282828), shape = RoundedCornerShape(18.dp), content = content)
+    DropdownMenu(open, onClose, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), content = content)
 }
 
 /** One thing to do or, with [chosen], one of several to choose. [badge] counts what is waiting there. */
 @Composable
 fun AppMenuItem(label: String, icon: ImageVector? = null, chosen: Boolean = false, badge: Int = 0, onClick: () -> Unit) {
-    val tint = if (chosen) AccentColor else Color.White
+    val tint = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     DropdownMenuItem(
         text = { Text(label, color = tint) },
         leadingIcon = icon?.let {
-            { BadgedBox({ if (badge > 0) Badge(containerColor = AccentColor, contentColor = Color.Black) { Text("$badge") } }) { Icon(it, contentDescription = null, tint = if (chosen) AccentColor else Color(0xFFBDBDBD)) } }
+            { BadgedBox({ if (badge > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$badge") } }) { Icon(it, contentDescription = null, tint = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
         },
         onClick = onClick,
     )
 }
 
 @Composable
-fun AppMenuDivider() = HorizontalDivider(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = Color(0xFF3A3A3A))
+fun AppMenuDivider() = HorizontalDivider(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)

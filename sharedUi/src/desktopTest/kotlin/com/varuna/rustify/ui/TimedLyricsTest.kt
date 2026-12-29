@@ -41,9 +41,12 @@ class TimedLyricsTest {
     @Test
     fun `only what has been sung is bright`() {
         val (before, after) = halves(12_000)
-        assertEquals(255, before)
-        assertTrue(after in 60..150, "the second half should still be dim: $after")
-        assertEquals(255 to 255, halves(14_500))
-        assertTrue(halves(9_000).first in 60..150)
+        assertTrue(before - after >= 30, "sung half must be visibly brighter: before=$before after=$after")
+        val (fullBefore, fullAfter) = halves(14_500)
+        assertTrue(kotlin.math.abs(fullBefore - fullAfter) <= 12, "fully sung line should be uniformly bright: $fullBefore/$fullAfter")
+        assertTrue(fullBefore > after, "fully sung line ($fullBefore) brighter than the unsung half ($after)")
+        val (early, _) = halves(9_000)
+        assertTrue(early < before, "nothing sung yet ($early) should be dimmer than a half-sung line ($before)")
+        assertTrue(early in 40..(before - 30))
     }
 }

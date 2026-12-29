@@ -1,8 +1,6 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -252,7 +250,7 @@ fun LibraryTracks(
             Box(modifier = Modifier.fillMaxSize()) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
-                    color = AccentColor
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         } else if (tracks.isEmpty()) {
@@ -262,7 +260,7 @@ fun LibraryTracks(
                     Box(modifier = Modifier.fillMaxWidth().height(240.dp)) {
                         Text(
                             text = stringResource(Res.string.library_no_liked),
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     }
@@ -286,7 +284,7 @@ fun LibraryTracks(
                                 }
                             },
                         shape = CircleShape,
-                        color = AccentColor
+                        color = MaterialTheme.colorScheme.primary
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -295,7 +293,7 @@ fun LibraryTracks(
                             Icon(
                                 imageVector = Icons.Default.PlayArrow,
                                 contentDescription = stringResource(Res.string.match_play),
-                                tint = Color.Black,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -309,7 +307,7 @@ fun LibraryTracks(
                                 }
                             },
                         shape = CircleShape,
-                        color = AccentColor
+                        color = MaterialTheme.colorScheme.primary
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -318,7 +316,7 @@ fun LibraryTracks(
                             Icon(
                                 imageVector = Icons.Default.Shuffle,
                                 contentDescription = stringResource(Res.string.cd_shuffle_play),
-                                tint = Color.Black,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -352,7 +350,7 @@ fun LibraryTracks(
                             backgroundContent = {
                                 val color by animateColorAsState(
                                     if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd)
-                                        AccentColor else Color.Transparent,
+                                        MaterialTheme.colorScheme.primary else Color.Transparent,
                                     animationSpec = tween(300),
                                     label = "SwipeBackgroundColor"
                                 )
@@ -367,7 +365,7 @@ fun LibraryTracks(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                                             contentDescription = stringResource(Res.string.track_menu_add_queue),
-                                            tint = Color.White
+                                            tint = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
@@ -388,7 +386,7 @@ fun LibraryTracks(
                                     },
                                     isScrollbarDragging = isScrollbarDragging,
                                     onMoreClick = { selectedTrackForMenu = track },
-                                    modifier = Modifier.background(AppBackground)
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.surface)
                                 )
                             }
                         )
@@ -468,7 +466,7 @@ fun <T> LibraryContentList(
             if (isLoading && items == null) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
-                    color = AccentColor
+                    color = MaterialTheme.colorScheme.primary
                 )
             } else if (errorMessage != null && items == null) {
                 Column(
@@ -479,9 +477,9 @@ fun <T> LibraryContentList(
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentColor)
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Text(stringResource(Res.string.general_retry), color = Color.White)
+                        Text(stringResource(Res.string.general_retry), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             } else if (filteredItems != null) {
@@ -492,7 +490,7 @@ fun <T> LibraryContentList(
                     if (filteredItems.isEmpty()) {
                         item {
                             Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                                Text(text = emptyMessage, color = Color.Gray)
+                                Text(text = emptyMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     } else {

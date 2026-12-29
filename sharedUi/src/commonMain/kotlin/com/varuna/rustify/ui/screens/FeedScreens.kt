@@ -3,8 +3,10 @@
 
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,8 +85,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private val Green get() = AccentColor
-private val Dark get() = AppBackground
+private val Green get() = SpotikPalette.current.primary
+private val Dark get() = SpotikPalette.current.surface
 
 /** The country the device is set to, two letters, or empty when its language names none. */
 private fun homeCountry(): String =
@@ -117,10 +119,10 @@ internal fun FeedScaffold(title: String, onBack: () -> Unit, actions: @Composabl
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = actions,
@@ -152,7 +154,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = Filter
 
 @Composable
 internal fun FeedHeading(text: String) = Text(
-    text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+    text, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
 )
 
 @Composable
@@ -165,7 +167,7 @@ internal fun ItemRow(item: FeedItem, onClick: () -> Unit) {
             Icon(
                 if (followed) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 contentDescription = stringResource(if (followed) Res.string.feed_unfollow else Res.string.feed_follow),
-                tint = if (followed) Green else Color.LightGray,
+                tint = if (followed) Green else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -175,9 +177,9 @@ internal fun ItemRow(item: FeedItem, onClick: () -> Unit) {
 @Composable
 private fun Standing(answer: Asked<out Collection<*>>) {
     when {
-        answer.failed -> Text(stringResource(Res.string.common_something_wrong), color = Color.Gray, modifier = Modifier.padding(32.dp))
+        answer.failed -> Text(stringResource(Res.string.common_something_wrong), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
         answer.value == null -> CircularProgressIndicator(color = Green, modifier = Modifier.padding(32.dp))
-        answer.value.isEmpty() -> Text(stringResource(Res.string.feed_nothing), color = Color.Gray, modifier = Modifier.padding(32.dp))
+        answer.value.isEmpty() -> Text(stringResource(Res.string.feed_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
     }
 }
 
@@ -201,7 +203,7 @@ fun StationsScreen(onPlay: (List<FullTrack>, Int) -> Unit, onBack: () -> Unit) {
             if (fm != null) item {
                 Column(Modifier.fillMaxWidth().clickable(onClick = fm).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(stringResource(Res.string.radio_fm), color = Green, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(stringResource(Res.string.radio_fm_desc), color = Color.Gray, fontSize = 12.sp)
+                    Text(stringResource(Res.string.radio_fm_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
             if (text.isBlank() && genre.isEmpty() && Feeds.stations.isNotEmpty()) {
@@ -242,9 +244,9 @@ fun PodcastsScreen(onShow: (FeedItem) -> Unit, onPlay: (List<FullTrack>, Int) ->
     }
     val save = rememberSaveTextFile("text/x-opml") {}
     FeedScaffold(stringResource(Res.string.podcasts), onBack, actions = {
-        IconButton(onClick = open) { Icon(Icons.Default.FileDownload, contentDescription = stringResource(Res.string.podcast_import), tint = Color.LightGray) }
+        IconButton(onClick = open) { Icon(Icons.Default.FileDownload, contentDescription = stringResource(Res.string.podcast_import), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (Feeds.shows.isNotEmpty()) IconButton(onClick = { scope.launch { val opml = CoreRequests.opmlExport(); save("podcasts.opml") { opml } } }) {
-            Icon(Icons.Default.FileUpload, contentDescription = stringResource(Res.string.podcast_export), tint = Color.LightGray)
+            Icon(Icons.Default.FileUpload, contentDescription = stringResource(Res.string.podcast_export), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }) { modifier ->
         LazyColumn(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -283,7 +285,7 @@ fun PodcastScreen(item: FeedItem, onPlay: (List<FullTrack>, Int) -> Unit, onBack
             if (!show?.about.isNullOrBlank()) item {
                 var whole by remember { mutableStateOf(false) }
                 Text(
-                    show!!.about, color = Color.LightGray, fontSize = 13.sp, maxLines = if (whole) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                    show!!.about, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = if (whole) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().clickable { whole = !whole }.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
@@ -307,13 +309,13 @@ private fun EpisodeRow(episode: Episode, under: String, onPlay: () -> Unit) {
     var percent by remember(episode.id) { mutableIntStateOf(-1) }
     Row(Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(episode.title, color = if (heard) Color.Gray else Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(episode.title, color = if (heard) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val about = listOfNotNull(
                 episode.publishedAt.takeIf { it > 0 }?.let { relativeTimeSpan(it) },
                 episode.durationMs.takeIf { it > 0 }?.let { formatListened(it) },
             )
-            if (about.isNotEmpty()) Text(about.joinToString(" · "), color = Color.Gray, fontSize = 12.sp)
-            if (under.isNotBlank()) Text(under, color = Color.LightGray, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (about.isNotEmpty()) Text(about.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            if (under.isNotBlank()) Text(under, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = {
             heard = !heard
@@ -321,7 +323,7 @@ private fun EpisodeRow(episode: Episode, under: String, onPlay: () -> Unit) {
         }) {
             Icon(
                 if (heard) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                contentDescription = stringResource(Res.string.podcast_heard), tint = if (heard) Green else Color.Gray,
+                contentDescription = stringResource(Res.string.podcast_heard), tint = if (heard) Green else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (services.can(AppServices.Feature.DOWNLOADS)) IconButton(enabled = percent < 0, onClick = {
@@ -341,7 +343,7 @@ private fun EpisodeRow(episode: Episode, under: String, onPlay: () -> Unit) {
             if (percent >= 0) CircularProgressIndicator(progress = { percent / 100f }, color = Green, modifier = Modifier.size(20.dp))
             else Icon(
                 if (kept) Icons.Default.Delete else Icons.Default.Download,
-                contentDescription = stringResource(if (kept) Res.string.podcast_delete else Res.string.podcast_download), tint = if (kept) Green else Color.LightGray,
+                contentDescription = stringResource(if (kept) Res.string.podcast_delete else Res.string.podcast_download), tint = if (kept) Green else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

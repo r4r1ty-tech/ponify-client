@@ -1,0 +1,14 @@
+[Unit]
+Description=Spotik Linux headless sync
+Documentation=file:///usr/share/doc/spotik-linux/README.SPOTIK.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Token is read only from the 0600 token file configured in config.json / --token-file.
+ExecStart=/usr/bin/spotik-linux --spotik-sync --config %h/.config/spotik/config.json
+Restart=no
+Environment=LANG=C.UTF-8
+TimeoutStartSec=5min
+NoNewPrivileges=yes

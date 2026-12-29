@@ -1,7 +1,10 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/MyDevicesScreen.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private val Green get() = AccentColor
+private val Green get() = SpotikPalette.current.primary
 
 /** The person's other devices and what can be done with each ([MyDevices]). */
 @Composable
@@ -105,11 +108,11 @@ fun MyDevicesDialog(onDismiss: () -> Unit) {
             Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(Res.string.my_devices), color = Color.White, fontSize = 18.sp,
+                        stringResource(Res.string.my_devices), color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.my_devices_close), tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.my_devices_close), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -139,7 +142,7 @@ private fun DevicesSwitch() {
     if (!possible) {
         Hint(stringResource(Res.string.my_devices_desc))
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(Res.string.my_devices_needs_drive), color = Color.White, fontSize = 13.sp)
+        Text(stringResource(Res.string.my_devices_needs_drive), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
         return
     }
     SettingSwitchRow(
@@ -167,7 +170,7 @@ private fun DeviceList(ui: MyDevices.Ui) {
                     MyDevices.Problem.NO_ROOM -> Res.string.my_devices_problem_room
                 }
             ),
-            color = Color(0xFFFFB74D), fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp,
             modifier = Modifier.clickable { MyDevices.dismissProblem() }.padding(bottom = 8.dp),
         )
     }
@@ -180,7 +183,7 @@ private fun DeviceList(ui: MyDevices.Ui) {
     when {
         !ui.connected -> Hint(stringResource(Res.string.my_devices_connecting))
         ui.others.isEmpty() -> {
-            Text(stringResource(Res.string.my_devices_none), color = Color.White, fontSize = 14.sp)
+            Text(stringResource(Res.string.my_devices_none), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
             Spacer(Modifier.height(4.dp))
             Hint(stringResource(Res.string.my_devices_next))
         }
@@ -210,17 +213,17 @@ private fun DeviceCard(d: DeviceStatus, ui: MyDevices.Ui) {
         value = currentTimeMillis()
     }
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF242424)), shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh), shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(iconOf(d.kind), contentDescription = null, tint = if (d.playing) Green else Color.Gray, modifier = Modifier.size(22.dp))
+                Icon(iconOf(d.kind), contentDescription = null, tint = if (d.playing) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(d.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(d.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         titleOf(d) ?: stringResource(Res.string.my_devices_nothing),
-                        color = Color.Gray, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -237,16 +240,16 @@ private fun DeviceCard(d: DeviceStatus, ui: MyDevices.Ui) {
                 }
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     IconButton(onClick = { MyDevices.control(d.id, "previous") }) {
-                        Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(Res.string.my_devices_previous), tint = Color.White)
+                        Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(Res.string.my_devices_previous), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = { MyDevices.control(d.id, if (d.playing) "pause" else "play") }) {
                         Icon(
                             if (d.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = stringResource(Res.string.my_devices_play_pause), tint = Color.White, modifier = Modifier.size(32.dp),
+                            contentDescription = stringResource(Res.string.my_devices_play_pause), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(32.dp),
                         )
                     }
                     IconButton(onClick = { MyDevices.control(d.id, "next") }) {
-                        Icon(Icons.Default.SkipNext, contentDescription = stringResource(Res.string.my_devices_next_song), tint = Color.White)
+                        Icon(Icons.Default.SkipNext, contentDescription = stringResource(Res.string.my_devices_next_song), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -254,9 +257,9 @@ private fun DeviceCard(d: DeviceStatus, ui: MyDevices.Ui) {
                 Text(stringResource(Res.string.my_devices_waiting), color = Green, fontSize = 13.sp)
             } else if (ui.waitingFor == null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (d.track != null) OutlinedButton(onClick = { MyDevices.bringHere(d.id) }) { Text(stringResource(Res.string.my_devices_bring), color = Color.White) }
-                    if (mine.currentTrack != null) OutlinedButton(onClick = { MyDevices.sendTo(d.id) }) { Text(stringResource(Res.string.my_devices_send), color = Color.White) }
-                    if (d.track != null && !ui.together) OutlinedButton(onClick = { MyDevices.playTogether(d.id) }) { Text(stringResource(Res.string.my_devices_together), color = Color.White) }
+                    if (d.track != null) OutlinedButton(onClick = { MyDevices.bringHere(d.id) }) { Text(stringResource(Res.string.my_devices_bring), color = MaterialTheme.colorScheme.onSurface) }
+                    if (mine.currentTrack != null) OutlinedButton(onClick = { MyDevices.sendTo(d.id) }) { Text(stringResource(Res.string.my_devices_send), color = MaterialTheme.colorScheme.onSurface) }
+                    if (d.track != null && !ui.together) OutlinedButton(onClick = { MyDevices.playTogether(d.id) }) { Text(stringResource(Res.string.my_devices_together), color = MaterialTheme.colorScheme.onSurface) }
                 }
             }
         }
@@ -280,17 +283,17 @@ fun PlayingElsewhereNotice() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-            .background(Color(0xFF2A2A2A), RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
             .clickable { open = true }.padding(start = 14.dp),
     ) {
         Icon(Icons.Default.Devices, contentDescription = null, tint = Green, modifier = Modifier.size(18.dp))
         Text(
             stringResource(Res.string.my_devices_elsewhere, other.name, titleOf(other).orEmpty()),
-            color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
         )
         IconButton(onClick = { closedFor = other.id }) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.my_devices_close), tint = Color.Gray, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.my_devices_close), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }
 }

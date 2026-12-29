@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.varuna.rustify.platform.Log
+import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.platform.currentTimeMillis
 import com.varuna.rustify.ui.AppFile
 import com.varuna.rustify.ui.AppPlatform
@@ -573,10 +574,13 @@ class SpotifyRepository(platform: AppPlatform, scanner: LocalMusicScanner) : Loc
             // disk, synchronously, inside the JNI call. This is a repository constructed from a
             // composable, so until 3.1 that file read happened on the main thread on every launch.
             NativeEngine.initSpotifyCacheDir(cacheDirPath)
-            // After it: with the hashes on disk read, it only checks that they are still the current ones.
-            launch {
-                afterHome()
-                NativeEngine.warmupSpotifyHashesNative()
+            // Spotik mode hides Spotify integration: no hash warmup / scrape at startup.
+            if (!SpotikMode.ENABLED) {
+                // After it: with the hashes on disk read, it only checks that they are still the current ones.
+                launch {
+                    afterHome()
+                    NativeEngine.warmupSpotifyHashesNative()
+                }
             }
 
             withContext(Dispatchers.IO) {
@@ -586,7 +590,7 @@ class SpotifyRepository(platform: AppPlatform, scanner: LocalMusicScanner) : Loc
                 loadLibraryItemsFromCache(platform.filesDir.child("spotify_saved_albums_cache.json"), savedAlbums, FullAlbum.serializer())
                 loadLibraryItemsFromCache(platform.filesDir.child("spotify_followed_artists_cache.json"), followedArtists, FullArtist.serializer())
             }
-            if (isAuthenticated()) {
+            if (!SpotikMode.ENABLED && isAuthenticated()) {
                 triggerBackgroundSync()
                 backgroundSync?.join()
             }
@@ -660,7 +664,7 @@ class SpotifyRepository(platform: AppPlatform, scanner: LocalMusicScanner) : Loc
     /**
      * Check if user is currently authenticated with a valid token.
      */
-    fun isAuthenticated(): Boolean = NativeEngine.isSpotifyAuthenticatedNative()
+    fun isAuthenticated(): Boolean = !SpotikMode.ENABLED && NativeEngine.isSpotifyAuthenticatedNative()
 
     /**
      * Recover a hot Spotify session in-memory (token expired mid-session).
@@ -751,8 +755,8 @@ class SpotifyRepository(platform: AppPlatform, scanner: LocalMusicScanner) : Loc
     /**
      * Check if there's a saved session available (sp_dc cookie).
      */
-    fun hasSavedSession(): Boolean = 
-        prefs.getString(KEY_SP_DC) != null
+    fun hasSavedSession(): Boolean =
+        !SpotikMode.ENABLED && prefs.getString(KEY_SP_DC) != null
 
     // =========================================================================
     // USER / LIBRARY

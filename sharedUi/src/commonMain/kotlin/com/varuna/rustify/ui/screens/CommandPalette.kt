@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -62,8 +64,8 @@ import com.varuna.rustify.player.SongFlow
 import com.varuna.rustify.ui.AppShell
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.ShellHost
+import com.varuna.rustify.ui.SpotikUiPolicy
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import com.varuna.rustify.util.LocalSearch
 import kotlinx.coroutines.launch
@@ -90,9 +92,11 @@ object Overlays {
 @Composable
 fun AppOverlays(shell: AppShell, host: ShellHost) {
     if (Overlays.palette) CommandPalette(shell, host) { Overlays.palette = false }
-    Overlays.goesWith?.let { GoesWithSheet(it, host.player) { Overlays.goesWith = null } }
-    Overlays.story?.let { SongStorySheet(it) { Overlays.story = null } }
-    Overlays.day?.let { ListeningDaySheet(it, host.player) { Overlays.day = null } }
+    if (SpotikUiPolicy.showUpstreamOverlays()) {
+        Overlays.goesWith?.let { GoesWithSheet(it, host.player) { Overlays.goesWith = null } }
+        Overlays.story?.let { SongStorySheet(it) { Overlays.story = null } }
+        Overlays.day?.let { ListeningDaySheet(it, host.player) { Overlays.day = null } }
+    }
     if (Overlays.visualizer) Visualizer(host.player) { Overlays.visualizer = false }
 }
 
@@ -115,10 +119,13 @@ private fun CommandPalette(shell: AppShell, host: ShellHost, onDismiss: () -> Un
         if (query.isBlank()) return@remember commands.take(START)
         val all = commands.withIndex().toList()
         LocalSearch.index(INDEX, all, { "${it.index}" }) { listOf(it.value.name, it.value.detail) }
-        LocalSearch.filter(INDEX, all, query) { "${it.index}" }.map { it.value }.take(MOST) + Command(searchFor, "", Icons.Default.Search) {
-            SearchFor.text = query.trim()
-            host.navigate(Screen.Search)
-        }
+        val matched = LocalSearch.filter(INDEX, all, query) { "${it.index}" }.map { it.value }.take(MOST)
+        if (SpotikUiPolicy.showPaletteGlobalSearch()) {
+            matched + Command(searchFor, "", Icons.Default.Search) {
+                SearchFor.text = query.trim()
+                host.navigate(Screen.Search)
+            }
+        } else matched
     }
     DisposableEffect(Unit) { onDispose { LocalSearch.forget(INDEX) } }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -132,7 +139,7 @@ private fun CommandPalette(shell: AppShell, host: ShellHost, onDismiss: () -> Un
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(16.dp).widthIn(max = 620.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF1C1C1C))
+            Modifier.padding(16.dp).widthIn(max = 620.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
                 .onPreviewKeyEvent {
                     if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (it.key) {
@@ -147,30 +154,30 @@ private fun CommandPalette(shell: AppShell, host: ShellHost, onDismiss: () -> Un
         ) {
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth().padding(10.dp).focusRequester(focus), singleLine = true,
-                placeholder = { Text(stringResource(Res.string.palette_hint), color = Color.Gray) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
+                placeholder = { Text(stringResource(Res.string.palette_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { run(found.getOrNull(chosen)) }),
                 colors = TextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = AccentColor,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = MaterialTheme.colorScheme.primary,
                 ),
             )
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(bottom = 10.dp), list) {
                 itemsIndexed(found) { i, command ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(12.dp))
-                            .background(if (i == chosen) Color.White.copy(alpha = 0.09f) else Color.Transparent)
+                            .background(if (i == chosen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f) else Color.Transparent)
                             .clickable { run(command) }.padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(command.icon, contentDescription = null, tint = AccentColor, modifier = Modifier.size(20.dp))
+                        Icon(command.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         Text(
-                            command.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            command.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 14.dp).weight(1f),
                         )
-                        Text(command.detail, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+                        Text(command.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
                     }
                 }
             }
@@ -204,7 +211,8 @@ private fun commandsOf(shell: AppShell, host: ShellHost): List<Command> {
         Res.string.radio_stations to Screen.Stations, Res.string.podcasts to Screen.Podcasts, Res.string.what_song to Screen.WhatSong(),
         Res.string.import_playlist to Screen.ImportPlaylist, Res.string.minigames to Screen.Minigames,
         Res.string.travel_title to Screen.Travel, Res.string.log_viewer_title to Screen.LogViewer, Res.string.settings_title to Screen.Settings,
-    ).map { (name, screen) -> Command(stringResource(name), "", Icons.Default.Home) { host.navigate(screen) } }
+    ).filter { (_, screen) -> SpotikUiPolicy.showPaletteDestination(screen) }
+        .map { (name, screen) -> Command(stringResource(name), "", Icons.Default.Home) { host.navigate(screen) } }
     val repo = host.spotifyRepo
     val playlists = stringResource(Res.string.library_tab_playlists)
     val albums = stringResource(Res.string.library_tab_albums)

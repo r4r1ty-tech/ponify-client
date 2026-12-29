@@ -107,6 +107,9 @@ interface AppServices {
     /** The system's accent colour, where it has one the person chose (Android 12 on). */
     fun systemAccent(): androidx.compose.ui.graphics.Color? = null
 
+    /** `~/.config/spotik/matugen.properties` primary/accent colour on Linux; null elsewhere/absent. */
+    fun matugenAccent(): androidx.compose.ui.graphics.Color? = null
+
     /** Whether the app can wake with music here ([com.varuna.rustify.player.AlarmClock]). */
     fun hasAlarm(): Boolean = false
 

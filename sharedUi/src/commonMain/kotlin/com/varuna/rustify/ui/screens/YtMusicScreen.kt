@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +73,7 @@ import kotlinx.coroutines.delay
 
 private enum class YtmLibSection { EXPLORE, FAVORITES, PLAYLISTS, ALBUMS, ARTISTS }
 
-private val Green get() = AccentColor
+private val Green get() = SpotikPalette.current.primary
 
 @Composable
 fun YtMusicLibraryContent(
@@ -227,7 +228,7 @@ private fun PlaylistsSection(
             ) {
                 Icon(Icons.Default.Add, null, tint = Green)
                 Spacer(Modifier.width(12.dp))
-                Text(stringResource(Res.string.ytm_create_playlist), color = Color.White,
+                Text(stringResource(Res.string.ytm_create_playlist), color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium)
             }
         }
@@ -248,11 +249,11 @@ private fun PlaylistsSection(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)), color = Color.DarkGray) {
+                    Surface(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)), color = MaterialTheme.colorScheme.surfaceVariant) {
                         val covers = pl.items.mapNotNull { it.thumbnailUrl.takeIf { u -> u.isNotBlank() } }.distinct().take(4)
                         if (covers.isEmpty()) {
                             Box(Modifier.fillMaxSize(), Alignment.Center) {
-                                Text(pl.name.take(2).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(pl.name.take(2).uppercase(), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                             }
                         } else if (covers.size == 1) {
                             AsyncImage(covers[0], null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -265,7 +266,7 @@ private fun PlaylistsSection(
                                             AsyncImage(url, null, Modifier.weight(1f).fillMaxHeight(),
                                                 contentScale = ContentScale.Crop)
                                         }
-                                        if (row.size == 1) Box(Modifier.weight(1f).fillMaxHeight().background(Color.DarkGray))
+                                        if (row.size == 1) Box(Modifier.weight(1f).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant))
                                     }
                                 }
                             }
@@ -273,13 +274,13 @@ private fun PlaylistsSection(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(pl.name, color = Color.White, fontWeight = FontWeight.SemiBold,
+                        Text(pl.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${pl.items.size}", color = Color.LightGray,
+                        Text("${pl.items.size}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium)
                     }
                     IconButton(onClick = { repo.deletePlaylist(pl.localId) }) {
-                        Icon(Icons.Default.Delete, stringResource(Res.string.ytm_delete), tint = Color.Gray)
+                        Icon(Icons.Default.Delete, stringResource(Res.string.ytm_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -330,7 +331,7 @@ private fun AlbumsSection(
                 trailing = {
                     // One that is only the account's is taken out there.
                     if (repo.isAlbumSaved(a.browseId)) IconButton(onClick = { repo.toggleSavedAlbum(a) }) {
-                        Icon(Icons.Default.Delete, stringResource(Res.string.ytm_delete), tint = Color.Gray)
+                        Icon(Icons.Default.Delete, stringResource(Res.string.ytm_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 onClick = { onOpenAlbum(a.browseId, a.title) }
@@ -353,7 +354,7 @@ private fun ArtistsSection(
                 imageUrl = null, isCircle = true,
                 trailing = {
                     if (repo.isArtistSaved(a.id)) IconButton(onClick = { repo.toggleSavedArtist(a) }) {
-                        Icon(Icons.Default.Delete, stringResource(Res.string.ytm_delete), tint = Color.Gray)
+                        Icon(Icons.Default.Delete, stringResource(Res.string.ytm_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 onClick = { onOpenArtist(a.id, a.name) }
@@ -391,7 +392,7 @@ private fun ExploreSection(
     }
     if (results == null || results.isEmpty()) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
-            Text(stringResource(Res.string.ytm_no_results), color = Color.Gray)
+            Text(stringResource(Res.string.ytm_no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
@@ -446,6 +447,6 @@ private fun YtmSearchResults.isEmpty() =
 @Composable
 private fun EmptyMessage(msg: String) {
     Box(Modifier.fillMaxSize(), Alignment.Center) {
-        Text(msg, color = Color.Gray, modifier = Modifier.padding(24.dp))
+        Text(msg, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
     }
 }

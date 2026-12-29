@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rustify</string>
+    <string name="app_name">Spotik Linux</string>
 
     <!-- Settings -->
     <string name="settings_extraction_engine">抽出エンジン</string>

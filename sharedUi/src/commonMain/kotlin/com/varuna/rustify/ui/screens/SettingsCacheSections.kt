@@ -1,7 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsCacheSections.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -214,25 +215,25 @@ fun CacheStorageSection() {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(stringResource(Res.string.settings_cleanup), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(Res.string.settings_cleanup), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             val totalSizeMb = (audioCacheSize + imageCacheSize) / (1024 * 1024)
-            Text("$totalSizeMb MB", color = Color.Gray, fontSize = 14.sp)
+            Text("$totalSizeMb MB", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         if (hasAudioCache) {
             Spacer(modifier = Modifier.height(4.dp))
-            Text(stringResource(Res.string.cache_split_fmt, (audioCacheSize / (1024 * 1024)).toInt(), (imageCacheSize / (1024 * 1024)).toInt()), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.cache_split_fmt, (audioCacheSize / (1024 * 1024)).toInt(), (imageCacheSize / (1024 * 1024)).toInt()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
 
         // Configurable maximum cache size.
         Spacer(modifier = Modifier.height(12.dp))
         var cacheMaxMb by remember { mutableIntStateOf(platform.prefs().getInt("cache_max_mb", 500)) }
-        Text(stringResource(Res.string.settings_cache_max, cacheMaxMb), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(stringResource(Res.string.settings_cache_max, cacheMaxMb), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Slider(
             value = cacheMaxMb.toFloat(),
             onValueChange = { cacheMaxMb = ((it / 50).toInt() * 50).coerceIn(100, 4096) },
             onValueChangeFinished = { platform.prefs().putInt("cache_max_mb", cacheMaxMb) },
             valueRange = 100f..4096f,
-            colors = SliderDefaults.colors(thumbColor = AccentColor, activeTrackColor = AccentColor)
+            colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary)
         )
         Hint(stringResource(Res.string.settings_cache_max_hint))
         Spacer(modifier = Modifier.height(8.dp))
@@ -249,10 +250,10 @@ fun CacheStorageSection() {
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(stringResource(Res.string.settings_cleanup_audio), color = Color.White)
+                    Text(stringResource(Res.string.settings_cleanup_audio), color = MaterialTheme.colorScheme.onSurface)
                 }
             }
             Button(
@@ -266,10 +267,10 @@ fun CacheStorageSection() {
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
             ) {
-                Text(stringResource(Res.string.settings_cleanup_images), color = Color.White)
+                Text(stringResource(Res.string.settings_cleanup_images), color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -303,14 +304,14 @@ fun LocalDataSection() {
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
-            ) { Text(stringResource(Res.string.settings_export), color = Color.White, fontSize = 12.sp) }
+            ) { Text(stringResource(Res.string.settings_export), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp) }
             Button(
                 onClick = importLocalLauncher,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
-            ) { Text(stringResource(Res.string.settings_import), color = Color.White, fontSize = 12.sp) }
+            ) { Text(stringResource(Res.string.settings_import), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp) }
         }
     }
 }
@@ -333,7 +334,7 @@ fun AdvancedDataSection(onNavigateMatchEditor: (() -> Unit)? = null) {
     SettingsCard {
         Text(
             stringResource(Res.string.settings_youtube_mappings),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -353,17 +354,17 @@ fun AdvancedDataSection(onNavigateMatchEditor: (() -> Unit)? = null) {
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
             ) {
-                Text(stringResource(Res.string.settings_export), color = Color.White, fontSize = 12.sp)
+                Text(stringResource(Res.string.settings_export), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
             }
             Button(
                 onClick = importLauncher,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
             ) {
-                Text(stringResource(Res.string.settings_import), color = Color.White, fontSize = 12.sp)
+                Text(stringResource(Res.string.settings_import), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
             }
         }
         if (onNavigateMatchEditor != null) {
@@ -371,7 +372,7 @@ fun AdvancedDataSection(onNavigateMatchEditor: (() -> Unit)? = null) {
             // Structured editor: named list with edit/preview/delete and manual add.
             Button(
                 onClick = onNavigateMatchEditor,
-                colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(Res.string.settings_edit_matches), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

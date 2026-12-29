@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -16,6 +17,8 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import com.varuna.rustify.ui.theme.SpotikTokens
+import com.varuna.rustify.ui.theme.spotikColorScheme
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,9 +36,11 @@ class MiniSeekBarTest {
     private var now = 0L
 
     private val scene = ImageComposeScene(400, 14) {
-        // As in the miniplayer: what is around the bar opens the player.
-        Box(Modifier.fillMaxSize().clickable { opened++ }) {
-            MiniSeekBar(seek, { position }, duration, { sought += it }, Modifier.fillMaxSize())
+        MaterialTheme(colorScheme = spotikColorScheme(SpotikTokens.Seed, dark = true)) {
+            // As in the miniplayer: what is around the bar opens the player.
+            Box(Modifier.fillMaxSize().clickable { opened++ }) {
+                MiniSeekBar(seek, { position }, duration, { sought += it }, Modifier.fillMaxSize())
+            }
         }
     }
 
@@ -57,7 +62,7 @@ class MiniSeekBarTest {
     /** How far the green goes, in pixels. */
     private fun green(): Int {
         val pixels = frame().toComposeImageBitmap().toPixelMap()
-        return (0 until 400).count { pixels[it, 1].let { c -> c.alpha > 0.9f && c.green > 0.6f && c.red < 0.3f } }
+        return (0 until 400).count { pixels[it, 1].let { c -> c.alpha > 0.9f && c.green > c.red * 1.4f && c.green > 0.45f } }
     }
 
     @Test

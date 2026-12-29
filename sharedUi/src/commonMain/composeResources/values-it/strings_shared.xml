@@ -22,14 +22,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">Finestra</string>
     <string name="desktop_close_to_tray">Continua a riprodurre con la finestra chiusa</string>
-    <string name="desktop_close_to_tray_desc">Rustify resta nell'area di notifica; Esci, nel suo menu, lo chiude.</string>
-    <string name="desktop_close_to_tray_unavailable">Questo desktop non ha un'area di notifica: chiudere la finestra chiude Rustify.</string>
-    <string name="desktop_logs_desc">Ciò che Rustify ha scritto dall'avvio, tenuto in memoria finché non si chiude.</string>
+    <string name="desktop_close_to_tray_desc">Spotik Linux resta nell'area di notifica; Esci, nel suo menu, lo chiude.</string>
+    <string name="desktop_close_to_tray_unavailable">Questo desktop non ha un'area di notifica: chiudere la finestra chiude Spotik Linux.</string>
+    <string name="desktop_logs_desc">Ciò che Spotik Linux ha scritto dall'avvio, tenuto in memoria finché non si chiude.</string>
     <string name="desktop_update_package">Per questo computer: %1$s</string>
     <string name="desktop_update_ready">Salvato e verificato: %1$s</string>
     <string name="desktop_update_open_folder">Apri la cartella</string>
-    <string name="desktop_link_not_understood">Rustify non può aprire quel link</string>
-    <string name="tray_show">Mostra Rustify</string>
+    <string name="desktop_link_not_understood">Spotik Linux non può aprire quel link</string>
+    <string name="tray_show">Mostra Spotik Linux</string>
     <string name="tray_quit">Esci</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">Nessun motore vocale trovato su questo computer, quindi il DJ resta in silenzio. Su Linux installa speech-dispatcher (spd-say) o espeak-ng.</string>
@@ -309,8 +309,10 @@ Ctrl + ↑ ↓: volume</string>
     <string name="appearance">Aspetto</string>
     <string name="look_colour">Colore</string>
     <string name="look_cover">Dalla copertina</string>
+    <string name="look_matugen">Matugen</string>
     <string name="look_system">Del sistema</string>
     <string name="look_black">Sfondo nero (risparmia batteria su OLED)</string>
+    <string name="look_dark">Tema scuro</string>
     <string name="lights">Luci</string>
     <string name="lights_beat">Tastiera e luci a ritmo</string>
     <string name="lights_beat_desc">Pulsano con i bassi, al massimo tre volte al secondo.</string>

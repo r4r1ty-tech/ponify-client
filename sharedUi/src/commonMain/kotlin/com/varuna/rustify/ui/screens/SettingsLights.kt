@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +56,6 @@ internal fun LightsSettings() {
             names.isEmpty() -> ""
             else -> names.distinct().joinToString(" · ")
         },
-        color = Color.Gray, fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
     )
 }

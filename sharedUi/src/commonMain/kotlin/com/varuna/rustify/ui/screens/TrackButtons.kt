@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,39 +66,39 @@ internal fun SleepTimerButton(audioPlayerService: PlayerController) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val active = endsAt != null
             val left = endsAt?.takeIf { it > 0 }?.let { ((it - now) / 60_000 + 1).coerceAtLeast(1) }
-            if (left != null) Text("${left}m", color = AccentColor, fontSize = 12.sp)
-            else if (songsLeft > 1) Text("${songsLeft}♪", color = AccentColor, fontSize = 12.sp)
+            if (left != null) Text("${left}m", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+            else if (songsLeft > 1) Text("${songsLeft}♪", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
             IconButton(onClick = { open = true }) {
                 Icon(
                     androidx.compose.material.icons.Icons.Default.Bedtime,
                     contentDescription = stringResource(Res.string.sleep_timer),
-                    tint = if (active) AccentColor else Color.White
+                    tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
             }
         }
         androidx.compose.material3.DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            containerColor = Color(0xFF1E1E1E)
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ) {
             val options = listOf(15, 30, 45, 60).map { m -> stringResource(Res.string.sleep_timer_minutes, m) to m } +
                 listOf(stringResource(Res.string.sleep_timer_track_end) to PlayerController.SLEEP_MINUTES_TRACK_END)
             val songOptions = listOf(2, 3, 5)
             options.forEach { (label, minutes) ->
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(label, color = Color.White) },
+                    text = { Text(label, color = MaterialTheme.colorScheme.onSurface) },
                     onClick = { audioPlayerService.setSleepTimer(minutes); open = false }
                 )
             }
             songOptions.forEach { songs ->
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.sleep_timer_songs, songs), color = Color.White) },
+                    text = { Text(stringResource(Res.string.sleep_timer_songs, songs), color = MaterialTheme.colorScheme.onSurface) },
                     onClick = { audioPlayerService.setSleepAfterTracks(songs); open = false }
                 )
             }
             if (endsAt != null) {
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.sleep_timer_off), color = Color(0xFFE57373)) },
+                    text = { Text(stringResource(Res.string.sleep_timer_off), color = MaterialTheme.colorScheme.error) },
                     onClick = { audioPlayerService.setSleepTimer(0); open = false }
                 )
             }
@@ -149,11 +150,11 @@ internal fun AbRepeatButton(audioPlayerService: PlayerController) {
             Icon(
                 Icons.Default.Repeat,
                 contentDescription = null,
-                tint = if (ab.a != null) AccentColor else Color.White,
+                tint = if (ab.a != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
             )
             if (badge != null) {
-                Text(badge, color = AccentColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(badge, color = MaterialTheme.colorScheme.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -182,15 +183,15 @@ internal fun SpeedButton(audioPlayerService: PlayerController) {
     val supported = audioPlayerService.can(com.varuna.rustify.player.PlayerFeature.SPEED)
     val notHere = stringResource(Res.string.feature_not_on_platform)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (supported && ps.snap(speed) != 1f) Text("${formatSpeed(ps.snap(speed))}×", color = AccentColor, fontSize = 12.sp)
+        if (supported && ps.snap(speed) != 1f) Text("${formatSpeed(ps.snap(speed))}×", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
         IconButton(onClick = { if (supported) open = true else platform.toast(notHere) }) {
             Icon(
                 Icons.Default.Speed,
                 contentDescription = stringResource(Res.string.playback_speed),
                 tint = when {
-                    !supported -> Color.White.copy(alpha = 0.35f)
-                    changed -> AccentColor
-                    else -> Color.White
+                    !supported -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                    changed -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
                 }
             )
         }
@@ -198,8 +199,8 @@ internal fun SpeedButton(audioPlayerService: PlayerController) {
     if (open) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { open = false },
-            containerColor = Color(0xFF1E1E1E),
-            title = { Text(stringResource(Res.string.playback_speed), color = Color.White) },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text(stringResource(Res.string.playback_speed), color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -221,7 +222,7 @@ internal fun SpeedButton(audioPlayerService: PlayerController) {
                             )
                         }
                     }
-                    Text(stringResource(Res.string.playback_speed_value, formatSpeed(ps.snap(speed))), color = Color.White)
+                    Text(stringResource(Res.string.playback_speed_value, formatSpeed(ps.snap(speed))), color = MaterialTheme.colorScheme.onSurface)
                     androidx.compose.material3.Slider(
                         value = speed,
                         onValueChange = { speed = ps.snap(it) },
@@ -231,7 +232,7 @@ internal fun SpeedButton(audioPlayerService: PlayerController) {
                     )
                     Text(
                         stringResource(Res.string.playback_pitch_value, if (semitones > 0) "+$semitones" else "$semitones"),
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     androidx.compose.material3.Slider(
                         value = semitones.toFloat(),
@@ -240,19 +241,19 @@ internal fun SpeedButton(audioPlayerService: PlayerController) {
                         valueRange = -ps.MAX_SEMITONES.toFloat()..ps.MAX_SEMITONES.toFloat(),
                         steps = ps.MAX_SEMITONES * 2 - 1
                     )
-                    Text(stringResource(Res.string.playback_reverb_value, reverb), color = Color.White)
+                    Text(stringResource(Res.string.playback_reverb_value, reverb), color = MaterialTheme.colorScheme.onSurface)
                     androidx.compose.material3.Slider(
                         value = reverb.toFloat(),
                         onValueChange = { reverb = it.roundToInt() },
                         onValueChangeFinished = { apply() },
                         valueRange = 0f..100f
                     )
-                    Text(stringResource(Res.string.playback_speed_desc), color = Color.Gray, fontSize = 12.sp)
+                    Text(stringResource(Res.string.playback_speed_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { open = false }) {
-                    Text(stringResource(Res.string.settings_close), color = AccentColor)
+                    Text(stringResource(Res.string.settings_close), color = MaterialTheme.colorScheme.primary)
                 }
             },
             dismissButton = {

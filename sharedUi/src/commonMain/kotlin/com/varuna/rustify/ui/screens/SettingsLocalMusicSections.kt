@@ -1,8 +1,11 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsLocalMusicSections.kt
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.SpotikUiPolicy
+
 import com.varuna.rustify.bridge.LocalLibrary
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -65,7 +68,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun LocalMusicSection() {
     val prefs = LocalAppPlatform.current.prefs()
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
     var enableLocalMusic by remember { mutableStateOf(prefs.getBoolean("enable_local_music", true)) }
     var matchLocalFirst by remember { mutableStateOf(prefs.getBoolean("settings_match_local_first", false)) }
     var coversFullRes by remember { mutableStateOf(prefs.getBoolean("settings_local_covers_full_res", true)) }
@@ -98,28 +101,30 @@ fun LocalMusicSection() {
             SettingSwitchRow(stringResource(Res.string.settings_local_covers_fullres), stringResource(Res.string.settings_local_covers_fullres_desc), coversFullRes) {
                 coversFullRes = it; prefs.putBoolean("settings_local_covers_full_res", it)
             }
-            Spacer(Modifier.height(16.dp))
-            SettingSwitchRow(stringResource(Res.string.enable_ytm_music), stringResource(Res.string.enable_ytm_music_desc), enableYtmMusic) {
-                enableYtmMusic = it; prefs.putBoolean("enable_ytm_music", it)
-            }
-            Spacer(Modifier.height(16.dp))
-            SettingSwitchRow(
-                stringResource(Res.string.settings_ytm_scraper),
-                if (ytmScraper) stringResource(Res.string.settings_ytm_scraper_on) else stringResource(Res.string.settings_ytm_scraper_off),
-                ytmScraper
-            ) {
-                ytmScraper = it; prefs.putString("ytm_search_mode", if (it) "scraper" else "api")
+            if (SpotikUiPolicy.showYoutubeMusic()) {
+                Spacer(Modifier.height(16.dp))
+                SettingSwitchRow(stringResource(Res.string.enable_ytm_music), stringResource(Res.string.enable_ytm_music_desc), enableYtmMusic) {
+                    enableYtmMusic = it; prefs.putBoolean("enable_ytm_music", it)
+                }
+                Spacer(Modifier.height(16.dp))
+                SettingSwitchRow(
+                    stringResource(Res.string.settings_ytm_scraper),
+                    if (ytmScraper) stringResource(Res.string.settings_ytm_scraper_on) else stringResource(Res.string.settings_ytm_scraper_off),
+                    ytmScraper
+                ) {
+                    ytmScraper = it; prefs.putString("ytm_search_mode", if (it) "scraper" else "api")
+                }
             }
             Spacer(Modifier.height(16.dp))
             Hint(stringResource(Res.string.settings_added_folders))
             Spacer(Modifier.height(4.dp))
             if (localMusicDirs.isEmpty()) {
-                Text(stringResource(Res.string.settings_no_folder_configured), color = Color.Gray, fontSize = 14.sp)
+                Text(stringResource(Res.string.settings_no_folder_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             } else {
                 localMusicDirs.forEach { dir ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(folderLabel(dir), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Text(stringResource(Res.string.settings_remove), color = Color.Red, fontSize = 12.sp, modifier = Modifier.clickable {
+                        Text(folderLabel(dir), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(stringResource(Res.string.settings_remove), color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.clickable {
                             val newSet = localMusicDirs.toMutableSet().apply { remove(dir) }
                             localMusicDirs = newSet
                             prefs.putStringSet("local_music_directories", newSet)
@@ -128,15 +133,15 @@ fun LocalMusicSection() {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = addDir, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A))) {
-                Text(stringResource(Res.string.settings_add_folder), color = Color.White)
+            Button(onClick = addDir, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                Text(stringResource(Res.string.settings_add_folder), color = MaterialTheme.colorScheme.onSurface)
             }
             if (excludedFolders.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
                 Hint(stringResource(Res.string.settings_excluded_folders))
                 excludedFolders.sorted().forEach { path ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(path.removePrefix("/storage/emulated/0"), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(path.removePrefix("/storage/emulated/0"), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Text(stringResource(Res.string.settings_restore_folder), color = green, fontSize = 12.sp, modifier = Modifier.clickable {
                             val newSet = excludedFolders - path
                             excludedFolders = newSet
@@ -147,7 +152,7 @@ fun LocalMusicSection() {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text(stringResource(Res.string.settings_min_duration), color = Color.White, fontSize = 16.sp)
+            Text(stringResource(Res.string.settings_min_duration), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
             Hint(stringResource(Res.string.settings_min_duration_desc))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 listOf(0, 10, 30, 60).forEach { s ->
@@ -163,7 +168,7 @@ fun LocalMusicSection() {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text(stringResource(Res.string.settings_artist_separators), color = Color.White, fontSize = 16.sp)
+            Text(stringResource(Res.string.settings_artist_separators), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
             Hint(stringResource(Res.string.settings_artist_separators_desc))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 ArtistSeparators.CHOICES.forEach { c ->
@@ -187,7 +192,7 @@ fun LocalMusicSection() {
 @Composable
 fun DownloadFolderSection(extra: @Composable () -> Unit = {}) {
     val prefs = LocalAppPlatform.current.prefs()
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
     var downloadDir by remember { mutableStateOf(prefs.getString("download_directory")) }
     val picker = rememberPickFolder(write = true) { dir ->
         if (dir != null) {
@@ -200,11 +205,11 @@ fun DownloadFolderSection(extra: @Composable () -> Unit = {}) {
         val dir = downloadDir
         Text(
             if (dir != null) folderLabel(dir) else stringResource(Res.string.settings_no_dir_configured),
-            color = Color.Gray, fontSize = 14.sp
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp
         )
         Spacer(Modifier.height(8.dp))
-        Button(onClick = picker, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A))) {
-            Text(stringResource(Res.string.settings_select_folder), color = Color.White)
+        Button(onClick = picker, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            Text(stringResource(Res.string.settings_select_folder), color = MaterialTheme.colorScheme.onSurface)
         }
         extra()
     }

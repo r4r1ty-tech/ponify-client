@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.components
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,11 +53,11 @@ fun LocalPlaylistCover(
     }
     Surface(
         modifier = modifier.clip(shape),
-        color = Color.DarkGray
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         when (covers.size) {
             0 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("♪", color = Color.White, fontSize = placeholderFontSize)
+                Text("♪", color = MaterialTheme.colorScheme.onSurface, fontSize = placeholderFontSize)
             }
             1 -> AsyncImage(
                 model = covers[0],

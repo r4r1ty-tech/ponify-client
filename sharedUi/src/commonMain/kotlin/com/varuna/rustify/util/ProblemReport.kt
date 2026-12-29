@@ -3,6 +3,7 @@ package com.varuna.rustify.util
 
 import com.varuna.rustify.platform.CRASH_FILE
 import com.varuna.rustify.platform.LogRedaction
+import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.platform.defaultLanguage
 import com.varuna.rustify.platform.httpClient
 import com.varuna.rustify.ui.AppPlatform
@@ -29,9 +30,12 @@ object ProblemReport {
      * nobody, and the report is shared or taken to GitHub instead. A token to write to GitHub cannot be
      * in here: whoever unpacks the app would have it.
      */
-    const val RELAY = "https://rustify-reports.nyohhira.es/"
+    const val RELAY = ""
 
-    private const val NEW_ISSUE = "https://github.com/PabloSoage/Rustify/issues/new"
+    private const val NEW_ISSUE = ""
+
+    /** Disabled in Spotik mode (P0): no upstream issue tracker/relay calls. */
+    val ENABLED: Boolean = SpotikMode.PROBLEM_REPORT
     private const val LOG_LINES = 150
     /** GitHub refuses a longer address. */
     private const val LONGEST_ADDRESS = 7_000
@@ -45,7 +49,7 @@ object ProblemReport {
     }
 
     fun write(platform: AppPlatform, what: String, crash: String?, log: String?): String = compose(
-        about = "Rustify ${platform.appVersion.ifEmpty { "?" }}, ${platform.kind.name.lowercase()}, ${defaultLanguage()}",
+        about = "${SpotikMode.APP_NAME} ${platform.appVersion.ifEmpty { "?" }}, ${platform.kind.name.lowercase()}, ${defaultLanguage()}",
         what = what, crash = crash, log = log,
     )
 
@@ -60,6 +64,7 @@ object ProblemReport {
 
     /** GitHub's form for a new issue, filled in, with as much of [report] as an address holds. */
     fun issueAddress(report: String): String {
+        if (!ENABLED || NEW_ISSUE.isEmpty()) return ""
         val start = "$NEW_ISSUE?body="
         var fits = report.take(LONGEST_ADDRESS)
         while (start.length + fits.encodeURLParameter().length > LONGEST_ADDRESS) fits = fits.dropLast(fits.length / 10 + 1)
@@ -67,6 +72,7 @@ object ProblemReport {
     }
 
     suspend fun send(report: String, contact: String) {
+        check(ENABLED && RELAY.isNotEmpty()) { "problem reporting is disabled in ${SpotikMode.APP_NAME}" }
         val client = httpClient()
         try {
             val answer = client.post(RELAY) {

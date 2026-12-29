@@ -15,6 +15,9 @@ import com.varuna.rustify.engine.EngineEvent
 import com.varuna.rustify.engine.PlayerBackend
 import com.varuna.rustify.engine.QueuePlayer
 import com.varuna.rustify.ui.DesktopAppPlatform
+import com.varuna.rustify.ui.resources.Res
+import com.varuna.rustify.ui.resources.cast_track_not_on_device
+import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -192,7 +195,11 @@ class EnginePlayerControllerCastTest {
         val error = controller.startCastingTo(device)
         assertNotNull(error, "Casting a track not on disk must fail with a descriptive error")
         assertTrue(error.contains("Never Gonna Give You Up"), "Error message must name the track: $error")
-        assertTrue(error.contains("dispositivo") || error.contains("device") || error.contains("phone"), "Error must state track is not on this device: $error")
+        assertEquals(
+            getString(Res.string.cast_track_not_on_device, remoteTrack.name),
+            error,
+            "Error must state track is not on this device",
+        )
         assertFalse(controller.isCasting, "Controller must not be in casting mode when track is missing from disk")
         assertEquals(0, setUriCalls.size, "No SetAVTransportURI should be sent to renderer if track is not on disk")
     }

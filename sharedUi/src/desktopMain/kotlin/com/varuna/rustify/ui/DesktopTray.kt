@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
+import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.ui.resources.Res
 import com.varuna.rustify.ui.resources.floating_player
@@ -35,7 +36,7 @@ fun ApplicationScope.DesktopTray(icon: Painter, player: PlayerController, onShow
     val state by remember(player) { player.state.map { it.copy(positionMs = 0L, bufferPercent = 0) }.distinctUntilChanged() }
         .collectAsState(player.state.value)
     val track = state.currentTrack
-    val tooltip = if (track == null) "Rustify" else buildString {
+    val tooltip = if (track == null) SpotikMode.APP_NAME else buildString {
         append(track.name)
         val artists = track.artists.joinToString(", ") { it.name }
         if (artists.isNotBlank()) append(" — ").append(artists)

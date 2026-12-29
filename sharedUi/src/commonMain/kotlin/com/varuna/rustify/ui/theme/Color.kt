@@ -2,10 +2,9 @@ package com.varuna.rustify.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-/** Text on the accent: every accent is light enough for it. */
-val OnAccent = Color(0xFF121212)
-val DarkSurface = Color(0xFF282828)
-val DarkSurfaceVariant = Color(0xFF3E3E3E)
-val LightText = Color(0xFFFFFFFF)
-val SecondaryText = Color(0xFFB3B3B3)
-
+/** Legacy role aliases kept for the remaining upstream screens; all follow the active M3 scheme. */
+val OnAccent: Color get() = SpotikPalette.current.onPrimary
+val DarkSurface: Color get() = SpotikPalette.current.surfaceContainer
+val DarkSurfaceVariant: Color get() = SpotikPalette.current.surfaceVariant
+val LightText: Color get() = SpotikPalette.current.onSurface
+val SecondaryText: Color get() = SpotikPalette.current.onSurfaceVariant

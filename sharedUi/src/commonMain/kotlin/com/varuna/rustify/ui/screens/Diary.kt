@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +44,6 @@ import com.varuna.rustify.ui.components.TrackRowItem
 import com.varuna.rustify.ui.formatDateTime
 import com.varuna.rustify.ui.formatIsoDateMedium
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.util.deviceZoneOffsetsJson
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
@@ -62,14 +63,14 @@ internal fun SongStorySheet(track: FullTrack, onDismiss: () -> Unit) {
         told = runCatching { CoreRequests.songStory(deviceZoneOffsetsJson(), track.name, artist) }
             .onFailure { Log.w("SongStory", "no story", it) }.getOrDefault(SongStory())
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF1E1E1E), contentColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.story_title), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(listOf(track.name, artist).filter { it.isNotBlank() }.joinToString(" · "), color = Color.Gray, fontSize = 13.sp, maxLines = 2)
+            Text(listOf(track.name, artist).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 2)
             val story = told
             when {
-                story == null -> CircularProgressIndicator(Modifier.padding(32.dp).align(Alignment.CenterHorizontally), color = AccentColor)
-                story.plays == 0 -> Text(stringResource(Res.string.story_never), Modifier.padding(vertical = 16.dp), color = Color.LightGray)
+                story == null -> CircularProgressIndicator(Modifier.padding(32.dp).align(Alignment.CenterHorizontally), color = MaterialTheme.colorScheme.primary)
+                story.plays == 0 -> Text(stringResource(Res.string.story_never), Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> StoryBody(story, artist)
             }
         }
@@ -80,9 +81,9 @@ internal fun SongStorySheet(track: FullTrack, onDismiss: () -> Unit) {
 private fun StoryBody(story: SongStory, artist: String) {
     StatGrid(
         listOf(
-            Triple(story.plays.toString(), stringResource(Res.string.story_plays), AccentColor),
+            Triple(story.plays.toString(), stringResource(Res.string.story_plays), MaterialTheme.colorScheme.primary),
             Triple(formatListened(story.listenedMs), stringResource(Res.string.story_time), Color(0xFF64B5F6)),
-            Triple("#${story.place}", stringResource(Res.string.story_place), Color(0xFFFFD54F)),
+            Triple("#${story.place}", stringResource(Res.string.story_place), MaterialTheme.colorScheme.tertiary),
         )
     )
     if (story.years.size > 1) YearBars(story.years)
@@ -94,7 +95,7 @@ private fun StoryBody(story: SongStory, artist: String) {
         if (story.ofArtist > 1) add(stringResource(Res.string.story_of_artist, artist, story.ofArtist))
     }
     Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        lines.forEach { Text(it, color = Color.LightGray, fontSize = 14.sp) }
+        lines.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
     }
 }
 
@@ -106,9 +107,9 @@ private fun YearBars(years: List<List<Long>>) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
         shown.forEach { (year, plays) ->
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(plays.toString(), color = Color.White, fontSize = 11.sp)
-                Box(Modifier.fillMaxWidth().height((72f * plays / most).coerceAtLeast(2f).dp).background(AccentColor, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
-                Text(if (shown.size > 7) "’" + (year % 100).toString().padStart(2, '0') else year.toString(), color = Color.Gray, fontSize = 11.sp)
+                Text(plays.toString(), color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                Box(Modifier.fillMaxWidth().height((72f * plays / most).coerceAtLeast(2f).dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                Text(if (shown.size > 7) "’" + (year % 100).toString().padStart(2, '0') else year.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     }
@@ -128,12 +129,12 @@ internal fun ListeningDaySheet(day: Long, player: PlayerController, onDismiss: (
         heard = runCatching { CoreRequests.listeningDay(deviceZoneOffsetsJson(), day) }
             .onFailure { Log.w("ListeningDay", "the day could not be read", it) }.getOrDefault(emptyList())
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF1E1E1E), contentColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Text(dateOf(day * DAY_MS), Modifier.padding(horizontal = 16.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             val events = heard
             if (events == null) {
-                CircularProgressIndicator(Modifier.padding(32.dp).align(Alignment.CenterHorizontally), color = AccentColor)
+                CircularProgressIndicator(Modifier.padding(32.dp).align(Alignment.CenterHorizontally), color = MaterialTheme.colorScheme.primary)
                 return@Column
             }
             val songs = remember(events) { events.filter { it.isPlayable }.map { it.toFullTrack() } }
@@ -142,14 +143,14 @@ internal fun ListeningDaySheet(day: Long, player: PlayerController, onDismiss: (
                 onDismiss()
             }
             if (songs.isNotEmpty()) TextButton(onClick = { play(0) }, Modifier.padding(horizontal = 4.dp)) {
-                Text(stringResource(Res.string.day_play), color = AccentColor)
+                Text(stringResource(Res.string.day_play), color = MaterialTheme.colorScheme.primary)
             }
             LazyColumn(Modifier.fillMaxHeight(0.6f)) {
                 itemsIndexed(events) { i, event ->
                     val song = remember(event) { event.toFullTrack() }
                     Column {
                         TrackRowItem(i + 1, song, fallbackCoverUrl = null, onClick = { if (event.isPlayable) play(events.take(i).count { it.isPlayable }) })
-                        Text(formatDateTime(event.startedAt), Modifier.padding(start = 108.dp, bottom = 4.dp), color = Color.Gray, fontSize = 11.sp)
+                        Text(formatDateTime(event.startedAt), Modifier.padding(start = 108.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }

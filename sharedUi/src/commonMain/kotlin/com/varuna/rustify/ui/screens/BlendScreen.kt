@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,8 +50,6 @@ import com.varuna.rustify.ui.components.PlaylistHome
 import com.varuna.rustify.ui.components.PlaylistPicker
 import com.varuna.rustify.ui.components.TrackRowItem
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
-import com.varuna.rustify.ui.theme.AppBackground
 import com.varuna.rustify.ui.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -108,26 +108,26 @@ fun BlendScreen(spotifyRepo: SpotifyRepository, onPlay: (List<FullTrack>, Int) -
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = AppBackground,
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(Res.string.blend), color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(Res.string.blend), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { if (blend != null) blend = null else onBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
-                actions = { if (busy) CircularProgressIndicator(Modifier.padding(16.dp), strokeWidth = 2.dp, color = AccentColor) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground),
+                actions = { if (busy) CircularProgressIndicator(Modifier.padding(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
     ) { padding ->
         val made = blend
         if (made != null) BlendOf(made, spotifyRepo, onPlay, Modifier.padding(padding))
         else LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text(stringResource(Res.string.blend_desc), color = Color.Gray, fontSize = 14.sp) }
-            item { Text("1. " + stringResource(Res.string.blend_give), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }
+            item { Text(stringResource(Res.string.blend_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
+            item { Text("1. " + stringResource(Res.string.blend_give), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }
             item {
                 OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(Res.string.blend_name)) })
             }
@@ -137,8 +137,8 @@ fun BlendScreen(spotifyRepo: SpotifyRepository, onPlay: (List<FullTrack>, Int) -
                     OutlinedButton(onClick = { share(copy = true) }) { Text(stringResource(Res.string.blend_copy)) }
                 }
             }
-            item { Text(stringResource(Res.string.blend_what_goes), color = Color.Gray, fontSize = 12.sp) }
-            item { Text("2. " + stringResource(Res.string.blend_take), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }
+            item { Text(stringResource(Res.string.blend_what_goes), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+            item { Text("2. " + stringResource(Res.string.blend_take), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) }
             item {
                 OutlinedTextField(theirs, { theirs = it }, Modifier.fillMaxWidth(), maxLines = 3, label = { Text(stringResource(Res.string.blend_paste_here)) })
             }
@@ -159,15 +159,15 @@ private fun BlendOf(blend: TasteBlend, spotifyRepo: SpotifyRepository, onPlay: (
     LazyColumn(modifier.fillMaxSize()) {
         item {
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${blend.alike}%", color = AccentColor, fontSize = 64.sp, fontWeight = FontWeight.Black)
+                Text("${blend.alike}%", color = MaterialTheme.colorScheme.primary, fontSize = 64.sp, fontWeight = FontWeight.Black)
                 Text(
                     if (blend.name.isBlank()) stringResource(Res.string.blend_alike) else stringResource(Res.string.blend_alike_with, blend.name),
-                    color = Color.White, fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp,
                 )
                 Text(
                     if (blend.artists.isEmpty()) stringResource(Res.string.blend_no_artists)
                     else stringResource(Res.string.blend_artists, blend.artists.joinToString(", ")),
-                    color = Color.Gray, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { onPlay(songs, 0) }) {
@@ -187,7 +187,7 @@ private fun BlendOf(blend: TasteBlend, spotifyRepo: SpotifyRepository, onPlay: (
                 TrackRowItem(i + 1, song, fallbackCoverUrl = null, onClick = { onPlay(songs, i) })
                 if (from.theirs) Text(
                     if (from.mine) stringResource(Res.string.blend_both) else blend.name.ifBlank { stringResource(Res.string.blend_theirs) },
-                    color = AccentColor, fontSize = 11.sp, modifier = Modifier.padding(start = 116.dp, bottom = 4.dp),
+                    color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, modifier = Modifier.padding(start = 116.dp, bottom = 4.dp),
                 )
             }
         }

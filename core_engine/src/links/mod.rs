@@ -412,14 +412,14 @@ mod tests {
 
     #[test]
     fn wrapping_with_a_host_survives_the_round_trip() {
-        let hosts = ["rustify-music.github.io", "pablosoage.github.io"];
+        let hosts = ["music.example", "other.example"];
         let original = "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=x&y=1";
-        let wrapped = wrap(original, Some("rustify-music.github.io"));
+        let wrapped = wrap(original, Some("music.example"));
 
-        assert!(wrapped.starts_with("https://rustify-music.github.io/r/?s="));
+        assert!(wrapped.starts_with("https://music.example/r/?s="));
         // The `?`, `&` and `/` of the inner URL must not leak into the outer query, or everything
         // after the first `&` is silently a different parameter.
-        assert!(!wrapped["https://rustify-music.github.io/r/?s=".len()..].contains('&'));
+        assert!(!wrapped["https://music.example/r/?s=".len()..].contains('&'));
         assert_eq!(unwrap_wrapper(&wrapped, &hosts).as_deref(), Some(original));
     }
 
@@ -441,17 +441,17 @@ mod tests {
     #[test]
     fn a_wrapper_from_a_host_we_do_not_know_is_not_unwrapped() {
         // Otherwise any site could hand the app a link and have it treated as the user's own.
-        let hosts = ["rustify-music.github.io"];
+        let hosts = ["music.example"];
         assert_eq!(
             unwrap_wrapper("https://evil.example/r/?s=https%3A%2F%2Fx", &hosts),
             None
         );
         assert_eq!(
-            unwrap_wrapper("https://rustify-music.github.io/other?s=x", &hosts),
+            unwrap_wrapper("https://music.example/other?s=x", &hosts),
             None
         );
         assert_eq!(
-            unwrap_wrapper("https://rustify-music.github.io/r/", &hosts),
+            unwrap_wrapper("https://music.example/r/", &hosts),
             None
         );
     }
@@ -460,14 +460,14 @@ mod tests {
     fn the_older_path_form_of_a_wrapper_still_opens() {
         // `/r/track/ID` links are out there in other people's chat histories, and they do not get
         // rewritten when the app changes.
-        let hosts = ["rustify-music.github.io"];
+        let hosts = ["music.example"];
         assert_eq!(
-            unwrap_wrapper("https://rustify-music.github.io/r/track/abc123", &hosts).as_deref(),
+            unwrap_wrapper("https://music.example/r/track/abc123", &hosts).as_deref(),
             Some("track/abc123")
         );
         assert_eq!(
             unwrap_wrapper(
-                "https://rustify-music.github.io/r/open.spotify.com/track/abc123",
+                "https://music.example/r/open.spotify.com/track/abc123",
                 &hosts
             )
             .as_deref(),

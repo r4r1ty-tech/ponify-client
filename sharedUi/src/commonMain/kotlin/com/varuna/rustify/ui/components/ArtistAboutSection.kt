@@ -1,6 +1,5 @@
 package com.varuna.rustify.ui.components
 
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,21 +39,21 @@ import com.varuna.rustify.ui.formatIsoDateMedium
  */
 @Composable
 fun ArtistAboutSection(about: ArtistAbout) {
-    val green = AccentColor
+    val green = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Text(
             stringResource(Res.string.artist_about),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(vertical = 8.dp)
         )
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1E1E1E)).padding(16.dp)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)
         ) {
             about.monthlyListeners?.let {
                 Text(
                     stringResource(Res.string.artist_monthly_listeners, formatCount(it)),
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
+                    color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp
                 )
             }
             about.worldRank?.let {
@@ -65,7 +64,7 @@ fun ArtistAboutSection(about: ArtistAbout) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     about.biography,
-                    color = Color.LightGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     maxLines = if (expanded) Int.MAX_VALUE else 4,
                     overflow = TextOverflow.Ellipsis,
@@ -76,10 +75,10 @@ fun ArtistAboutSection(about: ArtistAbout) {
                 Spacer(Modifier.height(14.dp))
                 about.topCities.take(5).forEach { c ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${c.city}, ${c.country}", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text("${c.city}, ${c.country}", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Text(
                             stringResource(Res.string.artist_city_listeners, formatCount(c.listeners)),
-                            color = Color.Gray, fontSize = 12.sp
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
                         )
                     }
                 }
@@ -89,7 +88,7 @@ fun ArtistAboutSection(about: ArtistAbout) {
             Text(
                 stringResource(Res.string.artist_on_tour),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
             )
             about.concerts.take(10).forEach { c ->
@@ -97,10 +96,10 @@ fun ArtistAboutSection(about: ArtistAbout) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Start) {
                     Text(date, color = green, fontSize = 13.sp, modifier = Modifier.width(110.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c.title, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             listOf(c.city, c.venue).filter { it.isNotBlank() }.joinToString(" · "),
-                            color = Color.Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

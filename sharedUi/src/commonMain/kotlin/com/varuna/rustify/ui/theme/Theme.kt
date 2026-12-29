@@ -1,14 +1,7 @@
 package com.varuna.rustify.ui.theme
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Shapes
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.LocalAppServices
 
@@ -16,51 +9,16 @@ import com.varuna.rustify.ui.LocalAppServices
 fun RustifyTheme(
     content: @Composable () -> Unit
 ) {
-    val prefs = LocalAppPlatform.current.prefs()
+    val platform = LocalAppPlatform.current
+    val prefs = platform.prefs()
     val services = LocalAppServices.current
-    remember(prefs) { Look.load(prefs, services.systemAccent()) }
-    val accent = AccentColor
-    val background = AppBackground
-    val colorScheme = remember(accent, background) {
-        darkColorScheme(
-            primary = accent,
-            secondary = accent,
-            tertiary = accent,
-            background = background,
-            surface = DarkSurface,
-            surfaceVariant = DarkSurfaceVariant,
-            onPrimary = OnAccent,
-            onSecondary = OnAccent,
-            onTertiary = OnAccent,
-            onBackground = LightText,
-            onSurface = LightText,
-            onSurfaceVariant = SecondaryText,
-            // A chosen chip and the empty part of a slider.
-            secondaryContainer = accent.copy(alpha = 0.32f).compositeOver(background),
-            onSecondaryContainer = LightText,
-            // Menus, sheets and dialogs.
-            surfaceContainerLow = Color(0xFF1E1E1E),
-            surfaceContainer = DarkSurface,
-            surfaceContainerHigh = Color(0xFF232323),
-            surfaceContainerHighest = Color(0xFF2E2E2E),
-            outline = Color(0xFF5A5A5A),
-            outlineVariant = Color(0xFF3A3A3A),
-        )
-    }
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        shapes = SHAPES,
-        content = content
-    )
+    val system = services.systemAccent()
+    val matugen = remember(platform) { services.matugenAccent() }
+    remember(prefs, system, matugen) { Look.load(prefs, system, matugen) }
+    // Snapshot state: Appearance switches recompose the whole scheme live (light/dark/AMOLED,
+    // seed preset / cover / matugen / system accent).
+    val accent = Look.accent
+    val dark = Look.dark
+    val black = Look.black
+    SpotikTheme(darkTheme = dark, seed = accent, amoled = black, content = content)
 }
-
-/** Menus and text fields, chips, and then the larger ones. */
-private val SHAPES = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
-    small = RoundedCornerShape(50),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp),
-)

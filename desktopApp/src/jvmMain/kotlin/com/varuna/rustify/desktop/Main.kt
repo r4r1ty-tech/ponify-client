@@ -26,6 +26,7 @@ import com.varuna.rustify.platform.AppDirs
 import com.varuna.rustify.platform.FileStore
 import com.varuna.rustify.platform.DesktopStores
 import com.varuna.rustify.platform.Log
+import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.platform.defaultLanguage
 import com.varuna.rustify.ui.DesktopLinks
 import com.varuna.rustify.ui.DesktopSettings
@@ -75,12 +76,28 @@ private class DesktopMcpHost(
 }
 
 fun main(args: Array<String>) {
-    // `--mcp`: the stdio relay an AI agent starts (docs serie-4.x/34). It talks to the Rustify already
-    // running — starting it if need be — and loads neither the core nor a window of its own.
+    // `--mcp`: disabled in Spotik mode (P0) — never serve the loopback/stdin relay.
     if ("--mcp" in args) {
+        if (!SpotikMode.MCP) {
+            System.err.println("${SpotikMode.APP_NAME}: MCP is disabled")
+            exitProcess(2)
+        }
         com.varuna.rustify.mcp.StdioBridge(AppDirs.data, launchApp = ::launchDetached)
             .run(System.`in`.bufferedReader(Charsets.UTF_8), java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true, Charsets.UTF_8))
         exitProcess(0)
+    }
+
+    // Spotik headless sync (`--spotik-sync`, spike T11R): runs without a window and without the Rust
+    // core, so the app-image launcher doubles as the systemd timer entry point (no `java` in jlink).
+    if (args.firstOrNull() == "--spotik-sync") {
+        com.varuna.rustify.spotik.core.SpotikSyncCli.main(args.drop(1).toTypedArray())
+        return
+    }
+
+    // Spotik M3 Expressive theme gallery for the spike: `--spotik-theme-demo --light|--dark [--amoled]`.
+    if (args.firstOrNull() == "--spotik-theme-demo") {
+        runSpotikThemeDemo(args.drop(1).toTypedArray())
+        return
     }
 
     // One Rustify per data folder. A second launch (the browser opening a rustify:// link, a link on
@@ -88,7 +105,7 @@ fun main(args: Array<String>) {
     val instance = SingleInstance.claim(AppDirs.data)
     if (instance == null && !SingleInstance.unlockable) {
         val forwarded = SingleInstance.forward(AppDirs.data, args.toList())
-        if (!forwarded) System.err.println("Rustify is already running for ${AppDirs.data} and did not answer.")
+        if (!forwarded) System.err.println("${SpotikMode.APP_NAME} is already running for ${AppDirs.data} and did not answer.")
         exitProcess(if (forwarded) 0 else 1)
     }
 
@@ -110,18 +127,21 @@ fun main(args: Array<String>) {
 
     // The links this launch was for, and the ones later launches and macOS hand over, in the
     // phone's `intentFlow`: the root opens them once it is up (DesktopLinks).
-    DesktopLinks.installSystemHandlers()
-    args.forEach { DesktopLinks.offer(it) }
+    if (!SpotikMode.ENABLED) {
+        DesktopLinks.installSystemHandlers()
+        args.forEach { DesktopLinks.offer(it) }
+    }
     instance?.let {
         runCatching {
             it.listen { forwarded ->
-                forwarded.forEach { link -> DesktopLinks.offer(link) }
+                if (!SpotikMode.ENABLED) forwarded.forEach { link -> DesktopLinks.offer(link) }
                 DesktopLinks.raise()
             }
         }.onFailure { e -> Log.w("Main", "a second launch will not reach this one", e) }
     }
-    // rustify:// for this user where the installer could not register it (Windows, Linux).
-    thread(name = "rustify-url-scheme", isDaemon = true) { UrlScheme.registerIfNeeded() }
+    if (SpotikMode.URL_SCHEME) {
+        thread(name = "spotik-url-scheme", isDaemon = true) { UrlScheme.registerIfNeeded() }
+    }
 
     application {
         val scope = rememberCoroutineScope()
@@ -135,13 +155,15 @@ fun main(args: Array<String>) {
             com.varuna.rustify.ui.DesktopAppPlatform(systemCountry = systemLocale.country).also { DesktopLinks.toasts = it }
         }
         val controller = remember { com.varuna.rustify.player.DesktopPlayerController(player, scope, appPlatform) }
-        // AI agents' tools over the same player (off until Settings turns the endpoint on).
+        // AI agents' tools over the same player: disabled in Spotik mode (no endpoint, no port).
         val mcpHost = remember {
-            DesktopMcpHost(controller, player).also { host ->
-                com.varuna.rustify.mcp.DesktopMcp.install(AppDirs.data) {
-                    com.varuna.rustify.mcp.rustifyMcpServer(host, appPlatform.appVersion)
+            if (SpotikMode.MCP) {
+                DesktopMcpHost(controller, player).also { host ->
+                    com.varuna.rustify.mcp.DesktopMcp.install(AppDirs.data) {
+                        com.varuna.rustify.mcp.rustifyMcpServer(host, appPlatform.appVersion)
+                    }
                 }
-            }
+            } else null
         }
 
         // The language picked in Settings ("system" = the computer's), the phone's `app_language`.
@@ -163,7 +185,7 @@ fun main(args: Array<String>) {
         // this runs on the UI thread.
         val jam = remember {
             val host = System.getenv("COMPUTERNAME") ?: System.getenv("HOSTNAME")
-            JamSession(scope, NativeJamCore, player, DesktopStores.named(null), host?.takeIf { it.isNotBlank() } ?: "Rustify desktop")
+            JamSession(scope, NativeJamCore, player, DesktopStores.named(null), host?.takeIf { it.isNotBlank() } ?: SpotikMode.APP_NAME)
         }
         val appServices = remember {
             // While the DJ speaks the music goes down to about a fifth, as on the phone, and back.
@@ -203,7 +225,7 @@ fun main(args: Array<String>) {
             runCatching { WindowMemory.save(windowState) }
             // The next launch is the first again.
             instance?.close()
-            com.varuna.rustify.mcp.DesktopMcp.stop()
+            if (SpotikMode.MCP) com.varuna.rustify.mcp.DesktopMcp.stop()
             // The DJ's model server is a child process: it goes with the window.
             appServices.close()
             runBlocking {
@@ -242,7 +264,7 @@ fun main(args: Array<String>) {
                     if (late < 5 * 60_000) alarms.ring(controller, alarm)
                 }
             }
-            com.varuna.rustify.mcp.DesktopMcp.apply(appPlatform.prefs().getBoolean(com.varuna.rustify.mcp.DesktopMcp.ENABLED, false))
+            if (SpotikMode.MCP) com.varuna.rustify.mcp.DesktopMcp.apply(appPlatform.prefs().getBoolean(com.varuna.rustify.mcp.DesktopMcp.ENABLED, false))
         }
 
         // Closing quits, as it always did, unless Settings says to keep playing (and there is a tray
@@ -257,7 +279,7 @@ fun main(args: Array<String>) {
         }
 
         // The phone's launcher icon, in the title bar, the taskbar and the tray.
-        val icon = androidx.compose.ui.res.painterResource("rustify.png")
+        val icon = androidx.compose.ui.res.painterResource("spotik.png")
 
         // The phone's widget, as a tray icon (docs serie-4.x/27 §2.11), in the interface's language.
         if (traySupported) {
@@ -277,7 +299,7 @@ fun main(args: Array<String>) {
         val shortcuts = remember { Shortcuts(controller, { player.ui.value.volume }, player::setVolume) }
         Window(
             onCloseRequest = ::closeRequested,
-            title = "Rustify",
+            title = SpotikMode.APP_NAME,
             icon = icon,
             state = windowState,
             visible = windowVisible,
@@ -332,7 +354,7 @@ fun main(args: Array<String>) {
                 val repo = remember(ready) {
                     if (ready) com.varuna.rustify.bridge.SpotifyRepository(appPlatform, com.varuna.rustify.ui.DesktopLocalMusicScanner()) else null
                 }
-                androidx.compose.runtime.SideEffect { mcpHost.repo.set(repo) }
+                androidx.compose.runtime.SideEffect { mcpHost?.repo?.set(repo) }
                 androidx.compose.runtime.key(language) {
                     com.varuna.rustify.ui.RememberStringEnvironment()
                     RustifyTheme {

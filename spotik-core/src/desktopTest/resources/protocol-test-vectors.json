@@ -1,0 +1,833 @@
+{
+  "version": 1,
+  "description": "Spotik reducer test vectors. Each case applies ops (full stored op shape) with Reduce and must match expected_snapshot exactly. Reduction is order-independent; tie-break is max(ts, device_id, op_id) per field. See docs/protocol.md.",
+  "cases": [
+    {
+      "name": "add_creates_track",
+      "description": "add creates a canonical track with all metadata, timestamps and deletion defaults",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "added_at": "2024-01-02T03:04:05Z",
+              "album": "Album",
+              "album_artist": "Artist A",
+              "aliases": [
+                {
+                  "spotify_uri": "spotify:track:sp1",
+                  "spotify_track_id": "sp1",
+                  "title": "Track One",
+                  "artists": [
+                    "Artist A"
+                  ],
+                  "album": "Album",
+                  "duration_ms": 180000,
+                  "contexts": [
+                    "liked"
+                  ],
+                  "top_rank": null
+                }
+              ],
+              "alt_sources": [
+                {
+                  "quality": "opus_128",
+                  "type": "youtube",
+                  "url": "https://example.invalid/v",
+                  "video_id": "vid1"
+                }
+              ],
+              "artists": [
+                "Artist A"
+              ],
+              "contexts": [
+                "liked"
+              ],
+              "disc_no": 1,
+              "duration_ms": 180000,
+              "format": "flac",
+              "ids": {
+                "deezer_id": null,
+                "spotify_track_id": "sp1"
+              },
+              "isrc": "TEST00000001",
+              "label": "Label",
+              "path": "Artist A/Album/01 - Track One.flac",
+              "release_date": "2024-01-02",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "size_bytes": 12345678,
+              "source": {
+                "files": [
+                  "x.flac"
+                ],
+                "infohash": "abc123",
+                "quality": "flac_16_44100",
+                "type": "torrent"
+              },
+              "title": "Track One",
+              "top_rank": 10,
+              "track_no": 1
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 1,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": "TEST00000001",
+            "title": "Track One",
+            "artists": [
+              "Artist A"
+            ],
+            "album": "Album",
+            "album_artist": "Artist A",
+            "release_date": "2024-01-02",
+            "duration_ms": 180000,
+            "track_no": 1,
+            "disc_no": 1,
+            "label": "Label",
+            "path": "Artist A/Album/01 - Track One.flac",
+            "format": "flac",
+            "size_bytes": 12345678,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": {
+              "files": [
+                "x.flac"
+              ],
+              "infohash": "abc123",
+              "quality": "flac_16_44100",
+              "type": "torrent"
+            },
+            "alt_sources": [
+              {
+                "quality": "opus_128",
+                "type": "youtube",
+                "url": "https://example.invalid/v",
+                "video_id": "vid1"
+              }
+            ],
+            "ids": {
+              "deezer_id": null,
+              "spotify_track_id": "sp1"
+            },
+            "contexts": [
+              "liked"
+            ],
+            "top_rank": 10,
+            "added_at": "2024-01-02T03:04:05Z",
+            "aliases": [
+              {
+                "spotify_uri": "spotify:track:sp1",
+                "spotify_track_id": "sp1",
+                "title": "Track One",
+                "artists": [
+                  "Artist A"
+                ],
+                "album": "Album",
+                "duration_ms": 180000,
+                "contexts": [
+                  "liked"
+                ],
+                "top_rank": null
+              }
+            ],
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "field_lww_by_ts",
+      "description": "conflicts resolve per field: newer title wins, older album update still applies",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.100Z",
+          "set": {
+            "add": {
+              "album": "Old Album",
+              "isrc": "TEST00000001",
+              "path": "a/old.flac",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "title": "Old"
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-2",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.200Z",
+          "set": {
+            "update": {
+              "title": "New"
+            }
+          }
+        },
+        {
+          "seq": 3,
+          "op_id": "op-3",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.150Z",
+          "set": {
+            "update": {
+              "album": "Other"
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 3,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": "TEST00000001",
+            "title": "New",
+            "artists": [],
+            "album": "Other",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": "a/old.flac",
+            "format": null,
+            "size_bytes": null,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.200Z",
+            "updated_by": "phone"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tie_break_device_then_op_id",
+      "description": "equal ts: higher device_id wins; equal ts and device: higher op_id wins",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-a",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:01:00.000Z",
+          "set": {
+            "add": {
+              "title": "from-laptop"
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-b",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:01:00.000Z",
+          "set": {
+            "update": {
+              "title": "from-laptop-b"
+            }
+          }
+        },
+        {
+          "seq": 3,
+          "op_id": "op-c",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:01:00.000Z",
+          "set": {
+            "update": {
+              "title": "from-phone"
+            }
+          }
+        },
+        {
+          "seq": 4,
+          "op_id": "op-z",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:01:00.000Z",
+          "set": {
+            "update": {
+              "album": "Z"
+            }
+          }
+        },
+        {
+          "seq": 5,
+          "op_id": "op-a2",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:01:00.000Z",
+          "set": {
+            "update": {
+              "album": "A"
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 5,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": null,
+            "title": "from-phone",
+            "artists": [],
+            "album": "Z",
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:01:00.000Z",
+            "updated_by": "phone"
+          }
+        ]
+      }
+    },
+    {
+      "name": "delete_tombstone",
+      "description": "delete creates tombstone with deleted_at defaulting to op ts; later title update does not resurrect",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.100Z",
+          "set": {
+            "add": {
+              "isrc": "TEST00000001",
+              "title": "X"
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-2",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.200Z",
+          "set": {
+            "deleted": true
+          }
+        },
+        {
+          "seq": 3,
+          "op_id": "op-3",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.250Z",
+          "set": {
+            "update": {
+              "title": "Y"
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 3,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": "TEST00000001",
+            "title": "Y",
+            "artists": [],
+            "album": null,
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "deleted": true,
+            "deleted_at": "2026-12-29T12:00:00.200Z",
+            "updated_at": "2026-12-29T12:00:00.250Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "restore_after_delete",
+      "description": "restore clears deleted and deleted_at",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.100Z",
+          "set": {
+            "add": {
+              "isrc": "TEST00000001",
+              "title": "X"
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-2",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.200Z",
+          "set": {
+            "deleted": true,
+            "deleted_at": "2026-12-29T12:00:00.210Z"
+          }
+        },
+        {
+          "seq": 3,
+          "op_id": "op-3",
+          "device_id": "tablet",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.300Z",
+          "set": {
+            "restore": true
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 3,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": "TEST00000001",
+            "title": "X",
+            "artists": [],
+            "album": null,
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.300Z",
+            "updated_by": "tablet"
+          }
+        ]
+      }
+    },
+    {
+      "name": "merge_aliases_and_alt_sources",
+      "description": "aliases merge by spotify_uri with union of contexts; alt_sources union-deduplicate and sort",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.100Z",
+          "set": {
+            "add": {
+              "aliases": [
+                {
+                  "spotify_uri": "spotify:track:AAA",
+                  "spotify_track_id": null,
+                  "title": "Alias One",
+                  "artists": [
+                    "A"
+                  ],
+                  "album": "Al",
+                  "duration_ms": 1000,
+                  "contexts": [
+                    "liked"
+                  ],
+                  "top_rank": 7
+                }
+              ],
+              "alt_sources": [
+                {
+                  "quality": "flac",
+                  "query": "A T",
+                  "type": "soulseek"
+                },
+                {
+                  "quality": "opus_128",
+                  "type": "youtube",
+                  "video_id": "v1"
+                }
+              ],
+              "artists": [
+                "A"
+              ],
+              "title": "T"
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-2",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.200Z",
+          "set": {
+            "update": {
+              "aliases": [
+                {
+                  "spotify_uri": "spotify:track:AAA",
+                  "spotify_track_id": null,
+                  "title": null,
+                  "artists": [],
+                  "album": null,
+                  "duration_ms": null,
+                  "contexts": [
+                    "top2026"
+                  ],
+                  "top_rank": null
+                },
+                {
+                  "spotify_uri": "spotify:track:BBB",
+                  "spotify_track_id": null,
+                  "title": "Alias B",
+                  "artists": [],
+                  "album": null,
+                  "duration_ms": null,
+                  "contexts": [
+                    "liked"
+                  ],
+                  "top_rank": null
+                }
+              ],
+              "alt_sources": [
+                {
+                  "quality": "flac",
+                  "query": "A T",
+                  "type": "soulseek"
+                },
+                {
+                  "quality": "flac",
+                  "type": "http",
+                  "url": "https://example.invalid/f.flac"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 2,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": null,
+            "title": "T",
+            "artists": [
+              "A"
+            ],
+            "album": null,
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [
+              {
+                "quality": "flac",
+                "query": "A T",
+                "type": "soulseek"
+              },
+              {
+                "quality": "flac",
+                "type": "http",
+                "url": "https://example.invalid/f.flac"
+              },
+              {
+                "quality": "opus_128",
+                "type": "youtube",
+                "video_id": "v1"
+              }
+            ],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [
+              {
+                "spotify_uri": "spotify:track:AAA",
+                "spotify_track_id": null,
+                "title": "Alias One",
+                "artists": [
+                  "A"
+                ],
+                "album": "Al",
+                "duration_ms": 1000,
+                "contexts": [
+                  "liked",
+                  "top2026"
+                ],
+                "top_rank": 7
+              },
+              {
+                "spotify_uri": "spotify:track:BBB",
+                "spotify_track_id": null,
+                "title": "Alias B",
+                "artists": [],
+                "album": null,
+                "duration_ms": null,
+                "contexts": [
+                  "liked"
+                ],
+                "top_rank": null
+              }
+            ],
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.200Z",
+            "updated_by": "phone"
+          }
+        ]
+      }
+    },
+    {
+      "name": "add_after_delete_resurrects",
+      "description": "a later add sets deleted=false and overwrites provided fields",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.100Z",
+          "set": {
+            "add": {
+              "isrc": "TEST00000001",
+              "title": "Old"
+            }
+          }
+        },
+        {
+          "seq": 2,
+          "op_id": "op-2",
+          "device_id": "phone",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.200Z",
+          "set": {
+            "deleted": true
+          }
+        },
+        {
+          "seq": 3,
+          "op_id": "op-3",
+          "device_id": "tablet",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.300Z",
+          "set": {
+            "add": {
+              "isrc": "TEST00000002",
+              "title": "New"
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 3,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": "TEST00000002",
+            "title": "New",
+            "artists": [],
+            "album": null,
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [],
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.300Z",
+            "updated_by": "tablet"
+          }
+        ]
+      }
+    },
+    {
+      "name": "merge_duplicate_alias_in_one_op",
+      "description": "duplicate spotify_uri inside one op: later non-null fields win, non-empty artists preserved, contexts union+sort; aliases sorted by spotify_uri",
+      "ops": [
+        {
+          "seq": 1,
+          "op_id": "op-1",
+          "device_id": "laptop",
+          "track_id": "trk_TEST00000001",
+          "ts": "2026-12-29T12:00:00.000Z",
+          "set": {
+            "add": {
+              "title": "T",
+              "aliases": [
+                {
+                  "spotify_uri": "spotify:track:A",
+                  "title": "First",
+                  "artists": [
+                    "X"
+                  ],
+                  "contexts": [
+                    "liked"
+                  ]
+                },
+                {
+                  "spotify_uri": "spotify:track:A",
+                  "title": "Second",
+                  "album": null,
+                  "artists": [],
+                  "contexts": [
+                    "top2026"
+                  ]
+                },
+                {
+                  "spotify_uri": "spotify:track:B",
+                  "title": "B",
+                  "contexts": [
+                    "other"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expected_snapshot": {
+        "seq": 1,
+        "tracks": [
+          {
+            "id": "trk_TEST00000001",
+            "isrc": null,
+            "title": "T",
+            "artists": [],
+            "album": null,
+            "album_artist": null,
+            "release_date": null,
+            "duration_ms": null,
+            "track_no": null,
+            "disc_no": null,
+            "label": null,
+            "path": null,
+            "format": null,
+            "size_bytes": null,
+            "sha256": null,
+            "source": null,
+            "alt_sources": [],
+            "ids": {},
+            "contexts": [],
+            "top_rank": null,
+            "added_at": null,
+            "aliases": [
+              {
+                "spotify_uri": "spotify:track:A",
+                "spotify_track_id": null,
+                "title": "Second",
+                "artists": [
+                  "X"
+                ],
+                "album": null,
+                "duration_ms": null,
+                "contexts": [
+                  "liked",
+                  "top2026"
+                ],
+                "top_rank": null
+              },
+              {
+                "spotify_uri": "spotify:track:B",
+                "spotify_track_id": null,
+                "title": "B",
+                "artists": [],
+                "album": null,
+                "duration_ms": null,
+                "contexts": [
+                  "other"
+                ],
+                "top_rank": null
+              }
+            ],
+            "deleted": false,
+            "deleted_at": null,
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "updated_by": "laptop"
+          }
+        ]
+      }
+    }
+  ]
+}

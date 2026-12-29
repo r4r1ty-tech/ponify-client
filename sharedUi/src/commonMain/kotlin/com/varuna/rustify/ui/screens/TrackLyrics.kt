@@ -1,6 +1,9 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import com.varuna.rustify.ui.theme.SpotikPalette
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,7 +149,7 @@ internal fun LyricsProviderSwitcher(
                         .padding(horizontal = 4.dp)
                         .size(if (i == index) 8.dp else 7.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (i == index) Color.White else Color.Gray.copy(alpha = 0.6f))
+                        .background(if (i == index) SpotikPalette.current.onSurface else SpotikPalette.current.onSurfaceVariant.copy(alpha = 0.6f))
                         .clickable { open(i) }
                 )
             }
@@ -157,7 +160,7 @@ internal fun LyricsProviderSwitcher(
                     nothingFrom != null -> stringResource(Res.string.lyrics_provider_nothing, nameOf(nothingFrom!!))
                     else -> nameOf(providers[index])
                 },
-                color = Color.Gray,
+                color = SpotikPalette.current.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }
@@ -187,7 +190,7 @@ fun LyricsView(
     /** Opens the whole screen's; without it the button is not there. */
     onExpand: (() -> Unit)? = null,
 ) {
-    val spotifyGreen = AccentColor
+    val spotifyGreen = SpotikPalette.current.primary
     // Translation (4.7): off until asked for, then one line under each line. See AppServices.translateLyrics.
     val services = LocalAppServices.current
     val platform = com.varuna.rustify.ui.LocalAppPlatform.current
@@ -249,7 +252,7 @@ fun LyricsView(
             .fillMaxWidth()
             .heightIn(min = 200.dp, max = 350.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.06f))
+            .background(SpotikPalette.current.onSurface.copy(alpha = 0.06f))
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         when {
@@ -262,7 +265,7 @@ fun LyricsView(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.lyrics_not_found),
-                        color = Color.Gray,
+                        color = SpotikPalette.current.onSurfaceVariant,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
                     )
@@ -295,7 +298,7 @@ fun LyricsView(
                         under?.getOrNull(index)?.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let { t ->
                             Text(
                                 text = t,
-                                color = if (isActive) spotifyGreen else Color.Gray.copy(alpha = 0.45f),
+                                color = if (isActive) spotifyGreen else SpotikPalette.current.onSurfaceVariant.copy(alpha = 0.45f),
                                 fontSize = if (large) 17.sp else 13.sp,
                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                 textAlign = TextAlign.Center,
@@ -314,7 +317,7 @@ fun LyricsView(
                             if (t.isBlank()) l else "$l\n($t)"
                         }.joinToString("\n")
                     } else lyricsResult.plain.orEmpty(),
-                    color = Color.LightGray,
+                    color = SpotikPalette.current.onSurfaceVariant,
                     fontSize = if (large) 20.sp else 14.sp,
                     lineHeight = if (large) 32.sp else 22.sp,
                     textAlign = TextAlign.Center,
@@ -328,7 +331,7 @@ fun LyricsView(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.lyrics_not_found),
-                        color = Color.Gray,
+                        color = SpotikPalette.current.onSurfaceVariant,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
                     )
@@ -343,7 +346,7 @@ fun LyricsView(
             ) {
                 Icon(
                     Icons.Default.Share, contentDescription = stringResource(Res.string.lyrics_card_share),
-                    tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp)
+                    tint = SpotikPalette.current.onSurface.copy(alpha = 0.7f), modifier = Modifier.size(20.dp)
                 )
             }
             sharing?.let { LyricsCardDialog(track, sourceLines, it) { sharing = null } }
@@ -352,7 +355,7 @@ fun LyricsView(
             IconButton(onClick = onExpand, modifier = Modifier.align(Alignment.BottomStart).size(32.dp)) {
                 Icon(
                     Icons.Default.Fullscreen, contentDescription = stringResource(Res.string.lyrics_full_screen),
-                    tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(22.dp)
+                    tint = SpotikPalette.current.onSurface.copy(alpha = 0.7f), modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -360,7 +363,7 @@ fun LyricsView(
             IconButton(onClick = onEdit, modifier = Modifier.align(Alignment.BottomCenter).size(32.dp)) {
                 Icon(
                     Icons.Default.Edit, contentDescription = stringResource(Res.string.lyrics_time),
-                    tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp)
+                    tint = SpotikPalette.current.onSurface.copy(alpha = 0.7f), modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -372,7 +375,7 @@ fun LyricsView(
                 modifier = Modifier.align(Alignment.TopStart).size(32.dp)
                     .semantics { contentDescription = label }
             ) {
-                Text("Aa", color = if (romanizeOn) spotifyGreen else Color.White.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Aa", color = if (romanizeOn) spotifyGreen else SpotikPalette.current.onSurface.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
         if (sourceLines.isNotEmpty() && !isLoading) {
@@ -388,8 +391,8 @@ fun LyricsView(
                     contentDescription = stringResource(Res.string.lyrics_translate),
                     tint = when {
                         translateOn && translated != null -> spotifyGreen
-                        translateOn && (notNeeded || failed) -> Color.Gray
-                        else -> Color.White.copy(alpha = 0.7f)
+                        translateOn && (notNeeded || failed) -> SpotikPalette.current.onSurfaceVariant
+                        else -> SpotikPalette.current.onSurface.copy(alpha = 0.7f)
                     }
                 )
             }
@@ -403,10 +406,10 @@ internal fun SyncedLine(line: LyricLine, isActive: Boolean, positionMs: Long, pl
     val timed = isActive && line.words.isNotEmpty()
     val position = if (timed) rememberSmoothPosition(positionMs, playing) else null
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
-    val dim = Color.Gray.copy(alpha = 0.5f)
+    val dim = SpotikPalette.current.onSurfaceVariant.copy(alpha = 0.5f)
     Text(
         text = line.text.ifBlank { "♪" },
-        color = if (timed) Color.White.copy(alpha = 0.45f) else if (isActive) Color.White else dim,
+        color = if (timed) SpotikPalette.current.onSurface.copy(alpha = 0.45f) else if (isActive) SpotikPalette.current.onSurface else dim,
         fontSize = if (large) (if (isActive) 30.sp else 24.sp) else if (isActive) 18.sp else 15.sp,
         lineHeight = if (large) 38.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
@@ -417,7 +420,7 @@ internal fun SyncedLine(line: LyricLine, isActive: Boolean, positionMs: Long, pl
             drawContent()
             val text = layout ?: return@drawWithContent
             val sung = line.sungUntil(position.value)
-            if (sung > 0f) clipPath(sungPath(text, sung)) { drawText(text, color = Color.White) }
+            if (sung > 0f) clipPath(sungPath(text, sung)) { drawText(text, color = SpotikPalette.current.onSurface) }
         },
     )
 }
@@ -443,16 +446,16 @@ private fun sungPath(text: TextLayoutResult, sung: Float): Path {
 internal fun LyricsFullScreen(track: FullTrack, onDismiss: () -> Unit, lyrics: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.fillMaxSize().background(com.varuna.rustify.ui.theme.AppBackground).keepScreenOn()
+            Modifier.fillMaxSize().background(com.varuna.rustify.ui.theme.SpotikPalette.current.surface).keepScreenOn()
                 .safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(track.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(track.artists.joinToString(", ") { it.name }, color = Color.LightGray, fontSize = 14.sp, maxLines = 1)
+                    Text(track.name, color = SpotikPalette.current.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(track.artists.joinToString(", ") { it.name }, color = SpotikPalette.current.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.lyrics_close), tint = Color.White)
+                    Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.lyrics_close), tint = SpotikPalette.current.onSurface)
                 }
             }
             KaraokeBar(Modifier.padding(top = 4.dp))

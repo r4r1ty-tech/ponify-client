@@ -1,8 +1,10 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsYtmAccount.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +65,7 @@ import com.varuna.rustify.ui.resources.ytm_account_to_device
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private val Green get() = AccentColor
+private val Green get() = SpotikPalette.current.primary
 
 /** Settings → Integrations: the person's own YouTube Music account ([YtmAccountSession]). */
 @Composable
@@ -82,11 +84,11 @@ fun YtmAccountSection(shell: AppShell, repo: YtMusicRepository) {
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { connecting = true }, enabled = !session.busy,
-                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = MaterialTheme.colorScheme.onPrimary),
             ) { Text(stringResource(if (session.busy) Res.string.ytm_account_checking else Res.string.ytm_account_connect)) }
         } else {
             Spacer(Modifier.height(8.dp))
-            Text(listOf(account.name, account.handle).filter { it.isNotBlank() }.joinToString(" · "), color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(listOf(account.name, account.handle).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
             val lib = session.library
             Hint(if (session.busy) stringResource(Res.string.ytm_account_checking)
                 else stringResource(Res.string.ytm_account_counts, lib.tracks.size, lib.albums.size, lib.artists.size, lib.playlists.size))
@@ -111,7 +113,7 @@ private fun ProblemText() {
         YtmAccountSession.Problem.NETWORK -> Res.string.ytm_account_network
         YtmAccountSession.Problem.NOT_SAVED -> Res.string.ytm_account_not_saved
     }
-    Text(stringResource(text), color = Color(0xFFFFB74D), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    Text(stringResource(text), color = MaterialTheme.colorScheme.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
 }
 
 /** What it means first; then Google's page, or the cookie by hand for who prefers it. */
@@ -128,7 +130,7 @@ private fun ConnectDialog(shell: AppShell, onDone: () -> Unit) {
     }
     if (signingIn && page != null) {
         Dialog(onDismissRequest = { signingIn = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(AppBackground)) { page({ connect(it) }, { signingIn = false }) }
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { page({ connect(it) }, { signingIn = false }) }
         }
         return
     }

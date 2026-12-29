@@ -21,6 +21,7 @@ import com.varuna.rustify.dj.LocalLlmSettings
 import com.varuna.rustify.dj.LocalModelManager
 import com.varuna.rustify.platform.AppDirs
 import com.varuna.rustify.platform.FileStore
+import com.varuna.rustify.ui.theme.parseMatugenAccent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +47,14 @@ class DesktopAppServices(
     private val inJam: @Composable () -> Boolean = { false },
     override val jamRoom: com.varuna.rustify.jam.JamRoom? = null,
 ) : AppServices {
+    override fun matugenAccent(): androidx.compose.ui.graphics.Color? {
+        val file = File(AppDirs.config, "matugen.properties")
+        if (!file.isFile) return null
+        return runCatching { parseMatugenAccent(file.readText()) }
+            .onFailure { com.varuna.rustify.platform.Log.w("SpotikTheme", "could not read matugen.properties", it) }
+            .getOrNull()
+    }
+
     override fun hasAlarm() = true
     override fun alarmNote() = com.varuna.rustify.ui.resources.Res.string.alarm_note_desktop
     /** When to ring; the window's `Main.kt` watches it. */

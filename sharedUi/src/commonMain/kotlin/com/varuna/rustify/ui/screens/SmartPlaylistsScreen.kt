@@ -3,8 +3,10 @@
 
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,7 +67,7 @@ import com.varuna.rustify.ui.resources.*
 import kotlinx.coroutines.CancellationException
 import org.jetbrains.compose.resources.stringResource
 
-private val Green get() = AccentColor
+private val Green get() = SpotikPalette.current.primary
 
 /** The playlists made of rules: the list, one open, and the editor. */
 @Composable
@@ -92,42 +94,42 @@ fun SmartPlaylistsScreen(
 
     Scaffold(
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        containerColor = AppBackground,
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                title = { Text(shown?.name ?: stringResource(Res.string.smart_playlists), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1) },
+                title = { Text(shown?.name ?: stringResource(Res.string.smart_playlists), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = { if (shown != null) open = null else onBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = {
                     if (shown == null) IconButton(onClick = { replacing = null; editing = SmartPlaylist("", SmartRules()) }) {
-                        Icon(Icons.Default.Add, contentDescription = newName, tint = Color.White)
+                        Icon(Icons.Default.Add, contentDescription = newName, tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
     ) { padding ->
         if (shown != null) SmartSongs(shown.rules, spotifyRepo, onPlay, onShuffle, Modifier.padding(padding))
         else LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            item { Text(stringResource(Res.string.smart_playlists_desc), color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(16.dp)) }
+            item { Text(stringResource(Res.string.smart_playlists_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(16.dp)) }
             items(mine, key = { "m" + it.name }) { playlist ->
                 Row(Modifier.fillMaxWidth().clickable { open = playlist.name }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(playlist.name, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text(playlist.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f))
                     IconButton(onClick = { replacing = playlist.name; editing = playlist }) {
-                        Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.playlist_edit_title), tint = Color.LightGray)
+                        Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.playlist_edit_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { SmartPlaylists.delete(prefs, playlist.name); mine = SmartPlaylists.read(prefs) }) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.smart_delete), tint = Color.LightGray)
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.smart_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             items(ready, key = { "r" + it.name }) { playlist ->
                 Text(
-                    playlist.name, color = Color.White, fontSize = 16.sp,
+                    playlist.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp,
                     modifier = Modifier.fillMaxWidth().clickable { open = playlist.name }.padding(16.dp),
                 )
             }
@@ -161,13 +163,13 @@ private fun SmartSongs(
     val found = songs
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         when {
-            failed != null -> Text(failed!!, color = Color.Gray, modifier = Modifier.padding(32.dp))
+            failed != null -> Text(failed!!, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
             found == null -> CircularProgressIndicator(color = Green, modifier = Modifier.padding(32.dp))
-            found.isEmpty() -> Text(stringResource(Res.string.smart_nothing), color = Color.Gray, modifier = Modifier.padding(32.dp))
+            found.isEmpty() -> Text(stringResource(Res.string.smart_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
             else -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${found.size}", color = Color.Gray, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onShuffle(found) }) { Icon(Icons.Default.Shuffle, contentDescription = stringResource(Res.string.cd_shuffle_play), tint = Color.White) }
+                    Text("${found.size}", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onShuffle(found) }) { Icon(Icons.Default.Shuffle, contentDescription = stringResource(Res.string.cd_shuffle_play), tint = MaterialTheme.colorScheme.onSurface) }
                     IconButton(onClick = { onPlay(found, 0) }) { Icon(Icons.Default.PlayArrow, contentDescription = stringResource(Res.string.travel_play), tint = Green) }
                 }
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -194,8 +196,8 @@ private fun SmartEditor(start: SmartPlaylist, taken: List<String>, onDismiss: ()
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
-        title = { Text(stringResource(Res.string.smart_new), color = Color.White) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text(stringResource(Res.string.smart_new), color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.common_name)) }, singleLine = true)
@@ -221,10 +223,10 @@ private fun SmartEditor(start: SmartPlaylist, taken: List<String>, onDismiss: ()
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && name.trim() !in taken, onClick = { onSave(SmartPlaylist(name.trim(), rules)) }) {
-                Text(stringResource(Res.string.ytm_save), color = if (name.isNotBlank() && name.trim() !in taken) Green else Color.Gray)
+                Text(stringResource(Res.string.ytm_save), color = if (name.isNotBlank() && name.trim() !in taken) Green else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel), color = Color.LightGray) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
 }
 

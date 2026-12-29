@@ -1,5 +1,13 @@
 package com.varuna.rustify.ui
 
+import androidx.compose.material3.LocalContentColor
+
+import com.varuna.rustify.ui.theme.SpotikSymbols
+
+import com.varuna.rustify.ui.theme.SpotikSymbol
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -8,8 +16,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.platform.IO
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -92,6 +98,7 @@ import com.varuna.rustify.bridge.toFullTrack
 import com.varuna.rustify.homeError
 import com.varuna.rustify.navigateDeepLink
 import com.varuna.rustify.resumeListening
+import com.varuna.rustify.ui.SpotikUiPolicy
 import com.varuna.rustify.ui.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,13 +137,13 @@ fun RustifyApp(
     var isLoggedIn by remember { mutableStateOf(spotifyRepo.hasSavedSession()) }
     // «Keep Spotify up to date»: the day's batch, if it is on and due (docs `31` §13.3).
     LaunchedEffect(isLoggedIn) {
-        if (isLoggedIn) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (SpotikUiPolicy.showStartupEffects() && isLoggedIn) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.varuna.rustify.metrics.SpotifyKeepUp.runIfDue(platform.prefs(), spotifyRepo)
         }
     }
     // What the account plays in Spotify's own apps, while this one is open.
     LaunchedEffect(isLoggedIn) {
-        if (isLoggedIn) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        if (SpotikUiPolicy.showStartupEffects() && isLoggedIn) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             services.keepSpotifyPlaysInBackground(com.varuna.rustify.metrics.SpotifyPlays.enabled(platform.prefs()))
             com.varuna.rustify.metrics.SpotifyPlays.keepSyncing(platform.prefs(), spotifyRepo)
         }
@@ -152,16 +159,18 @@ fun RustifyApp(
         mutableStateOf<List<com.varuna.rustify.bridge.ListeningSession>>(emptyList())
     }
     var listenAgain by remember { mutableStateOf(com.varuna.rustify.bridge.ListenAgain()) }
-    LaunchedEffect(Unit) { services.resumeDownloads() }
-    LaunchedEffect(Unit) { com.varuna.rustify.bridge.SmartDownloads.start(platform, ytmRepo, services.lyrics) }
-    LaunchedEffect(Unit) { com.varuna.rustify.bridge.YtmAccountSession.start(platform) }
-    com.varuna.rustify.ui.screens.MyDevicesPresence(spotifyRepo, ytmRepo)
+    if (SpotikUiPolicy.showStartupEffects()) {
+        LaunchedEffect(Unit) { services.resumeDownloads() }
+        LaunchedEffect(Unit) { com.varuna.rustify.bridge.SmartDownloads.start(platform, ytmRepo, services.lyrics) }
+        LaunchedEffect(Unit) { com.varuna.rustify.bridge.YtmAccountSession.start(platform) }
+        com.varuna.rustify.ui.screens.MyDevicesPresence(spotifyRepo, ytmRepo)
+    }
     /** The row being resumed, if any — it refetches the context, which is not instant. */
     var resumingSessionId by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val coroutineScope = rememberCoroutineScope()
-    val navigationStack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    val navigationStack = remember { mutableStateListOf<Screen>(SpotikUiPolicy.startScreen) }
 
     // Settings category is hoisted here so it survives pushing a sub-screen (View Logs, Metrics,
     // Match editor…) and popping back — otherwise Settings recomposes fresh at the root menu instead of
@@ -172,14 +181,18 @@ fun RustifyApp(
     // Without an account the Spotify tabs only offer to connect one, so start on the music that is here.
     var librarySelectedTab by rememberSaveable {
         mutableStateOf(
-            if (spotifyRepo.hasSavedSession()) com.varuna.rustify.ui.screens.LibraryTab.PLAYLISTS
-            else com.varuna.rustify.ui.screens.LibraryTab.LOCAL
+            when {
+                !SpotikUiPolicy.showLibraryTab(com.varuna.rustify.ui.screens.LibraryTab.PLAYLISTS) ->
+                    com.varuna.rustify.ui.screens.LibraryTab.LOCAL
+                spotifyRepo.hasSavedSession() -> com.varuna.rustify.ui.screens.LibraryTab.PLAYLISTS
+                else -> com.varuna.rustify.ui.screens.LibraryTab.LOCAL
+            }
         )
     }
     var librarySelectedGroup by rememberSaveable { mutableStateOf("Tracks") }
 
     LaunchedEffect(Unit) {
-        if (initialDeepLink != null) {
+        if (SpotikUiPolicy.showStartupEffects() && initialDeepLink != null) {
             navigateDeepLink(initialDeepLink, navigationStack, audioPlayerService, shell::resolveMapsLink)
         }
     }
@@ -210,7 +223,7 @@ fun RustifyApp(
         onSettingsCategory = { settingsCategory = it },
         onLanguageChanged = { newCode ->
             onLanguageChanged(newCode)
-            coroutineScope.launch {
+            if (SpotikUiPolicy.showStartupEffects()) coroutineScope.launch {
                 try {
                     browseSections = spotifyRepo.getBrowseSections(10)
                 } catch (e: Exception) {
@@ -233,6 +246,7 @@ fun RustifyApp(
     // (restoreSession does not clear credentials in that case); only a REALLY dead session
     // (credentials cleared) sends the user to the login screen.
     LaunchedEffect(Unit) {
+        if (!SpotikUiPolicy.showStartupEffects()) return@LaunchedEffect
         // Whatever Home showed last time, before anything touches the network. Without it a start
         // with no connection was a spinner and then an error, with nothing else on the screen.
         // How long each step of Home takes, one line each (tag HomeTiming). Home was reported slow
@@ -311,8 +325,8 @@ fun RustifyApp(
     // Settings.
 
     // Render screen based on current navigation stack state
-    val currentScreen = navigationStack.lastOrNull() ?: Screen.Home
-    val bottomNavScreens = listOf(Screen.Home, Screen.Search, Screen.Library)
+    val currentScreen = navigationStack.lastOrNull() ?: SpotikUiPolicy.startScreen
+    val bottomNavScreens = listOf(Screen.Home, Screen.Search, Screen.Library).filter(SpotikUiPolicy::showNavDestination)
     val isBottomNavScreen = bottomNavScreens.contains(currentScreen)
     val isTravelScreen = currentScreen is Screen.Travel
 
@@ -375,7 +389,7 @@ fun RustifyApp(
 
     val isLandscape = isLandscape()
     shell.SystemBars(isLandscape)
-    com.varuna.rustify.ui.screens.CrashPrompt()
+    if (SpotikUiPolicy.showCrashPrompt()) com.varuna.rustify.ui.screens.CrashPrompt()
     com.varuna.rustify.ui.screens.AppOverlays(shell, host)
 
 
@@ -419,10 +433,10 @@ fun RustifyApp(
                 }
                 if (tabs) {
                     NavigationBar(
-                        containerColor = AppBackground,
-                        contentColor = AccentColor
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary
                     ) {
-                        NavigationBarItem(
+                        if (SpotikUiPolicy.showNavDestination(Screen.Home)) NavigationBarItem(
                             selected = currentScreen == Screen.Home,
                             onClick = {
                                 if (currentScreen != Screen.Home) {
@@ -435,8 +449,8 @@ fun RustifyApp(
                                 if (activeDownloads > 0 && currentScreen != Screen.Home) {
                                     androidx.compose.material3.BadgedBox(
                                         badge = {
-                                            androidx.compose.material3.Badge(containerColor = Color.Red) {
-                                                Text(activeDownloads.toString(), color = Color.White)
+                                            androidx.compose.material3.Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                                Text(activeDownloads.toString(), color = MaterialTheme.colorScheme.onError)
                                             }
                                         }
                                     ) {
@@ -448,14 +462,14 @@ fun RustifyApp(
                             },
                             label = { Text(stringResource(Res.string.nav_home)) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AccentColor,
-                                selectedTextColor = AccentColor,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray,
-                                indicatorColor = Color(0xFF2A2A2A)
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         )
-                        NavigationBarItem(
+                        if (SpotikUiPolicy.showNavDestination(Screen.Search)) NavigationBarItem(
                             selected = currentScreen == Screen.Search,
                             onClick = {
                                 if (currentScreen != Screen.Search) {
@@ -482,11 +496,11 @@ fun RustifyApp(
                             },
                             label = { Text(stringResource(Res.string.nav_search)) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AccentColor,
-                                selectedTextColor = AccentColor,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray,
-                                indicatorColor = Color(0xFF2A2A2A)
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         )
                         NavigationBarItem(
@@ -497,21 +511,21 @@ fun RustifyApp(
                                     navigationStack.add(Screen.Library)
                                 }
                             },
-                            icon = { Icon(Icons.Default.LibraryMusic, contentDescription = stringResource(Res.string.nav_library)) },
+                            icon = { SpotikSymbol(SpotikSymbols.LibraryMusic, stringResource(Res.string.nav_library), tint = LocalContentColor.current) },
                             label = { Text(stringResource(Res.string.nav_library)) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AccentColor,
-                                selectedTextColor = AccentColor,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray,
-                                indicatorColor = Color(0xFF2A2A2A)
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         )
                     }
                 }
             }
         },
-        containerColor = AppBackground,
+        containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = if (isLandscape || isTravelScreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets
     ) { paddingValues ->
         val contentModifier = if (isLandscape) {
@@ -791,7 +805,7 @@ fun RustifyApp(
                             onImport = { navigationStack.add(Screen.ImportPlaylist) },
                             onWhatSong = { navigationStack.add(Screen.WhatSong(listen = false)) },
                             onGoToRadio = { id, name -> navigationStack.add(Screen.RadioDetail(id, name)) },
-                            onOpenSettings = { settingsCategory = SettingsSlot.SOURCES.name; navigationStack.add(Screen.Settings) },
+                            onOpenSettings = { settingsCategory = null; navigationStack.add(Screen.Settings) },
                             ytmRepo = ytmRepo,
                             onYtmOpenSearch = { navigationStack.add(Screen.YtmSearch) },
                             onYtmOpenAlbum = { id, title -> navigationStack.add(Screen.YtmAlbumDetail(id, title)) },
@@ -1162,13 +1176,13 @@ fun RustifyApp(
         if (isLandscape && isBottomNavScreen) {
             Row(modifier = contentModifier) {
                 NavigationRail(
-                    containerColor = AppBackground,
-                    contentColor = AccentColor,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxHeight(),
                     windowInsets = WindowInsets(0, 0, 0, 0)
                 ) {
                     Spacer(modifier = Modifier.weight(1f))
-                    NavigationRailItem(
+                    if (SpotikUiPolicy.showNavDestination(Screen.Home)) NavigationRailItem(
                         selected = currentScreen == Screen.Home,
                         onClick = {
                             if (currentScreen != Screen.Home) {
@@ -1179,15 +1193,15 @@ fun RustifyApp(
                         icon = { Icon(Icons.Default.Home, contentDescription = stringResource(Res.string.nav_home)) },
                         label = { Text(stringResource(Res.string.nav_home)) },
                         colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = AccentColor,
-                            selectedTextColor = AccentColor,
-                            unselectedIconColor = Color.LightGray,
-                            unselectedTextColor = Color.LightGray,
-                            indicatorColor = Color(0xFF2A2A2A)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         )
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    NavigationRailItem(
+                    if (SpotikUiPolicy.showNavDestination(Screen.Home)) Spacer(modifier = Modifier.height(12.dp))
+                    if (SpotikUiPolicy.showNavDestination(Screen.Search)) NavigationRailItem(
                         selected = currentScreen == Screen.Search,
                         onClick = {
                             if (currentScreen != Screen.Search) {
@@ -1198,11 +1212,11 @@ fun RustifyApp(
                         icon = { Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.nav_search)) },
                         label = { Text(stringResource(Res.string.nav_search)) },
                         colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = AccentColor,
-                            selectedTextColor = AccentColor,
-                            unselectedIconColor = Color.LightGray,
-                            unselectedTextColor = Color.LightGray,
-                            indicatorColor = Color(0xFF2A2A2A)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         )
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1214,14 +1228,14 @@ fun RustifyApp(
                                 navigationStack.add(Screen.Library)
                             }
                         },
-                        icon = { Icon(Icons.Default.LibraryMusic, contentDescription = stringResource(Res.string.nav_library)) },
+                        icon = { SpotikSymbol(SpotikSymbols.LibraryMusic, stringResource(Res.string.nav_library), tint = LocalContentColor.current) },
                         label = { Text(stringResource(Res.string.nav_library)) },
                         colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = AccentColor,
-                            selectedTextColor = AccentColor,
-                            unselectedIconColor = Color.LightGray,
-                            unselectedTextColor = Color.LightGray,
-                            indicatorColor = Color(0xFF2A2A2A)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         )
                     )
                     Spacer(modifier = Modifier.weight(1f))
@@ -1260,10 +1274,10 @@ private fun OfflineBanner(platform: AppPlatform) {
     if (!offline) return
     Text(
         stringResource(Res.string.offline_banner),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.onSurface,
         fontSize = 12.sp,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().background(Color(0xFF424242)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
@@ -1284,17 +1298,17 @@ private fun ResumedNotice(audioPlayerService: com.varuna.rustify.player.PlayerCo
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .background(Color(0xFF2A2A2A), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
             .padding(horizontal = 14.dp, vertical = 2.dp)
     ) {
         Text(
             stringResource(Res.string.resumed_at, formatPlace(at.second)),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f)
         )
         androidx.compose.material3.TextButton(onClick = { audioPlayerService.startOver() }) {
-            Text(stringResource(Res.string.start_over), color = AccentColor)
+            Text(stringResource(Res.string.start_over), color = MaterialTheme.colorScheme.primary)
         }
     }
 }

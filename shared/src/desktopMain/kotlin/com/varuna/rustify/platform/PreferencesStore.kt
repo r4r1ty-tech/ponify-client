@@ -9,7 +9,7 @@ import java.util.prefs.Preferences
  * a plist on macOS. Small values only — Preferences caps a value at 8 KiB, so anything that can grow
  * (a library cache, a queue) belongs in a file under [AppDirs.data], not here.
  */
-class PreferencesStore(private val node: Preferences = Preferences.userRoot().node("com/varuna/rustify")) :
+class PreferencesStore(private val node: Preferences = Preferences.userRoot().node("fun/r4r1ty/spotik")) :
     KeyValueStore {
     override fun getString(key: String): String? = node.get(key, null)
 

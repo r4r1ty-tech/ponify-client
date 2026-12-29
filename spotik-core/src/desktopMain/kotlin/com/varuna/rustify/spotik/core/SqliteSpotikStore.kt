@@ -1,0 +1,511 @@
+package com.varuna.rustify.spotik.core
+
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonObject
+import java.nio.file.Files
+import java.nio.file.Path
+import java.sql.Connection
+import java.sql.DriverManager
+
+data class LocalTrackRow(
+    val relPath: String,
+    val trackId: String,
+    val absPath: String,
+    val sizeBytes: Long,
+    val mtimeMs: Long,
+    val sha256: String?,
+    val format: String?,
+    val durationMs: Long?,
+    val isrc: String?,
+    val updatedAt: String,
+    val state: String = "present",
+    val missingScans: Int = 0,
+    val missingSince: String? = null,
+)
+
+data class OutboxRow(
+    val opId: String,
+    val trackId: String,
+    val ts: String,
+    val payload: JsonObject,
+    val createdAt: String,
+    val state: String,
+    val attempts: Int,
+    val lastError: String?,
+)
+
+data class WantedRow(
+    val trackId: String,
+    val relPath: String,
+    val state: String,
+    val recipeJson: String,
+    val attempts: Int = 0,
+    val nextAt: String? = null,
+    val lastError: String? = null,
+)
+
+data class TrashRow(
+    val relPath: String,
+    val trackId: String,
+    val trashPath: String,
+    val state: String,
+    val trashedAt: String,
+    val expiresAt: String,
+    val restoredAt: String? = null,
+)
+
+/**
+ * Production SQLite store for the Linux CLI/GUI sync (`docs/spec/03-DATA-AND-SYNC.md` §12).
+ *
+ * WAL mode, `busy_timeout=5000`, transactional multi-row writes and idempotent schema migrations.
+ * Tokens are never written here.
+ */
+class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
+    private val connection: Connection
+    private var txDepth = 0
+
+    init {
+        path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+        connection = DriverManager.getConnection("jdbc:sqlite:${path.toAbsolutePath()}")
+        connection.createStatement().use { st ->
+            st.execute("PRAGMA journal_mode=WAL")
+            st.execute("PRAGMA busy_timeout=5000")
+            st.execute("PRAGMA synchronous=NORMAL")
+            st.execute("PRAGMA foreign_keys=ON")
+        }
+        migrate()
+    }
+
+    val schemaVersion: Int
+        get() = getMeta("schema_version")?.toIntOrNull() ?: 0
+
+    private fun migrate() {
+        transaction {
+            connection.createStatement().use { st ->
+                st.executeUpdate("CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                st.executeUpdate("""CREATE TABLE IF NOT EXISTS local_tracks (
+                    rel_path TEXT PRIMARY KEY, track_id TEXT, abs_path TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL, mtime_ms INTEGER NOT NULL, sha256 TEXT,
+                    format TEXT, duration_ms INTEGER, isrc TEXT, updated_at TEXT NOT NULL,
+                    state TEXT NOT NULL DEFAULT 'present', missing_scans INTEGER NOT NULL DEFAULT 0,
+                    missing_since TEXT
+                )""")
+                st.executeUpdate("""CREATE TABLE IF NOT EXISTS outbox_ops (
+                    op_id TEXT PRIMARY KEY, track_id TEXT NOT NULL, ts_hlc TEXT NOT NULL,
+                    payload TEXT NOT NULL, created_at TEXT NOT NULL, sent_at TEXT,
+                    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, state TEXT NOT NULL DEFAULT 'pending'
+                )""")
+                st.executeUpdate("""CREATE TABLE IF NOT EXISTS tracks (
+                    track_id TEXT PRIMARY KEY, path TEXT, deleted INTEGER NOT NULL DEFAULT 0,
+                    updated_ts TEXT, updated_by TEXT, isrc TEXT, title TEXT, artists_json TEXT,
+                    album TEXT, duration_ms INTEGER, size_bytes INTEGER, sha256 TEXT, format TEXT,
+                    source_json TEXT, payload TEXT NOT NULL
+                )""")
+                st.executeUpdate("""CREATE TABLE IF NOT EXISTS field_clocks (
+                    track_id TEXT NOT NULL, field TEXT NOT NULL, ts TEXT NOT NULL,
+                    device_id TEXT NOT NULL, op_id TEXT NOT NULL,
+                    PRIMARY KEY(track_id, field)
+                )""")
+                st.executeUpdate("""CREATE TABLE IF NOT EXISTS wanted (
+                    track_id TEXT PRIMARY KEY, rel_path TEXT NOT NULL, state TEXT NOT NULL,
+                    recipe_json TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+                    next_at TEXT, last_error TEXT
+                )""")
+                st.executeUpdate("""CREATE TABLE IF NOT EXISTS trash_index (
+                    rel_path TEXT PRIMARY KEY, track_id TEXT NOT NULL, trash_path TEXT,
+                    state TEXT NOT NULL DEFAULT 'trashed', trashed_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL, restored_at TEXT
+                )""")
+            }
+            // Additive migrations for databases created by earlier spike schemas.
+            ensureColumn("local_tracks", "state", "TEXT NOT NULL DEFAULT 'present'")
+            ensureColumn("local_tracks", "missing_scans", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn("local_tracks", "missing_since", "TEXT")
+            ensureColumn("outbox_ops", "attempts", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn("outbox_ops", "last_error", "TEXT")
+            ensureColumn("outbox_ops", "state", "TEXT NOT NULL DEFAULT 'pending'")
+            connection.createStatement().use { st ->
+                st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tracks_deleted ON tracks(deleted)")
+                st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tracks_path ON tracks(path)")
+                st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tracks_isrc ON tracks(isrc)")
+                st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_outbox_state ON outbox_ops(state)")
+                st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_trash_track ON trash_index(track_id)")
+            }
+            putMetaUnsafe("schema_version", CURRENT_SCHEMA_VERSION.toString())
+        }
+    }
+
+    private fun ensureColumn(table: String, column: String, definition: String) {
+        val exists = connection.prepareStatement("PRAGMA table_info($table)").use { ps ->
+            ps.executeQuery().use { rs ->
+                var found = false
+                while (rs.next()) {
+                    if (rs.getString("name") == column) { found = true; break }
+                }
+                found
+            }
+        }
+        if (!exists) {
+            connection.createStatement().use { it.executeUpdate("ALTER TABLE $table ADD COLUMN $column $definition") }
+        }
+    }
+
+    /** Reentrant transaction helper; nested calls join the outer transaction. */
+    fun <T> transaction(block: () -> T): T {
+        if (txDepth > 0) {
+            txDepth += 1
+            try {
+                return block()
+            } finally {
+                txDepth -= 1
+            }
+        }
+        val old = connection.autoCommit
+        connection.autoCommit = false
+        txDepth = 1
+        try {
+            val result = block()
+            connection.commit()
+            return result
+        } catch (e: Throwable) {
+            runCatching { connection.rollback() }
+            throw e
+        } finally {
+            txDepth = 0
+            connection.autoCommit = old
+        }
+    }
+
+    fun <T> atomic(block: SqliteSpotikStore.() -> T): T = transaction { block() }
+
+    private fun putMetaUnsafe(key: String, value: String) {
+        connection.prepareStatement("INSERT INTO sync_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").use { ps ->
+            ps.setString(1, key); ps.setString(2, value); ps.executeUpdate()
+        }
+    }
+
+    fun getMeta(key: String): String? =
+        connection.prepareStatement("SELECT value FROM sync_state WHERE key=?").use { ps ->
+            ps.setString(1, key)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+        }
+
+    fun setMeta(key: String, value: String) = transaction { putMetaUnsafe(key, value) }
+
+    fun setMetaBatch(values: Map<String, String>) = transaction {
+        values.forEach { (k, v) -> putMetaUnsafe(k, v) }
+    }
+
+    fun removeMeta(key: String) = transaction {
+        connection.prepareStatement("DELETE FROM sync_state WHERE key=?").use { it.setString(1, key); it.executeUpdate() }
+    }
+
+    fun isInitialized(): Boolean = getMeta("first_sync_completed") == "1"
+
+    fun cursorValue(): Long = getMeta("cursor")?.toLongOrNull() ?: 0L
+
+    override var cursor: Long
+        get() = cursorValue()
+        set(value) { setMeta("cursor", value.toString()) }
+
+    override var initialized: Boolean
+        get() = isInitialized()
+        set(value) { if (value) setMeta("first_sync_completed", "1") else removeMeta("first_sync_completed") }
+
+    override val tracks: Map<String, Track>
+        get() = loadTracks().associateByTo(LinkedHashMap()) { it.id }
+
+    fun loadTracks(): List<Track> {
+        val out = ArrayList<Track>()
+        connection.prepareStatement("SELECT payload FROM tracks ORDER BY track_id").use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    out += SpotikStorageJson.decodeFromString(Track.serializer(), rs.getString(1))
+                }
+            }
+        }
+        return out
+    }
+
+    fun loadFieldClocks(): List<FieldClock> {
+        val out = ArrayList<FieldClock>()
+        connection.prepareStatement("SELECT track_id, field, ts, device_id, op_id FROM field_clocks ORDER BY track_id, field").use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) out += FieldClock(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5))
+            }
+        }
+        return out
+    }
+
+    override fun fieldClocks(): List<FieldClock> = loadFieldClocks()
+
+    private fun writeTracksUnsafe(tracks: List<Track>, clocks: List<FieldClock>) {
+        connection.createStatement().use { it.executeUpdate("DELETE FROM tracks"); it.executeUpdate("DELETE FROM field_clocks") }
+        connection.prepareStatement("""INSERT INTO tracks(track_id,path,deleted,updated_ts,updated_by,isrc,title,artists_json,album,duration_ms,size_bytes,sha256,format,source_json,payload)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""").use { ps ->
+            for (t in tracks) {
+                ps.setString(1, t.id); ps.setString(2, t.path); ps.setInt(3, if (t.deleted) 1 else 0)
+                ps.setString(4, t.updatedAt); ps.setString(5, t.updatedBy); ps.setString(6, t.isrc); ps.setString(7, t.title)
+                ps.setString(8, SpotikStorageJson.encodeToString(ListSerializer(String.serializer()), t.artists))
+                ps.setString(9, t.album); ps.setObject(10, t.durationMs); ps.setObject(11, t.sizeBytes)
+                ps.setString(12, t.sha256); ps.setString(13, t.format); ps.setString(14, t.source?.let(CanonicalJson::compact))
+                ps.setString(15, SpotikStorageJson.encodeToString(Track.serializer(), t))
+                ps.executeUpdate()
+            }
+        }
+        connection.prepareStatement("INSERT INTO field_clocks(track_id,field,ts,device_id,op_id) VALUES(?,?,?,?,?)").use { ps ->
+            for (c in clocks) {
+                ps.setString(1, c.trackId); ps.setString(2, c.field); ps.setString(3, c.ts); ps.setString(4, c.deviceId); ps.setString(5, c.opId)
+                ps.executeUpdate()
+            }
+        }
+    }
+
+    /** First sync or full materialized replace + cursor in one transaction. */
+    fun saveMaterialized(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long, firstSyncCompleted: Boolean = true) {
+        transaction {
+            writeTracksUnsafe(tracks, clocks)
+            putMetaUnsafe("cursor", cursor.toString())
+            if (firstSyncCompleted) putMetaUnsafe("first_sync_completed", "1")
+        }
+    }
+
+    /** Apply pulled ops/cursor atomically (materialized state replaced in the same transaction). */
+    fun saveState(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long) {
+        transaction {
+            writeTracksUnsafe(tracks, clocks)
+            putMetaUnsafe("cursor", cursor.toString())
+        }
+    }
+
+    override fun replaceState(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long, initialized: Boolean) {
+        transaction {
+            writeTracksUnsafe(tracks, clocks)
+            putMetaUnsafe("cursor", cursor.toString())
+            if (initialized) putMetaUnsafe("first_sync_completed", "1")
+        }
+    }
+
+    fun loadLocalTracks(): Map<String, LocalTrackRow> {
+        val out = LinkedHashMap<String, LocalTrackRow>()
+        connection.prepareStatement("SELECT rel_path,track_id,abs_path,size_bytes,mtime_ms,sha256,format,duration_ms,isrc,updated_at,state,missing_scans,missing_since FROM local_tracks").use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val row = LocalTrackRow(
+                        relPath = rs.getString(1), trackId = rs.getString(2), absPath = rs.getString(3),
+                        sizeBytes = rs.getLong(4), mtimeMs = rs.getLong(5), sha256 = rs.getString(6),
+                        format = rs.getString(7), durationMs = (rs.getObject(8) as? Number)?.toLong(),
+                        isrc = rs.getString(9), updatedAt = rs.getString(10), state = rs.getString(11),
+                        missingScans = rs.getInt(12), missingSince = rs.getString(13),
+                    )
+                    out[row.relPath] = row
+                }
+            }
+        }
+        return out
+    }
+
+    fun upsertLocalTrack(row: LocalTrackRow) = transaction { upsertLocalTrackUnsafe(row) }
+
+    fun upsertLocalTrackUnsafe(row: LocalTrackRow) {
+        connection.prepareStatement("""INSERT INTO local_tracks(rel_path,track_id,abs_path,size_bytes,mtime_ms,sha256,format,duration_ms,isrc,updated_at,state,missing_scans,missing_since)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(rel_path) DO UPDATE SET
+            track_id=excluded.track_id, abs_path=excluded.abs_path, size_bytes=excluded.size_bytes, mtime_ms=excluded.mtime_ms,
+            sha256=excluded.sha256, format=excluded.format, duration_ms=excluded.duration_ms, isrc=excluded.isrc,
+            updated_at=excluded.updated_at, state=excluded.state, missing_scans=excluded.missing_scans, missing_since=excluded.missing_since""").use { ps ->
+            ps.setString(1, row.relPath); ps.setString(2, row.trackId); ps.setString(3, row.absPath)
+            ps.setLong(4, row.sizeBytes); ps.setLong(5, row.mtimeMs); ps.setString(6, row.sha256)
+            ps.setString(7, row.format); ps.setObject(8, row.durationMs); ps.setString(9, row.isrc)
+            ps.setString(10, row.updatedAt); ps.setString(11, row.state); ps.setInt(12, row.missingScans)
+            ps.setString(13, row.missingSince)
+            ps.executeUpdate()
+        }
+    }
+
+    fun deleteLocalTrack(relPath: String) = transaction { deleteLocalTrackUnsafe(relPath) }
+
+    fun deleteLocalTrackUnsafe(relPath: String) {
+        connection.prepareStatement("DELETE FROM local_tracks WHERE rel_path=?").use { it.setString(1, relPath); it.executeUpdate() }
+    }
+
+    fun localTrackByTrackId(trackId: String): LocalTrackRow? =
+        loadLocalTracks().values.firstOrNull { it.trackId == trackId }
+
+    fun deleteLocalTrackByTrackIdUnsafe(trackId: String, keep: String? = null) {
+        val rows = loadLocalTracks().values.filter { it.trackId == trackId && it.relPath != keep }
+        for (row in rows) deleteLocalTrackUnsafe(row.relPath)
+    }
+
+    fun enqueueOutbox(op: WireOp, createdAt: String): Boolean = transaction { enqueueOutboxUnsafe(op, createdAt) }
+
+    fun enqueueOutboxUnsafe(op: WireOp, createdAt: String): Boolean =
+        connection.prepareStatement("""INSERT OR IGNORE INTO outbox_ops(op_id,track_id,ts_hlc,payload,created_at,state,attempts)
+            VALUES(?,?,?,?,?,'pending',0)""").use { ps ->
+            ps.setString(1, op.opId); ps.setString(2, op.trackId); ps.setString(3, op.ts)
+            ps.setString(4, CanonicalJson.compact(op.set)); ps.setString(5, createdAt)
+            ps.executeUpdate() > 0
+        }
+
+    fun enqueueOutboxIfNoPending(trackId: String, op: WireOp, createdAt: String): Boolean = transaction {
+        val existing = connection.prepareStatement("SELECT 1 FROM outbox_ops WHERE track_id=? AND state IN ('pending','sending') LIMIT 1").use { ps ->
+            ps.setString(1, trackId); ps.executeQuery().use { it.next() }
+        }
+        if (existing) false else enqueueOutboxUnsafe(op, createdAt)
+    }
+
+    fun pendingOutbox(): List<OutboxRow> = outboxByState("pending")
+
+    fun outboxByState(state: String): List<OutboxRow> {
+        val out = ArrayList<OutboxRow>()
+        connection.prepareStatement("SELECT op_id,track_id,ts_hlc,payload,created_at,state,attempts,last_error FROM outbox_ops WHERE state=? ORDER BY rowid").use { ps ->
+            ps.setString(1, state)
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    out += OutboxRow(
+                        opId = rs.getString(1), trackId = rs.getString(2), ts = rs.getString(3),
+                        payload = SpotikJson.parseToJsonElement(rs.getString(4)) as JsonObject,
+                        createdAt = rs.getString(5), state = rs.getString(6), attempts = rs.getInt(7), lastError = rs.getString(8),
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun allOutbox(): List<OutboxRow> {
+        val out = ArrayList<OutboxRow>()
+        connection.prepareStatement("SELECT op_id,track_id,ts_hlc,payload,created_at,state,attempts,last_error FROM outbox_ops ORDER BY rowid").use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    out += OutboxRow(
+                        opId = rs.getString(1), trackId = rs.getString(2), ts = rs.getString(3),
+                        payload = SpotikJson.parseToJsonElement(rs.getString(4)) as JsonObject,
+                        createdAt = rs.getString(5), state = rs.getString(6), attempts = rs.getInt(7), lastError = rs.getString(8),
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun pendingOutboxCount(): Int =
+        connection.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM outbox_ops WHERE state='pending'").use { rs -> if (rs.next()) rs.getInt(1) else 0 } }
+
+    fun markOutboxAcked(opIds: List<String>, nowIso: String) {
+        if (opIds.isEmpty()) return
+        transaction {
+            connection.prepareStatement("UPDATE outbox_ops SET state='acked', sent_at=?, last_error=NULL WHERE op_id=?").use { ps ->
+                for (id in opIds) { ps.setString(1, nowIso); ps.setString(2, id); ps.addBatch() }
+                ps.executeBatch()
+            }
+        }
+    }
+
+    fun markOutboxAckedUnsafe(opIds: List<String>, nowIso: String) {
+        if (opIds.isEmpty()) return
+        connection.prepareStatement("UPDATE outbox_ops SET state='acked', sent_at=?, last_error=NULL WHERE op_id=?").use { ps ->
+            for (id in opIds) { ps.setString(1, nowIso); ps.setString(2, id); ps.addBatch() }
+            ps.executeBatch()
+        }
+    }
+
+    fun markOutboxFailure(opId: String, error: String, state: String = "pending") {
+        transaction {
+            connection.prepareStatement("UPDATE outbox_ops SET attempts=attempts+1, last_error=?, state=? WHERE op_id=?").use { ps ->
+                ps.setString(1, error.take(500)); ps.setString(2, state); ps.setString(3, opId); ps.executeUpdate()
+            }
+        }
+    }
+
+    fun cancelPendingOutboxUnsafe(trackId: String, action: String) {
+        val rows = pendingOutbox().filter { it.trackId == trackId && SpotikScanner.actionOf(it.payload) == action }
+        if (rows.isEmpty()) return
+        connection.prepareStatement("DELETE FROM outbox_ops WHERE op_id=?").use { ps ->
+            for (row in rows) { ps.setString(1, row.opId); ps.addBatch() }
+            ps.executeBatch()
+        }
+    }
+
+    fun deleteOutboxForTrack(trackId: String, pendingOnly: Boolean = false) = transaction {
+        val sql = if (pendingOnly) "DELETE FROM outbox_ops WHERE track_id=? AND state='pending'" else "DELETE FROM outbox_ops WHERE track_id=?"
+        connection.prepareStatement(sql).use { ps -> ps.setString(1, trackId); ps.executeUpdate() }
+    }
+
+    fun replaceWanted(rows: List<WantedRow>) = transaction {
+        connection.createStatement().use { it.executeUpdate("DELETE FROM wanted") }
+        connection.prepareStatement("INSERT INTO wanted(track_id,rel_path,state,recipe_json,attempts,next_at,last_error) VALUES(?,?,?,?,?,?,?)").use { ps ->
+            for (r in rows) {
+                ps.setString(1, r.trackId); ps.setString(2, r.relPath); ps.setString(3, r.state)
+                ps.setString(4, r.recipeJson); ps.setInt(5, r.attempts); ps.setString(6, r.nextAt); ps.setString(7, r.lastError)
+                ps.executeUpdate()
+            }
+        }
+    }
+
+    fun loadWanted(): List<WantedRow> {
+        val out = ArrayList<WantedRow>()
+        connection.prepareStatement("SELECT track_id,rel_path,state,recipe_json,attempts,next_at,last_error FROM wanted ORDER BY track_id").use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) out += WantedRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6), rs.getString(7))
+            }
+        }
+        return out
+    }
+
+    fun insertTrash(row: TrashRow) = transaction { insertTrashUnsafe(row) }
+
+    fun insertTrashUnsafe(row: TrashRow) {
+        connection.prepareStatement("""INSERT INTO trash_index(rel_path,track_id,trash_path,state,trashed_at,expires_at,restored_at)
+            VALUES(?,?,?,?,?,?,?) ON CONFLICT(rel_path) DO UPDATE SET track_id=excluded.track_id, trash_path=excluded.trash_path,
+            state=excluded.state, trashed_at=excluded.trashed_at, expires_at=excluded.expires_at, restored_at=excluded.restored_at""").use { ps ->
+            ps.setString(1, row.relPath); ps.setString(2, row.trackId); ps.setString(3, row.trashPath)
+            ps.setString(4, row.state); ps.setString(5, row.trashedAt); ps.setString(6, row.expiresAt); ps.setString(7, row.restoredAt)
+            ps.executeUpdate()
+        }
+    }
+
+    fun loadTrash(): List<TrashRow> {
+        val out = ArrayList<TrashRow>()
+        connection.prepareStatement("SELECT rel_path,track_id,trash_path,state,trashed_at,expires_at,restored_at FROM trash_index ORDER BY rel_path").use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) out += TrashRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7))
+            }
+        }
+        return out
+    }
+
+    fun updateTrashState(relPath: String, state: String, restoredAt: String?) = transaction {
+        connection.prepareStatement("UPDATE trash_index SET state=?, restored_at=? WHERE rel_path=?").use { ps ->
+            ps.setString(1, state); ps.setString(2, restoredAt); ps.setString(3, relPath); ps.executeUpdate()
+        }
+    }
+
+    fun deleteTrash(relPath: String) = transaction {
+        connection.prepareStatement("DELETE FROM trash_index WHERE rel_path=?").use { it.setString(1, relPath); it.executeUpdate() }
+    }
+
+    fun updateTrashStateUnsafe(relPath: String, state: String, restoredAt: String?) {
+        connection.prepareStatement("UPDATE trash_index SET state=?, restored_at=? WHERE rel_path=?").use { ps ->
+            ps.setString(1, state); ps.setString(2, restoredAt); ps.setString(3, relPath); ps.executeUpdate()
+        }
+    }
+
+    fun cursor(): Long = cursorValue()
+
+    /** Test/diagnostic helper: returns a scalar pragma value from the active connection. */
+    fun pragmaValue(name: String): String? {
+        if (!Regex("^[a-zA-Z_]+$").matches(name)) throw IllegalArgumentException("invalid pragma name")
+        return connection.createStatement().use { st ->
+            st.executeQuery("PRAGMA $name").use { rs -> if (rs.next()) rs.getString(1) else null }
+        }
+    }
+
+    override fun close() {
+        runCatching { connection.close() }
+    }
+
+    companion object {
+        const val CURRENT_SCHEMA_VERSION = 2
+    }
+}

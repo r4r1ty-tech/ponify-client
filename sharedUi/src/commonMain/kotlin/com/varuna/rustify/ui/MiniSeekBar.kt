@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -105,17 +106,20 @@ internal fun MiniSeekBar(
             setProgress { go(it.toLong().coerceIn(0L, durationMs)); true }
         }
 
+    val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+    val progressColor = MaterialTheme.colorScheme.primary
+    val thumbColor = MaterialTheme.colorScheme.onSurface
     Canvas(modifier.then(gestures)) {
         val dragging = seek.dragMs != null
         val shown = seek.dragMs ?: seek.askedMs ?: position()
         val x = if (durationMs > 0) size.width * (shown.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
         val thick = (if (dragging) 4.dp else 3.dp).toPx()
         val round = CornerRadius(thick / 2)
-        drawRoundRect(Color.Gray.copy(alpha = 0.3f), size = Size(size.width, thick), cornerRadius = round)
-        drawRoundRect(AccentColor, size = Size(x, thick), cornerRadius = round)
+        drawRoundRect(trackColor, size = Size(size.width, thick), cornerRadius = round)
+        drawRoundRect(progressColor, size = Size(x, thick), cornerRadius = round)
         if (dragging) {
             val r = 6.dp.toPx()
-            drawCircle(Color.White, r, Offset(x.coerceIn(r, (size.width - r).coerceAtLeast(r)), r))
+            drawCircle(thumbColor, r, Offset(x.coerceIn(r, (size.width - r).coerceAtLeast(r)), r))
         }
     }
 }

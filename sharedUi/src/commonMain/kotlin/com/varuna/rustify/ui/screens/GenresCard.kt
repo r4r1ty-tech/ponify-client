@@ -1,6 +1,9 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +45,7 @@ import kotlinx.coroutines.CancellationException
 import org.jetbrains.compose.resources.stringResource
 
 private const val K_GENRES = "metrics_genres"
-private val GREEN get() = AccentColor
+private val GREEN get() = SpotikPalette.current.primary
 
 /**
  * The genres of the period's most played [artists]. Off until switched on: MusicBrainz answers them, so
@@ -77,14 +80,14 @@ fun GenresCard(artists: List<TopRow>) {
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(Res.string.metrics_genres), color = Color.White,
+                    stringResource(Res.string.metrics_genres), color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 Switch(
@@ -97,7 +100,7 @@ fun GenresCard(artists: List<TopRow>) {
                 )
             }
             if (!on) {
-                Text(stringResource(Res.string.metrics_genres_desc), color = Color.Gray, fontSize = 12.sp)
+                Text(stringResource(Res.string.metrics_genres_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 return@Column
             }
             val now = found
@@ -106,11 +109,11 @@ fun GenresCard(artists: List<TopRow>) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text(
                         genre.name.replaceFirstChar { it.uppercase() },
-                        color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f)
+                        color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, modifier = Modifier.weight(1f)
                     )
-                    Text("${genre.percent.toInt().coerceAtLeast(1)}%", color = Color.LightGray, fontSize = 13.sp)
+                    Text("${genre.percent.toInt().coerceAtLeast(1)}%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
-                Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF333333))) {
+                Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                     Box(Modifier.fillMaxWidth((genre.percent / most).toFloat().coerceIn(0.02f, 1f)).height(5.dp).background(GREEN))
                 }
             }
@@ -120,7 +123,7 @@ fun GenresCard(artists: List<TopRow>) {
                 now.genres.isEmpty() -> stringResource(Res.string.metrics_genres_none)
                 else -> null
             }
-            if (note != null) Text(note, color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            if (note != null) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +57,6 @@ import com.varuna.rustify.ui.formatMinSec
 import com.varuna.rustify.player.shownState
 import com.varuna.rustify.ui.rememberSaveTextFile
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -100,19 +101,19 @@ internal fun LyricsTimer(track: FullTrack, lyrics: LyricsResult?, player: Player
 
     Dialog(onDismissRequest = { if (timing != null) timing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF121212)).safeDrawingPadding().imePadding().padding(16.dp),
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding().imePadding().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.lyrics_time), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("${track.name} · $artist", color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+                    Text(stringResource(Res.string.lyrics_time), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("${track.name} · $artist", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
                 }
-                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(Res.string.settings_close), tint = Color.White) }
+                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(Res.string.settings_close), tint = MaterialTheme.colorScheme.onSurface) }
             }
             val now = timing
             if (now == null) {
-                Text(stringResource(Res.string.lyrics_time_text), color = Color.Gray, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                Text(stringResource(Res.string.lyrics_time_text), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                 OutlinedTextField(text, { text = it }, Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     if (lyrics?.providerId == LyricsChain.MINE) TextButton(onClick = {
@@ -120,7 +121,7 @@ internal fun LyricsTimer(track: FullTrack, lyrics: LyricsResult?, player: Player
                             chain.dropMine(trackId)
                             chain.getLyrics(trackId, artist, track.name, track.durationMs / 1000)
                         }
-                    }) { Text(stringResource(Res.string.lyrics_time_drop), color = Color(0xFFE57373)) }
+                    }) { Text(stringResource(Res.string.lyrics_time_drop), color = MaterialTheme.colorScheme.error) }
                     else TextButton(enabled = text.isNotBlank(), onClick = {
                         leaveWith { LyricTiming.of(text).result().also { chain.saveMine(trackId, track.name, artist, it) } }
                     }) { Text(stringResource(Res.string.lyrics_time_text_only)) }
@@ -136,9 +137,9 @@ internal fun LyricsTimer(track: FullTrack, lyrics: LyricsResult?, player: Player
             } else {
                 Timing(now, { timing = it; reached = it }, { position.value }, Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = { player.seekTo((position.value - 5_000).coerceAtLeast(0)) }) { Icon(Icons.Default.Replay5, "-5 s", tint = Color.White) }
+                    IconButton(onClick = { player.seekTo((position.value - 5_000).coerceAtLeast(0)) }) { Icon(Icons.Default.Replay5, "-5 s", tint = MaterialTheme.colorScheme.onSurface) }
                     IconButton(onClick = { player.togglePlayPause() }) {
-                        Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, stringResource(Res.string.palette_play_pause), tint = Color.White)
+                        Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, stringResource(Res.string.palette_play_pause), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(enabled = now.at > 0, onClick = {
                         val back = now.back()
@@ -187,10 +188,10 @@ private fun Timing(timing: LyricTiming, onChange: (LyricTiming) -> Unit, positio
             ) {
                 Text(
                     line.timeMs?.let { stamp(it) } ?: "–:––",
-                    color = if (line.timeMs != null) AccentColor else Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(end = 12.dp),
+                    color = if (line.timeMs != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(end = 12.dp),
                 )
                 Text(
-                    line.text, color = if (next) Color.White else if (line.timeMs != null) Color.LightGray else Color.Gray,
+                    line.text, color = if (next) MaterialTheme.colorScheme.onSurface else if (line.timeMs != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = if (next) 20.sp else 15.sp, fontWeight = if (next) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f),
                 )
                 if (line.timeMs != null && i == timing.at - 1) {
@@ -200,7 +201,7 @@ private fun Timing(timing: LyricTiming, onChange: (LyricTiming) -> Unit, positio
             }
         }
     }
-    Text(stamp(position()), color = Color.Gray, fontSize = 12.sp)
+    Text(stamp(position()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
 }
 
 private fun stamp(ms: Long): String = formatMinSec(ms / 60_000, ms / 1000 % 60) + "." + (ms / 100 % 10)

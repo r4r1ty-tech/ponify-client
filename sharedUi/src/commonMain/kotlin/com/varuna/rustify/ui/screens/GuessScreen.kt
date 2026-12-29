@@ -1,8 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/GuessScreen.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,41 +104,41 @@ fun GuessScreen(onBack: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(AppBackground).verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White) }
-            Text(stringResource(Res.string.guess_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(stringResource(Res.string.guess_best, best), color = Color.Gray, fontSize = 13.sp)
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface) }
+            Text(stringResource(Res.string.guess_title), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.guess_best, best), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
         val rounds = game
         when {
-            rounds == null -> CircularProgressIndicator(color = AccentColor, modifier = Modifier.padding(48.dp))
-            rounds.isEmpty() -> Text(stringResource(Res.string.guess_too_few), color = Color.Gray, textAlign = TextAlign.Center, modifier = Modifier.padding(32.dp))
+            rounds == null -> CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(48.dp))
+            rounds.isEmpty() -> Text(stringResource(Res.string.guess_too_few), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(32.dp))
             round == null -> {
-                Text("$right / $asked", color = AccentColor, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-                Button(onClick = { played++ }, colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color.Black)) {
+                Text("$right / $asked", color = MaterialTheme.colorScheme.primary, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = { played++ }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
                     Text(stringResource(Res.string.guess_again))
                 }
             }
             else -> {
-                Text("${asked + 1} / $ROUNDS", color = Color.Gray)
-                if (swapped) Text(stringResource(Res.string.guess_swapped), color = Color.Gray, fontSize = 12.sp)
+                Text("${asked + 1} / $ROUNDS", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (swapped) Text(stringResource(Res.string.guess_swapped), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 // The cover would give it away: it comes with the answer.
                 Box(contentAlignment = Alignment.Center) {
                 AsyncImage(
                     model = if (chosen != null) round.choices[round.right].imageUrl.ifBlank { null } else null, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A2A2A)),
+                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 )
-                if (!sounds) CircularProgressIndicator(color = AccentColor)
+                if (!sounds) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
                 round.choices.forEachIndexed { i, choice ->
                     val colour = when {
-                        chosen == null -> Color(0xFF2A2A2A)
+                        chosen == null -> MaterialTheme.colorScheme.surfaceContainerHigh
                         i == round.right -> Color(0xFF1B7A3D)
                         i == chosen -> Color(0xFF8C2F2F)
-                        else -> Color(0xFF2A2A2A)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
                     }
                     Column(
                         Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colour)
@@ -151,13 +151,13 @@ fun GuessScreen(onBack: () -> Unit) {
                                 }
                             }.padding(14.dp)
                     ) {
-                        Text(choice.trackName, color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(choice.artistNames.joinToString(", "), color = Color.LightGray, fontSize = 12.sp)
+                        Text(choice.trackName, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                        Text(choice.artistNames.joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     }
                 }
                 if (chosen != null) Button(
                     onClick = { chosen = null; swapped = false; asked++; at++; if (asked >= ROUNDS || at >= rounds.size) player.endSample() },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color.Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 ) { Text(stringResource(Res.string.guess_next)) }
             }
         }

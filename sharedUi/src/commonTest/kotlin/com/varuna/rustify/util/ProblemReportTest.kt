@@ -25,9 +25,8 @@ class ProblemReportTest {
     }
 
     @Test
-    fun theAddressStaysWithinWhatGitHubTakes() {
-        val address = ProblemReport.issueAddress("ñ\n& 日本 ".repeat(3_000))
-        assertTrue(address.length <= 7_000, "${address.length}")
-        assertEquals("https://github.com/PabloSoage/Rustify/issues/new?body=a%20%26%20b", ProblemReport.issueAddress("a & b"))
+    fun upstreamIssueAddressIsDisabledInSpotikMode() {
+        assertEquals("", ProblemReport.RELAY)
+        assertEquals("", ProblemReport.issueAddress("a & b"))
     }
 }

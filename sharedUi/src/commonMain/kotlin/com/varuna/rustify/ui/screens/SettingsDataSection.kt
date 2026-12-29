@@ -1,7 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsDataSection.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -82,16 +83,16 @@ fun DataExportSection() {
         ) {
             Button(
                 onClick = { export("rustify-data.json") { it.write(NativeEngine.exportData("Rustify").encodeToByteArray()) } },
-                colors = ButtonDefaults.buttonColors(containerColor = AccentColor),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier.weight(1f)
             ) {
-                Text(stringResource(Res.string.settings_data_export_button), color = Color.Black)
+                Text(stringResource(Res.string.settings_data_export_button), color = MaterialTheme.colorScheme.onPrimary)
             }
             OutlinedButton(
                 onClick = restore,
                 modifier = Modifier.weight(1f)
             ) {
-                Text(stringResource(Res.string.settings_data_restore_button), color = Color.White)
+                Text(stringResource(Res.string.settings_data_restore_button), color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }

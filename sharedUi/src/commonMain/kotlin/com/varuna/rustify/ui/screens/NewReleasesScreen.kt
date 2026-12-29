@@ -1,7 +1,5 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -122,7 +120,7 @@ fun NewReleasesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AppBackground)
+            .background(MaterialTheme.colorScheme.surface)
     ) {
         Row(
             modifier = Modifier
@@ -131,19 +129,19 @@ fun NewReleasesScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBackClick) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
             }
             Spacer(Modifier.width(4.dp))
             Text(
                 text = stringResource(Res.string.new_releases_title),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
         if ((isLoading || ytmLoading) && albums.isEmpty() && ytmAlbums.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = AccentColor)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         } else if (albums.isEmpty() && ytmAlbums.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -154,7 +152,7 @@ fun NewReleasesScreen(
                         failure != null -> failure!!
                         else -> stringResource(Res.string.new_releases_empty)
                     },
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
@@ -206,7 +204,7 @@ private fun GroupTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-        color = AccentColor,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
     )
 }
@@ -219,7 +217,7 @@ private fun AlbumCard(name: String, artists: String, image: String?, modifier: M
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(6.dp)),
-            color = Color.DarkGray
+            color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             if (!image.isNullOrEmpty()) {
                 AsyncImage(model = image, contentDescription = name, contentScale = ContentScale.Crop)
@@ -228,7 +226,7 @@ private fun AlbumCard(name: String, artists: String, image: String?, modifier: M
         Spacer(Modifier.height(6.dp))
         Text(
             text = name,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -236,7 +234,7 @@ private fun AlbumCard(name: String, artists: String, image: String?, modifier: M
         )
         Text(
             text = artists,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall

@@ -29,13 +29,13 @@ import java.util.concurrent.TimeUnit
  */
 object AppUpdate {
 
-    const val OWNER = "PabloSoage"
-    const val REPO = "Rustify"
-    const val RELEASES_PAGE = "https://github.com/$OWNER/$REPO/releases/latest"
-    private const val LATEST_API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
-    // Newest-first list of releases, used to build a cumulative changelog covering every version
-    // between the installed one and the latest (not just the newest release's notes).
-    private const val RELEASES_API = "https://api.github.com/repos/$OWNER/$REPO/releases?per_page=30"
+    /** Spotik Linux P0: the Android-module updater is disabled as well (no upstream URLs/requests). */
+    const val ENABLED = false
+    const val OWNER = ""
+    const val REPO = ""
+    const val RELEASES_PAGE = ""
+    private const val LATEST_API = ""
+    private const val RELEASES_API = ""
 
     /** Parsed, device-relevant view of the latest GitHub release. */
     data class UpdateInfo(
@@ -109,10 +109,11 @@ object AppUpdate {
 
     /** GET [url] as JSON text, throwing on a non-2xx response. */
     private fun getJson(url: String): String {
+        check(ENABLED) { "updates are disabled in Spotik Linux" }
         val req = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Rustify-Updater")
+            .header("User-Agent", "Spotik-Updater")
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("GitHub HTTP ${resp.code}")
@@ -148,6 +149,7 @@ object AppUpdate {
      * the newest one. Throws on network/parse failure (callers decide how loud to be).
      */
     suspend fun check(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+        if (!ENABLED) return@withContext null
         val installed = installedVersion(context)
 
         // Both endpoints, merged — neither is trustworthy on its own:
@@ -203,6 +205,7 @@ object AppUpdate {
      */
     suspend fun download(context: Context, info: UpdateInfo, onProgress: (Float) -> Unit): File =
         withContext(Dispatchers.IO) {
+            check(ENABLED) { "updates are disabled in Spotik Linux" }
             val url = info.apkUrl ?: error("No APK asset for this device")
             val sha256 = info.apkSha256 ?: throw VerifiedDownload.Refused("GitHub gives no SHA-256 for this file")
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -307,6 +310,7 @@ object AppUpdate {
 
     /** Open the release page in a browser (fallback when no direct-install APK is available). */
     fun openReleasePage(context: Context, info: UpdateInfo) {
+        if (!ENABLED) return
         val intent = Intent(Intent.ACTION_VIEW, info.htmlUrl.toUri())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }

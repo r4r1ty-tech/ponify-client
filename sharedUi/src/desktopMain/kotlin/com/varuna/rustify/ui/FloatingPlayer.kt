@@ -1,6 +1,12 @@
 // sharedUi/src/desktopMain/kotlin/com/varuna/rustify/ui/FloatingPlayer.kt
 package com.varuna.rustify.ui
 
+import com.varuna.rustify.ui.theme.SpotikSymbols
+
+import com.varuna.rustify.ui.theme.SpotikSymbol
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -52,8 +58,6 @@ import com.varuna.rustify.platform.KeyValueStore
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.player.shownState
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
-import com.varuna.rustify.ui.theme.AppBackground
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -115,26 +119,26 @@ object FloatingPlayer {
         val track by remember { derivedStateOf { state.value.currentTrack } }
         val playing by remember { derivedStateOf { state.value.isPlaying } }
         val seek = remember(track?.id) { MiniSeek() }
-        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(AppBackground)) {
+        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface)) {
             Row(Modifier.weight(1f).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
                     model = track?.effectiveCoverUrl(), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(76.dp).clip(RoundedCornerShape(6.dp)).background(Color.DarkGray).clickable(onClick = onRaise),
+                    modifier = Modifier.size(76.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onRaise),
                 )
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Line(track?.name ?: "Rustify", Color.White, FontWeight.Bold)
-                            Line(track?.artists.orEmpty().joinToString(", ") { it.name }, Color.LightGray)
+                            Line(track?.name ?: "Rustify", MaterialTheme.colorScheme.onSurface, FontWeight.Bold)
+                            Line(track?.artists.orEmpty().joinToString(", ") { it.name }, MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Key(Icons.Default.SkipPrevious, stringResource(Res.string.widget_previous), track != null) { player.skipToPrevious() }
-                        Key(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, stringResource(if (playing) Res.string.tile_pause else Res.string.tile_play), track != null) { player.togglePlayPause() }
-                        Key(Icons.Default.SkipNext, stringResource(Res.string.widget_next), track != null) { player.skipToNext() }
-                        Key(Icons.Default.Close, stringResource(Res.string.floating_close), true, onClose)
+                        Key(SpotikSymbols.SkipPrevious, stringResource(Res.string.widget_previous), track != null) { player.skipToPrevious() }
+                        Key(if (playing) SpotikSymbols.Pause else SpotikSymbols.PlayArrow, stringResource(if (playing) Res.string.tile_pause else Res.string.tile_play), track != null) { player.togglePlayPause() }
+                        Key(SpotikSymbols.SkipNext, stringResource(Res.string.widget_next), track != null) { player.skipToNext() }
+                        Key(SpotikSymbols.Close, stringResource(Res.string.floating_close), true, onClose)
                     }
                     val lines = lyrics(track)
                     val sung by remember(lines) { derivedStateOf { lines.lastOrNull { it.timeMs <= state.value.positionMs }?.text.orEmpty() } }
-                    Text(sung, color = AccentColor, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(32.dp).padding(top = 2.dp))
+                    Text(sung, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(32.dp).padding(top = 2.dp))
                 }
             }
             MiniSeekBar(seek, { state.value.positionMs }, track?.durationMs?.toLong() ?: 0L, player::seekTo, Modifier.fillMaxWidth().height(12.dp))
@@ -159,7 +163,9 @@ object FloatingPlayer {
         Text(text, color = color, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
     @Composable
-    private fun Key(icon: ImageVector, name: String, enabled: Boolean, onClick: () -> Unit) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(30.dp)) { Icon(icon, contentDescription = name, tint = Color.White, modifier = Modifier.size(20.dp)) }
+    private fun Key(symbol: String, name: String, enabled: Boolean, onClick: () -> Unit) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(30.dp)) {
+            SpotikSymbol(symbol, name, tint = MaterialTheme.colorScheme.onSurface, size = 20.dp)
+        }
     }
 }

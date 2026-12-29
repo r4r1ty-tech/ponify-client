@@ -1,0 +1,74 @@
+Spotik Linux
+============
+
+Spotik Linux is a fork of Rustify (https://github.com/PabloSoage/Rustify) at tag v6.1.2-beta,
+licensed under GPL-3.0-only. Upstream Rustify is Copyright (C) 2026 Pablo Soage Rodas and
+contributors; the original LICENSE file is preserved in this repository.
+
+Modifications for Spotik Linux (2026): rebranding to Spotik Linux (`fun.r4r1ty.spotik`), separate
+data/config/state directories (`~/.local/share/spotik`, `~/.config/spotik`, `~/.local/state/spotik`),
+P0 disabling of upstream integrations (GitHub updater, problem-report relay, loopback MCP,
+rustify-server link, voice model download, upstream URL scheme), Opus decoding via opus-pure,
+Spotik sync core (`spotik-core`) and Spotik Material 3 Expressive theme (OKLCH palette, light/dark/AMOLED, Roboto Flex, Material Symbols).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License version 3 for details.
+
+Third-party notices
+===================
+
+opus-pure 0.2.7 (https://github.com/stephenberry/opus-pure) — BSD-3-Clause
+Copyright 2026 Stephen Berry
+Copyright 2026 restsend.com
+Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+                   Jean-Marc Valin, Timothy B. Terriberry,
+                   CSIRO, Gregory Maxwell, Mark Borgerding,
+                   Erik de Castro Lopo, Mozilla, Amazon
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of Internet Society, IETF or IETF Trust, nor the
+names of specific contributors, may be used to endorse or promote
+products derived from this software without specific prior written
+permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Opus is subject to the royalty-free patent licenses which are
+specified at:
+
+Xiph.Org Foundation:
+https://datatracker.ietf.org/ipr/1524/
+
+Microsoft Corporation:
+https://datatracker.ietf.org/ipr/1914/
+
+Broadcom Corporation:
+https://datatracker.ietf.org/ipr/1526/
+
+Bundled fonts and assets
+========================
+- Roboto Flex (OFL-1.1), bundled as `roboto_flex.ttf` with Cyrillic coverage; full OFL license text
+  is in `THIRD-PARTY-NOTICES` and `licenses/RobotoFlex-OFL.txt`.
+- Material Symbols Rounded (Apache-2.0), bundled as `material_symbols_rounded.ttf`; full Apache-2.0
+  license text is in `THIRD-PARTY-NOTICES` and `licenses/MaterialSymbols-LICENSE.txt`.

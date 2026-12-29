@@ -2,8 +2,8 @@
 
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import com.varuna.rustify.ui.toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,13 +50,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varuna.rustify.ui.resources.*
 
-/** Color for each log level. */
-private fun levelColor(level: Char): Color = when (level) {
-    'E', 'F' -> Color(0xFFFF5252)
-    'W' -> Color(0xFFFFB74D)
-    'I' -> Color(0xFF81C784)
-    'D' -> Color(0xFF64B5F6)
-    else -> Color.LightGray // Verbose and unknown levels
+/** Colors for each log level from the active scheme (WCAG AA on surface in light/dark/AMOLED). */
+internal fun logLevelColor(scheme: ColorScheme, level: Char): Color = when (level) {
+    'E', 'F' -> scheme.error
+    'W' -> scheme.tertiary
+    'I' -> scheme.primary
+    'D' -> scheme.secondary
+    else -> scheme.onSurfaceVariant // Verbose and unknown levels
 }
 
 /**
@@ -106,10 +107,10 @@ fun LogViewerScreen(
         topBar = {
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(Res.string.log_viewer_title), color = Color.White) },
+                title = { Text(stringResource(Res.string.log_viewer_title), color = MaterialTheme.colorScheme.onSurface) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = {
@@ -118,42 +119,42 @@ fun LogViewerScreen(
                         Icon(
                             Icons.Default.VerticalAlignBottom,
                             contentDescription = stringResource(Res.string.log_autoscroll),
-                            tint = if (autoScroll) AccentColor else Color.Gray
+                            tint = if (autoScroll) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     // Dump now: shares a one-off logcat snapshot.
                     IconButton(onClick = {
                         platform.share(book.dumpNow())
                     }) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.log_dump_now), tint = Color.White)
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.log_dump_now), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     // Share the current buffer.
                     IconButton(onClick = {
                         platform.share(book.exportText())
                     }) {
-                        Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.log_share), tint = Color.White)
+                        Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.log_share), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     // Export to a .txt file.
                     IconButton(onClick = { export("rustify_log.txt") { book.exportText() } }) {
-                        Icon(Icons.Default.Download, contentDescription = stringResource(Res.string.log_export), tint = Color.White)
+                        Icon(Icons.Default.Download, contentDescription = stringResource(Res.string.log_export), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     // Clear the buffer.
                     IconButton(onClick = { book.clear() }) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.log_clear), tint = Color.White)
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.log_clear), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     // Info: explain log levels
                     IconButton(onClick = { showLevelHelp = !showLevelHelp }) {
                         Icon(
                             Icons.Default.Info,
                             contentDescription = stringResource(Res.string.log_level_help),
-                            tint = if (showLevelHelp) AccentColor else Color.White
+                            tint = if (showLevelHelp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
-        containerColor = AppBackground
+        containerColor = MaterialTheme.colorScheme.surface
     ) { padding ->
         Column(modifier = modifier.fillMaxSize().padding(padding)) {
 
@@ -161,7 +162,7 @@ fun LogViewerScreen(
             if (error != null) {
                 Text(
                     stringResource(Res.string.log_capture_error, error ?: ""),
-                    color = Color(0xFFFFB74D),
+                    color = MaterialTheme.colorScheme.tertiary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
@@ -175,10 +176,10 @@ fun LogViewerScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedContainerColor = Color(0xFF1E1E1E),
-                    unfocusedContainerColor = Color(0xFF1E1E1E)
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )
 
@@ -200,7 +201,7 @@ fun LogViewerScreen(
 
             // Level help legend (toggled by the info button in the top bar).
             if (showLevelHelp) {
-                val legendColor = Color.LightGray
+                val legendColor = MaterialTheme.colorScheme.onSurfaceVariant
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
@@ -219,7 +220,7 @@ fun LogViewerScreen(
                 items(filtered) { e ->
                     Text(
                         text = e.raw,
-                        color = levelColor(e.level),
+                        color = logLevelColor(MaterialTheme.colorScheme, e.level),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)

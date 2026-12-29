@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +35,6 @@ import com.varuna.rustify.player.SongInsights
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.components.TrackRowItem
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import org.jetbrains.compose.resources.stringResource
 
@@ -54,17 +55,17 @@ internal fun GoesWithSheet(track: FullTrack, player: PlayerController, onDismiss
         player.enqueueAll(songs)
         platform.toast(Res.string.selection_queued, songs.size)
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF1E1E1E), contentColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Text(stringResource(Res.string.goes_with, track.name), Modifier.padding(horizontal = 16.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-            known?.let { Text(factsOf(it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Color.Gray, fontSize = 13.sp) }
+            known?.let { Text(factsOf(it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
             val songs = found
             when {
-                songs == null -> CircularProgressIndicator(Modifier.padding(32.dp).align(Alignment.CenterHorizontally), color = AccentColor)
-                songs.isEmpty() -> Text(stringResource(if (known == null) Res.string.visualizer_unheard else Res.string.goes_with_none), Modifier.padding(16.dp), color = Color.Gray)
+                songs == null -> CircularProgressIndicator(Modifier.padding(32.dp).align(Alignment.CenterHorizontally), color = MaterialTheme.colorScheme.primary)
+                songs.isEmpty() -> Text(stringResource(if (known == null) Res.string.visualizer_unheard else Res.string.goes_with_none), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> {
                     TextButton(onClick = { add(songs.map { it.song.toFullTrack() }); onDismiss() }, Modifier.padding(horizontal = 4.dp)) {
-                        Text(stringResource(Res.string.goes_with_all), color = AccentColor)
+                        Text(stringResource(Res.string.goes_with_all), color = MaterialTheme.colorScheme.primary)
                     }
                     LazyColumn(Modifier.fillMaxHeight(0.6f)) {
                         itemsIndexed(songs) { i, one ->
@@ -73,7 +74,7 @@ internal fun GoesWithSheet(track: FullTrack, player: PlayerController, onDismiss
                                 TrackRowItem(i + 1, song, fallbackCoverUrl = null, onClick = { add(listOf(song)) })
                                 Text(
                                     "${(one.score * 100).toInt()}% · " + factsOf(SongInsight(bpm = one.bpm, key = one.key)),
-                                    Modifier.padding(start = 108.dp, bottom = 4.dp), color = AccentColor, fontSize = 11.sp,
+                                    Modifier.padding(start = 108.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp,
                                 )
                             }
                         }

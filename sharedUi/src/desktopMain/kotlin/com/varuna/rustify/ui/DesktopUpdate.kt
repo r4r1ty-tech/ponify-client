@@ -2,33 +2,17 @@
 package com.varuna.rustify.ui
 
 import com.varuna.rustify.platform.AppDirs
+import com.varuna.rustify.platform.SpotikMode
 import java.io.File
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.varuna.rustify.update.VerifiedDownload
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
 
-/**
- * The phone's update check (`app/.../update/AppUpdate.kt`) for the desktop: the same two GitHub
- * endpoints, merged for the same reason, and the same numeric comparison. The package for this
- * computer is known by the names the release workflow gives them
- * (`Rustify-<version>-<os>-<arch>.msi`, `rustify-<version>-linux-x86_64.deb`, …), downloaded to the
- * user's Downloads and checked against GitHub's SHA-256 ([VerifiedDownload]). What installs it is the
- * system, once the user says so ([open]); this program never replaces itself.
- *
- * A release counts only if it carries a package for this computer: the APKs are often published on
- * their own, and "update available" with nothing to install would be noise.
- */
+/** Spotik Linux P0: the upstream GitHub updater is disabled (no check/download/open, no upstream URLs).
+ *  Pure version/selection helpers stay for the existing unit tests only. */
 object DesktopUpdate {
-    const val OWNER = "PabloSoage"
-    const val REPO = "Rustify"
-    const val RELEASES_PAGE = "https://github.com/$OWNER/$REPO/releases/latest"
-    private const val LATEST_API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
-    private const val RELEASES_API = "https://api.github.com/repos/$OWNER/$REPO/releases?per_page=30"
+    /** Disabled in Spotik mode; kept as a constant for tests/UI guards. */
+    val ENABLED: Boolean = SpotikMode.UPDATES
 
     /** A published release, as much of it as the check reads. */
     data class Release(
@@ -57,56 +41,10 @@ object DesktopUpdate {
         val file: Package? = null,
     )
 
-    private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
-    }
-
-    /**
-     * The newest release past [installed] with a package for this computer, or `null` when there is
-     * none. An unknown [installed] (a run from Gradle) answers the newest release there is. Throws
-     * when neither endpoint answers.
-     */
-    suspend fun check(installed: String): UpdateInfo? = withContext(Dispatchers.IO) {
-        val listed = runCatching { JSONArray(getJson(RELEASES_API)).let { array -> (0 until array.length()).map { array.getJSONObject(it) } } }
-            .getOrDefault(emptyList())
-        val newest = runCatching { JSONObject(getJson(LATEST_API)) }.getOrNull()
-        if (listed.isEmpty() && newest == null) error("Could not reach the GitHub releases API")
-        val releases = (listOfNotNull(newest) + listed).mapNotNull { release(it) }
-        pick(releases, installed, platformName(), packagePreference())
-    }
-
-    private fun getJson(url: String): String {
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Rustify-Updater")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("GitHub HTTP ${response.code}")
-            return response.body.string()
-        }
-    }
-
-    private fun release(json: JSONObject): Release? {
-        if (json.optBoolean("draft", false)) return null
-        val tag = json.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
-        val assets = json.optJSONArray("assets")
-        val found = if (assets == null) emptyList() else (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
-        return Release(
-            tag = tag,
-            title = json.optString("name").ifBlank { tag },
-            body = json.optString("body").trim(),
-            htmlUrl = json.optString("html_url").ifBlank { RELEASES_PAGE },
-            assets = found.mapNotNull { it.optString("name").takeIf { name -> name.isNotBlank() } },
-            files = found.mapNotNull { asset ->
-                val url = asset.optString("browser_download_url").takeIf(VerifiedDownload::isTrusted) ?: return@mapNotNull null
-                val sha256 = VerifiedDownload.sha256Of(asset.optString("digest")) ?: return@mapNotNull null
-                asset.optString("name") to Package(url, sha256, asset.optLong("size"))
-            }.toMap(),
-        )
+    /** Disabled in Spotik mode: never touches the network or upstream GitHub. */
+    suspend fun check(installed: String): UpdateInfo? {
+        if (!ENABLED) return null
+        return null
     }
 
     /**
@@ -134,6 +72,7 @@ object DesktopUpdate {
 
     /** Downloads [info]'s package to the user's Downloads, checked; see [VerifiedDownload.fetch]. */
     suspend fun download(info: UpdateInfo, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        check(ENABLED) { "updates are disabled in ${SpotikMode.APP_NAME}" }
         val file = info.file ?: error("No package to download")
         val downloads = File(System.getProperty("user.home").orEmpty(), "Downloads")
         val folder = if (downloads.isDirectory) downloads else File(AppDirs.cache, "updates").apply { mkdirs() }
@@ -148,6 +87,7 @@ object DesktopUpdate {
 
     /** Hands [file] to the system: its installer, or its folder when there is none to open. False if it would not. */
     suspend fun open(file: File): Boolean = withContext(Dispatchers.IO) {
+        if (!ENABLED) return@withContext false
         val desktop = runCatching { java.awt.Desktop.getDesktop() }.getOrNull() ?: return@withContext false
         (isInstaller(file) && runCatching { desktop.open(file) }.isSuccess) || runCatching { desktop.open(file.parentFile) }.isSuccess
     }

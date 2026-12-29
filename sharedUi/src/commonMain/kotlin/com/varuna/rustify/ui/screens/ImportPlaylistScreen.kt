@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,17 +100,17 @@ fun ImportPlaylistScreen(repo: YtMusicRepository, onOpen: (localId: String) -> U
 
     FeedScaffold(stringResource(Res.string.import_playlist), onBack) { modifier ->
         LazyColumn(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text(stringResource(Res.string.import_playlist_desc), color = Color.LightGray, fontSize = 13.sp) }
+            item { Text(stringResource(Res.string.import_playlist_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
             item {
                 OutlinedTextField(
                     text, { text = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 8, enabled = !working,
-                    placeholder = { Text("https://www.deezer.com/playlist/…\nhttps://music.apple.com/…\nQueen - Killer Queen", color = Color.Gray) },
+                    placeholder = { Text("https://www.deezer.com/playlist/…\nhttps://music.apple.com/…\nQueen - Killer Queen", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 )
             }
             // Easter egg: a list to try it with, the songs the stands of one part are named after.
             if (!working && callsStands(text)) item {
                 Column(Modifier.fillMaxWidth()) {
-                    Text("「スタンド」 ゴゴゴゴ", color = Color(0xFFFFD700), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text("「スタンド」 ゴゴゴゴ", color = MaterialTheme.colorScheme.tertiary, fontSize = 20.sp, fontWeight = FontWeight.Black)
                     for (part in STAND_PARTS) TextButton(onClick = { text = part.songs; name = part.name }) {
                         Text("${part.number}  ${part.name}", color = Color(0xFFCE93D8), fontWeight = FontWeight.Bold)
                     }
@@ -122,16 +124,16 @@ fun ImportPlaylistScreen(repo: YtMusicRepository, onOpen: (localId: String) -> U
                 }
             }
             if (working) item {
-                Text(if (total == 0) stringResource(Res.string.import_reading) else stringResource(Res.string.import_progress, done, total), color = Color.LightGray)
+                Text(if (total == 0) stringResource(Res.string.import_reading) else stringResource(Res.string.import_progress, done, total), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (total > 0) LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
-            if (failed) item { Text(stringResource(Res.string.import_failed), color = Color(0xFFE57373)) }
+            if (failed) item { Text(stringResource(Res.string.import_failed), color = MaterialTheme.colorScheme.error) }
             made?.let { (id, title) ->
                 item { Button(onClick = { onOpen(id) }) { Text(stringResource(Res.string.import_done, title, total - missing.size)) } }
             }
             if (missing.isNotEmpty()) {
                 item { FeedHeading(stringResource(Res.string.import_missing, missing.size)) }
-                items(missing) { song -> Text((song.artists + song.title).joinToString(" - "), color = Color.Gray, fontSize = 13.sp) }
+                items(missing) { song -> Text((song.artists + song.title).joinToString(" - "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
             }
         }
     }

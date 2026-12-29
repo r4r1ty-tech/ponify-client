@@ -1,7 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/LyricsCard.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,7 +89,7 @@ fun LyricsCardDialog(track: FullTrack, lines: List<String>, startAt: Int, onDism
     val layer = rememberGraphicsLayer()
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1E1E1E)).padding(16.dp),
+            Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
@@ -100,25 +101,25 @@ fun LyricsCardDialog(track: FullTrack, lines: List<String>, startAt: Int, onDism
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CARD_COLOURS.forEachIndexed { i, c ->
                     Box(
-                        Modifier.size(28.dp).clip(CircleShape).background(if (i == colour) Color.White else Color.Transparent)
+                        Modifier.size(28.dp).clip(CircleShape).background(if (i == colour) MaterialTheme.colorScheme.onSurface else Color.Transparent)
                             .padding(3.dp).clip(CircleShape).background(c).clickable { colour = i }
                     )
                 }
             }
-            Text(stringResource(Res.string.lyrics_card_choose), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.lyrics_card_choose), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), state = rememberLazyListState((first - 1).coerceAtLeast(0))) {
                 itemsIndexed(shown) { i, line ->
                     Text(
-                        line, color = if (i in chosen) Color.White else Color.Gray, fontSize = 14.sp,
+                        line, color = if (i in chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
                         fontWeight = if (i in chosen) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.fillMaxWidth().clickable { chosen = chooseLine(chosen, i) }.padding(vertical = 6.dp),
                     )
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel), color = Color.LightGray) }
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color.Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                     onClick = {
                         scope.launch {
                             val picture = layer.toImageBitmap()
@@ -142,17 +143,17 @@ private fun LyricsCard(track: FullTrack, lines: List<String>, colour: Color) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AsyncImage(
                 model = track.effectiveCoverUrl(), contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.3f)),
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.3f)),
             )
             Column {
-                Text(track.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    track.artists.joinToString(", ") { it.name }, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1,
+                    track.artists.joinToString(", ") { it.name }, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Text(lines.joinToString("\n"), color = Color.White, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
-        Text("Rustify", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(lines.joinToString("\n"), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+        Text("Rustify", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }

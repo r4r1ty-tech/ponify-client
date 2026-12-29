@@ -1,7 +1,9 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
+import com.varuna.rustify.ui.theme.SpotikPalette
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -25,9 +27,9 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal val ChartGreen get() = AccentColor
-private val ChartCard = Color(0xFF1E1E1E)
-internal val ChartBackground get() = AppBackground
+internal val ChartGreen get() = SpotikPalette.current.primary
+private val ChartCard = SpotikPalette.current.surfaceContainer
+internal val ChartBackground get() = SpotikPalette.current.surface
 
 @Composable
 internal fun StatGrid(cells: List<Triple<String, String, Color>>) {
@@ -43,7 +45,7 @@ internal fun StatGrid(cells: List<Triple<String, String, Color>>) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Spacer(Modifier.height(3.dp))
-                            Text(label, color = Color.Gray, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 2)
+                            Text(label, color = SpotikPalette.current.onSurfaceVariant, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
                 }
@@ -65,7 +67,7 @@ internal fun RadialHourClock(values: List<Float>, label: String, color: Color, m
                     val inner = size.minDimension * 0.20f
                     val outer = size.minDimension * 0.46f
                     // guide ring
-                    drawCircle(color = Color(0xFF333333), radius = outer, center = Offset(cx, cy), style = Stroke(width = 1f))
+                    drawCircle(color = SpotikPalette.current.surfaceContainerHighest, radius = outer, center = Offset(cx, cy), style = Stroke(width = 1f))
                     for (h in 0 until 24) {
                         val frac = (values.getOrElse(h) { 0f } / maxV).coerceIn(0f, 1f)
                         val len = inner + (outer - inner) * frac
@@ -80,13 +82,13 @@ internal fun RadialHourClock(values: List<Float>, label: String, color: Color, m
                     }
                 }
                 Text("🕛", fontSize = 20.sp)
-                Text("0", color = Color.Gray, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopCenter))
-                Text("6", color = Color.Gray, fontSize = 8.sp, modifier = Modifier.align(Alignment.CenterEnd))
-                Text("12", color = Color.Gray, fontSize = 8.sp, modifier = Modifier.align(Alignment.BottomCenter))
-                Text("18", color = Color.Gray, fontSize = 8.sp, modifier = Modifier.align(Alignment.CenterStart))
+                Text("0", color = SpotikPalette.current.onSurfaceVariant, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopCenter))
+                Text("6", color = SpotikPalette.current.onSurfaceVariant, fontSize = 8.sp, modifier = Modifier.align(Alignment.CenterEnd))
+                Text("12", color = SpotikPalette.current.onSurfaceVariant, fontSize = 8.sp, modifier = Modifier.align(Alignment.BottomCenter))
+                Text("18", color = SpotikPalette.current.onSurfaceVariant, fontSize = 8.sp, modifier = Modifier.align(Alignment.CenterStart))
             }
             Spacer(Modifier.height(6.dp))
-            Text(label, color = Color.Gray, fontSize = 11.sp)
+            Text(label, color = SpotikPalette.current.onSurfaceVariant, fontSize = 11.sp)
         }
     }
 }
@@ -105,7 +107,7 @@ internal fun MiniBarChart(values: List<Pair<String, Float>>, color: Color) {
                 val frac = (v / maxV).coerceIn(0f, 1f)
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Number on top (fixed). Empty string when 0 to keep the baseline aligned.
-                    Text(if (v > 0f) v.toInt().toString() else "", color = Color.Gray, fontSize = 8.sp, maxLines = 1)
+                    Text(if (v > 0f) v.toInt().toString() else "", color = SpotikPalette.current.onSurfaceVariant, fontSize = 8.sp, maxLines = 1)
                     // Flexible area: the bar scales to the available height, so it never overflows.
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                         Box(
@@ -118,7 +120,7 @@ internal fun MiniBarChart(values: List<Pair<String, Float>>, color: Color) {
                     }
                     Spacer(Modifier.height(3.dp))
                     // Label at the bottom (fixed) — always visible.
-                    Text(lbl, color = Color.Gray, fontSize = 8.sp, maxLines = 1)
+                    Text(lbl, color = SpotikPalette.current.onSurfaceVariant, fontSize = 8.sp, maxLines = 1)
                 }
             }
         }
@@ -131,7 +133,7 @@ internal fun LineChartView(points: List<Float>, color: Color, label: String) {
     val maxV = (points.maxOrNull() ?: 0f).coerceAtLeast(0.0001f)
     Card(colors = CardDefaults.cardColors(containerColor = ChartCard), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Text(label, color = Color.Gray, fontSize = 11.sp)
+            Text(label, color = SpotikPalette.current.onSurfaceVariant, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             Canvas(Modifier.fillMaxWidth().height(90.dp)) {
                 if (points.size < 2) return@Canvas

@@ -20,14 +20,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">ウィンドウ</string>
     <string name="desktop_close_to_tray">ウィンドウを閉じても再生を続ける</string>
-    <string name="desktop_close_to_tray_desc">Rustify はシステムトレイに残ります。トレイのメニューの「終了」で閉じます。</string>
-    <string name="desktop_close_to_tray_unavailable">このデスクトップにはシステムトレイがないため、ウィンドウを閉じると Rustify は終了します。</string>
-    <string name="desktop_logs_desc">起動してから Rustify が書き出した記録です。閉じるまでメモリに保持されます。</string>
+    <string name="desktop_close_to_tray_desc">Spotik Linux はシステムトレイに残ります。トレイのメニューの「終了」で閉じます。</string>
+    <string name="desktop_close_to_tray_unavailable">このデスクトップにはシステムトレイがないため、ウィンドウを閉じると Spotik Linux は終了します。</string>
+    <string name="desktop_logs_desc">起動してから Spotik Linux が書き出した記録です。閉じるまでメモリに保持されます。</string>
     <string name="desktop_update_package">このコンピューター用: %1$s</string>
     <string name="desktop_update_ready">保存して確認しました: %1$s</string>
     <string name="desktop_update_open_folder">フォルダを開く</string>
-    <string name="desktop_link_not_understood">Rustify はそのリンクを開けません</string>
-    <string name="tray_show">Rustify を表示</string>
+    <string name="desktop_link_not_understood">Spotik Linux はそのリンクを開けません</string>
+    <string name="tray_show">Spotik Linux を表示</string>
     <string name="tray_quit">終了</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">このコンピューターには音声合成エンジンが見つからないため、DJ は話しません。Linux では speech-dispatcher（spd-say）または espeak-ng をインストールしてください。</string>
@@ -307,8 +307,10 @@ Ctrl + ↑ ↓：音量</string>
     <string name="appearance">外観</string>
     <string name="look_colour">色</string>
     <string name="look_cover">ジャケットの色</string>
+    <string name="look_matugen">Matugen</string>
     <string name="look_system">システムの色</string>
     <string name="look_black">黒い背景（有機ELで省電力）</string>
+    <string name="look_dark">ダークテーマ</string>
     <string name="lights">ライト</string>
     <string name="lights_beat">キーボードとライトをリズムに合わせる</string>
     <string name="lights_beat_desc">低音に合わせて光ります（最大毎秒3回）。</string>

@@ -1,5 +1,11 @@
 package com.varuna.rustify.ui
 
+import com.varuna.rustify.ui.theme.SpotikSymbols
+
+import com.varuna.rustify.ui.theme.SpotikSymbol
+
+import androidx.compose.material3.MaterialTheme
+
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -10,7 +16,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.animation.core.Animatable
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -74,7 +79,7 @@ fun MiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val spotifyGreen = AccentColor
+    val spotifyGreen = MaterialTheme.colorScheme.primary
     val imgUrl = track.effectiveCoverUrl()
     val seek = remember(track.id) { MiniSeek() }
 
@@ -83,7 +88,7 @@ fun MiniPlayer(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF2A2A2A))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .swipeSong(hasPrevious, hasNext, onSkipPrevious, onSkipNext)
             .clickable { onClick() }
     ) {
@@ -101,7 +106,7 @@ fun MiniPlayer(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(4.dp)),
-                color = Color.DarkGray
+                color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 if (!imgUrl.isNullOrEmpty()) {
                     AsyncImage(
@@ -114,7 +119,7 @@ fun MiniPlayer(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = Color.LightGray,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(8.dp)
                     )
                 }
@@ -126,7 +131,7 @@ fun MiniPlayer(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.name,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -138,7 +143,7 @@ fun MiniPlayer(
                     text = if (dragMs != null) "${clock(dragMs)} / ${clock(durationMs)}"
                     else if (com.varuna.rustify.bridge.TrackRef.isRadio(track.id) && com.varuna.rustify.bridge.Feeds.onAir.isNotEmpty()) com.varuna.rustify.bridge.Feeds.onAir
                     else track.artists.joinToString(", ") { it.name },
-                    color = if (dragMs != null) Color.White else Color.LightGray,
+                    color = if (dragMs != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     maxLines = 1,
                     modifier = if (dragMs != null) Modifier else Modifier.bouncingMarquee()
@@ -164,11 +169,11 @@ fun MiniPlayer(
                 onClick = onSkipPrevious,
                 enabled = hasPrevious
             ) {
-                Icon(
-                    imageVector = Icons.Default.SkipPrevious,
-                    contentDescription = stringResource(Res.string.widget_previous),
-                    tint = if (hasPrevious) Color.White else Color.Gray,
-                    modifier = Modifier.size(24.dp)
+                SpotikSymbol(
+                    SpotikSymbols.SkipPrevious,
+                    stringResource(Res.string.widget_previous),
+                    tint = if (hasPrevious) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = 24.dp,
                 )
             }
 
@@ -181,11 +186,11 @@ fun MiniPlayer(
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
+                    SpotikSymbol(
+                        if (isPlaying) SpotikSymbols.Pause else SpotikSymbols.PlayArrow,
+                        if (isPlaying) "Pause" else "Play",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        size = 28.dp,
                     )
                 }
             }
@@ -195,11 +200,11 @@ fun MiniPlayer(
                 onClick = onSkipNext,
                 enabled = hasNext
             ) {
-                Icon(
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = stringResource(Res.string.widget_next),
-                    tint = if (hasNext) Color.White else Color.Gray,
-                    modifier = Modifier.size(24.dp)
+                SpotikSymbol(
+                    SpotikSymbols.SkipNext,
+                    stringResource(Res.string.widget_next),
+                    tint = if (hasNext) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = 24.dp,
                 )
             }
         }

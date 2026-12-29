@@ -1,8 +1,6 @@
 package com.varuna.rustify.ui.screens
 
 import com.varuna.rustify.bridge.LocalAlbums
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -218,9 +216,9 @@ fun AlbumScreen(
     val primaryImageUrl = albumImages.maxByOrNull { it.width ?: 0 }?.url
         ?: albumDetails?.images?.maxByOrNull { it.width ?: 0 }?.url
 
-    val spotifyGreen = AccentColor
-    val darkBackground = AppBackground
-    val gradientColor = Color(0xFF2E2E2E)
+    val spotifyGreen = MaterialTheme.colorScheme.primary
+    val darkBackground = MaterialTheme.colorScheme.surface
+    val gradientColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
     Scaffold(
         containerColor = darkBackground,
@@ -260,7 +258,7 @@ fun AlbumScreen(
                     Text(
                         text = stringResource(Res.string.common_something_wrong), 
                         style = MaterialTheme.typography.titleLarge, 
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -297,7 +295,7 @@ fun AlbumScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = spotifyGreen)
                     ) {
-                        Text(stringResource(Res.string.general_retry), color = Color.White)
+                        Text(stringResource(Res.string.general_retry), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             } else {
@@ -330,13 +328,13 @@ fun AlbumScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(Color.DarkGray),
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = albumName.take(1).uppercase(),
                                             style = MaterialTheme.typography.headlineLarge,
-                                            color = Color.White
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
@@ -370,7 +368,7 @@ fun AlbumScreen(
                                     style = MaterialTheme.typography.headlineMedium.copy(
                                         fontWeight = FontWeight.ExtraBold
                                     ),
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     modifier = Modifier.bouncingMarquee()
                                 )
@@ -380,7 +378,7 @@ fun AlbumScreen(
                                 Text(
                                     text = descriptionText,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.LightGray,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     modifier = Modifier.bouncingMarquee()
                                 )
@@ -395,18 +393,18 @@ fun AlbumScreen(
                                         Text(
                                             text = subtitleText,
                                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                            color = Color.White
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = " • ",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color.Gray
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
                                         text = (albumDetails?.totalTracks ?: tracks.size).let { n -> pluralStringResource(Res.plurals.track_count, n, n) },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color.Gray
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -439,7 +437,7 @@ fun AlbumScreen(
                                     Icon(
                                         imageVector = Icons.Default.PlayArrow,
                                         contentDescription = stringResource(Res.string.match_play),
-                                        tint = Color.Black,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(32.dp)
                                     )
                                 }
@@ -463,7 +461,7 @@ fun AlbumScreen(
                                     Icon(
                                         imageVector = Icons.Default.Shuffle,
                                         contentDescription = stringResource(Res.string.cd_shuffle_play),
-                                        tint = Color.Black,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(32.dp)
                                     )
                                 }
@@ -479,7 +477,7 @@ fun AlbumScreen(
                                     .padding(32.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(stringResource(Res.string.common_no_tracks), color = Color.Gray)
+                                Text(stringResource(Res.string.common_no_tracks), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     } else {
@@ -497,7 +495,7 @@ fun AlbumScreen(
                             item(key = "find_no_results") {
                                 Text(
                                     stringResource(Res.string.album_find_none, findQuery),
-                                    color = Color.Gray,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                                 )
                             }
@@ -557,7 +555,7 @@ fun AlbumScreen(
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                                                 contentDescription = stringResource(Res.string.track_menu_add_queue),
-                                                tint = Color.White
+                                                tint = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -601,7 +599,7 @@ fun AlbumScreen(
                     .fillMaxWidth()
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(AppBackground, Color(0xEB121212), Color.Transparent)
+                            listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), Color.Transparent)
                         )
                     )
                     .padding(top = 40.dp, start = 8.dp, end = 8.dp, bottom = 16.dp),
@@ -609,7 +607,7 @@ fun AlbumScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBackClick) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     albumDetails?.takeUnless { albumId.startsWith("local_album:") }?.let { album ->
@@ -618,12 +616,12 @@ fun AlbumScreen(
                             Icon(
                                 imageVector = if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = stringResource(Res.string.cd_save_album),
-                                tint = if (saved) AccentColor else Color.White
+                                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
                     IconButton(onClick = { showEntityMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.cd_more_options), tint = Color.White)
+                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.cd_more_options), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }

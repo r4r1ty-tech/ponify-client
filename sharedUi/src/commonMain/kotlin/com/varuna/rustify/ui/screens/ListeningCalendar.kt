@@ -1,6 +1,10 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/ListeningCalendar.kt
 package com.varuna.rustify.ui.screens
 
+import com.varuna.rustify.ui.theme.SpotikPalette
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -36,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import com.varuna.rustify.bridge.ListeningDays
 import com.varuna.rustify.ui.resources.Res
 import com.varuna.rustify.ui.resources.day_open
-import com.varuna.rustify.ui.theme.AccentColor
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
@@ -64,7 +67,7 @@ fun ListeningCalendar(days: ListeningDays) {
     var picked by remember(minutes) { mutableIntStateOf(minutes.lastIndex) }
     val cell = 13.dp
     val cellPx = with(LocalDensity.current) { cell.toPx() }
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E)), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(colors = CardDefaults.cardColors(containerColor = SpotikPalette.current.surfaceContainer), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Canvas(
                 Modifier.horizontalScroll(scroll).width(cell * weeks).height(cell * 7).pointerInput(minutes) {
@@ -79,15 +82,15 @@ fun ListeningCalendar(days: ListeningDays) {
                 minutes.forEachIndexed { i, m ->
                     val corner = Offset((i + before) / 7 * cellPx, (i + before) % 7 * cellPx)
                     drawRoundRect(STEPS[step(m, heard).coerceAtMost(4)], corner, side, round)
-                    if (i == picked) drawRoundRect(Color.White, corner, side, round, style = Stroke(cellPx * 0.1f))
+                    if (i == picked) drawRoundRect(SpotikPalette.current.onSurface, corner, side, round, style = Stroke(cellPx * 0.1f))
                 }
             }
             val day = Instant.fromEpochMilliseconds((first + picked) * 86_400_000).toString().take(10)
             val listened = minutes.getOrElse(picked) { 0 }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("$day · ${formatListened(listened * 60_000)}", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("$day · ${formatListened(listened * 60_000)}", color = SpotikPalette.current.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 if (listened > 0) TextButton(onClick = { Overlays.day = first + picked }) {
-                    Text(stringResource(Res.string.day_open), color = AccentColor, fontSize = 12.sp)
+                    Text(stringResource(Res.string.day_open), color = SpotikPalette.current.primary, fontSize = 12.sp)
                 }
             }
         }

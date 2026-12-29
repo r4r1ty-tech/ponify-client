@@ -2,6 +2,14 @@
 
 package com.varuna.rustify.ui.screens
 
+import com.varuna.rustify.ui.theme.SpotikTokens
+
+import com.varuna.rustify.ui.theme.SpotikSymbols
+
+import com.varuna.rustify.ui.theme.SpotikSymbol
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Group
@@ -11,8 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import com.varuna.rustify.ui.components.AppMenuDivider
 import com.varuna.rustify.ui.components.AppMenuItem
 import com.varuna.rustify.ui.components.AppMenu
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
+import com.varuna.rustify.ui.SpotikUiPolicy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +41,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -129,13 +137,16 @@ fun LibraryScreen(
     onSignIn: () -> Unit = {},
     currentTrackId: String?
 ) {
-    val darkBackground = AppBackground
-    val spotifyGreen = AccentColor
+    val darkBackground = MaterialTheme.colorScheme.surface
+    val spotifyGreen = MaterialTheme.colorScheme.primary
     val platform = com.varuna.rustify.ui.LocalAppPlatform.current
     // Remembered: Android answers a new store each call, and the effect below is keyed on it.
     val prefs = remember(platform) { platform.prefs("rustify_settings") }
-    val enableLocalMusic = prefs.getBoolean("enable_local_music", true)
-    val enableYtmMusic = prefs.getBoolean("enable_ytm_music", true)
+    if (!SpotikUiPolicy.showLibraryTab(selectedTab)) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { onTabSelected(LibraryTab.LOCAL) }
+    }
+    val enableLocalMusic = if (SpotikUiPolicy.forceLocalMusicEnabled()) true else prefs.getBoolean("enable_local_music", true)
+    val enableYtmMusic = if (!SpotikUiPolicy.showYoutubeMusic()) false else prefs.getBoolean("enable_ytm_music", true)
     var ytmResultFilter by remember { mutableStateOf("all") }
     var ytmUseScraper by remember { mutableStateOf((prefs.getString("ytm_search_mode") ?: "api") == "scraper") }
     // React to the scraper toggle being changed elsewhere (Settings) while this screen is alive.
@@ -148,10 +159,11 @@ fun LibraryScreen(
     
     val tabs = remember(enableLocalMusic, enableYtmMusic) {
         LibraryTab.entries.filter { tab ->
+            if (!SpotikUiPolicy.showLibraryTab(tab)) return@filter false
             when (tab) {
                 LibraryTab.LOCAL -> enableLocalMusic
-                LibraryTab.YTMUSIC -> enableYtmMusic
-                else -> true
+                LibraryTab.YTMUSIC -> enableYtmMusic && SpotikUiPolicy.showYoutubeMusic()
+                else -> SpotikUiPolicy.showLibraryTab(tab)
             }
         }
     }
@@ -232,12 +244,12 @@ fun LibraryScreen(
                 ) {
                     Text(
                         stringResource(Res.string.library_spotify_signed_out),
-                        color = Color.LightGray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = onSignIn, colors = ButtonDefaults.buttonColors(containerColor = spotifyGreen)) {
-                        Text(stringResource(Res.string.spotify_sign_in), color = Color.Black)
+                        Text(stringResource(Res.string.spotify_sign_in), color = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             } else when (selectedTab) {
@@ -324,19 +336,24 @@ fun LibraryScreen(
                     onValueChange = { globalSearchQuery = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    placeholder = { Text(stringResource(Res.string.search_placeholder), color = Color.Gray) },
+                        .padding(horizontal = SpotikTokens.Spacing.lg, vertical = SpotikTokens.Spacing.sm),
+                    shape = SpotikTokens.Shapes.extraLarge,
+                    placeholder = { Text(stringResource(Res.string.search_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.nav_search), tint = Color.White)
+                        SpotikSymbol(SpotikSymbols.Search, stringResource(Res.string.nav_search), tint = MaterialTheme.colorScheme.onSurface, size = 24.dp)
                     },
                     trailingIcon = {
                         Row {
+                            if (SpotikUiPolicy.showSettingsShortcutInLibrary) {
+                                IconButton(onClick = onOpenSettings) {
+                                    SpotikSymbol(SpotikSymbols.Settings, stringResource(Res.string.home_settings), tint = MaterialTheme.colorScheme.onSurface, size = 24.dp)
+                                }
+                            }
                             if (selectedTab == LibraryTab.YTMUSIC) {
                                 var showFilterMenu by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { showFilterMenu = true }) {
-                                        Icon(Icons.Default.FilterList, contentDescription = stringResource(Res.string.cd_filter), tint = Color.White)
+                                        Icon(Icons.Default.FilterList, contentDescription = stringResource(Res.string.cd_filter), tint = MaterialTheme.colorScheme.onSurface)
                                     }
                                     AppMenu(showFilterMenu, { showFilterMenu = false }) {
                                         listOf("all" to Res.string.search_filter_all, "tracks" to Res.string.search_filter_tracks,
@@ -358,28 +375,30 @@ fun LibraryScreen(
                             }
                             if (globalSearchQuery.isNotEmpty()) {
                                 IconButton(onClick = { globalSearchQuery = "" }) {
-                                    Icon(Icons.Default.Clear, contentDescription = stringResource(Res.string.downloads_clear), tint = Color.White)
+                                    SpotikSymbol(SpotikSymbols.Clear, stringResource(Res.string.downloads_clear), tint = MaterialTheme.colorScheme.onSurface, size = 24.dp)
                                 }
                             }
-                            LibraryMenu(
-                                order = order.takeIf { selectedTab == LibraryTab.PLAYLISTS || selectedTab == LibraryTab.ALBUMS },
-                                onOrder = { order = it; LibraryOrder.write(orderPrefs, it) },
-                                Res.string.sounds to onSounds,
-                                Res.string.smart_playlists to onSmartPlaylists,
-                                Res.string.blend to onBlend,
-                                Res.string.radio_stations to onStations,
-                                Res.string.podcasts to onPodcasts,
-                                Res.string.what_song to onWhatSong,
-                                Res.string.import_playlist to onImport,
-                            )
+                            if (SpotikUiPolicy.showLibraryMenu()) {
+                                LibraryMenu(
+                                    order = order.takeIf { selectedTab == LibraryTab.PLAYLISTS || selectedTab == LibraryTab.ALBUMS },
+                                    onOrder = { order = it; LibraryOrder.write(orderPrefs, it) },
+                                    Res.string.sounds to onSounds,
+                                    Res.string.smart_playlists to onSmartPlaylists,
+                                    Res.string.blend to onBlend,
+                                    Res.string.radio_stations to onStations,
+                                    Res.string.podcasts to onPodcasts,
+                                    Res.string.what_song to onWhatSong,
+                                    Res.string.import_playlist to onImport,
+                                )
+                            }
                         }
                     },
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFF242424),
-                        unfocusedContainerColor = Color(0xFF242424),
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
-                        cursorColor = AccentColor
+                        cursorColor = MaterialTheme.colorScheme.primary
                     ),
                     singleLine = true
                 )
@@ -389,7 +408,7 @@ fun LibraryScreen(
             androidx.compose.material3.SecondaryScrollableTabRow(
                 selectedTabIndex = tabIndex(tabs, selectedTab),
                 containerColor = darkBackground,
-                contentColor = Color.White,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 indicator = {
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(tabIndex(tabs, selectedTab)),
@@ -425,7 +444,7 @@ fun LibraryScreen(
                             )
                         },
                         selectedContentColor = spotifyGreen,
-                        unselectedContentColor = Color.LightGray
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -453,7 +472,7 @@ private fun LibraryMenu(
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.cd_more_options), tint = Color.White)
+            SpotikSymbol(SpotikSymbols.MoreVert, stringResource(Res.string.cd_more_options), tint = MaterialTheme.colorScheme.onSurface, size = 24.dp)
         }
         AppMenu(open, { open = false }) {
             if (order != null) {

@@ -161,7 +161,8 @@ class DriveOAuth(
 
     companion object {
         /** The phone's redirect (AppAuthDriveAuth.REDIRECT_URI), registered in the client. */
-        const val REDIRECT_URI = "https://rustify-music.github.io/oauth2redirect"
+        // Spotik P0: upstream host removed; Drive OAuth is hidden/disabled in Spotik mode.
+        const val REDIRECT_URI = "https://spotik.invalid/oauth2redirect"
 
         private const val K_REFRESH = "drive_oauth_refresh"
         private const val K_ACCESS = "drive_oauth_access"

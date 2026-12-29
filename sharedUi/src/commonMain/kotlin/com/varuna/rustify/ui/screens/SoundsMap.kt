@@ -1,5 +1,9 @@
 package com.varuna.rustify.ui.screens
 
+import com.varuna.rustify.ui.theme.SpotikPalette
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -71,7 +75,6 @@ import com.varuna.rustify.player.SongInsights
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.components.soundWord
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.hypot
@@ -95,11 +98,11 @@ internal fun SoundsMapView(player: PlayerController, modifier: Modifier = Modifi
     LaunchedEffect(listening.running, listening.done / REDRAWN_EACH) { map = SongInsights.asked("soundsMap") { CoreRequests.soundsMap() } ?: SoundsMap() }
     val drawn = map
     if (drawn == null) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = AccentColor) }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SpotikPalette.current.primary) }
         return
     }
     if (drawn.songs.size < FEWEST) {
-        Text(stringResource(Res.string.sounds_map_few, FEWEST), color = Color.LightGray, modifier = modifier.padding(16.dp))
+        Text(stringResource(Res.string.sounds_map_few, FEWEST), color = SpotikPalette.current.onSurfaceVariant, modifier = modifier.padding(16.dp))
         return
     }
 
@@ -174,7 +177,7 @@ internal fun SoundsMapView(player: PlayerController, modifier: Modifier = Modifi
                 // The songs that would play from the one chosen.
                 chosen?.let { one ->
                     val around = MapPaths.around(drawn.songs, one.x, one.y, AROUND)
-                    drawPoints(around.map { at(it.x, it.y) }, PointMode.Points, Color.White.copy(alpha = 0.35f), dot * 1.9f, StrokeCap.Round)
+                    drawPoints(around.map { at(it.x, it.y) }, PointMode.Points, SpotikPalette.current.onSurface.copy(alpha = 0.35f), dot * 1.9f, StrokeCap.Round)
                 }
                 points.forEach { (region, songs) ->
                     val colour = COLOURS[region % COLOURS.size]
@@ -183,21 +186,21 @@ internal fun SoundsMapView(player: PlayerController, modifier: Modifier = Modifi
                         drawPoints(some.map { at(it.x, it.y) }, PointMode.Points, colour.copy(alpha = if (lively) 1f else 0.6f), dot, StrokeCap.Round)
                     }
                 }
-                chosen?.let { drawCircle(Color.White, dot, at(it.x, it.y), style = Stroke(2.dp.toPx())) }
+                chosen?.let { drawCircle(SpotikPalette.current.onSurface, dot, at(it.x, it.y), style = Stroke(2.dp.toPx())) }
                 here?.let {
-                    drawCircle(Color.White, dot * 0.7f, at(it.x, it.y))
-                    drawCircle(Color.White.copy(alpha = 0.6f), dot * 1.6f * pulse, at(it.x, it.y), style = Stroke(2.dp.toPx()))
+                    drawCircle(SpotikPalette.current.onSurface, dot * 0.7f, at(it.x, it.y))
+                    drawCircle(SpotikPalette.current.onSurface.copy(alpha = 0.6f), dot * 1.6f * pulse, at(it.x, it.y), style = Stroke(2.dp.toPx()))
                 }
                 if (line.size > 1) {
                     val path = Path().apply {
                         line.forEachIndexed { i, (x, y) -> at(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
                     }
-                    drawPath(path, Color.White, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, SpotikPalette.current.onSurface, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 val taken = mutableListOf<androidx.compose.ui.geometry.Rect>()
                 drawn.regions.zip(names).sortedByDescending { it.first.songs }.forEach { (region, name) ->
                     if (name.isEmpty()) return@forEach
-                    val text = measurer.measure(name, TextStyle(Color.White, 13.sp, FontWeight.Bold), maxLines = 1)
+                    val text = measurer.measure(name, TextStyle(SpotikPalette.current.onSurface, 13.sp, FontWeight.Bold), maxLines = 1)
                     val centre = at(region.x, region.y)
                     val corner = Offset(
                         (centre.x - text.size.width / 2).coerceIn(0f, (this.size.width - text.size.width).coerceAtLeast(0f)), centre.y - text.size.height / 2,
@@ -206,16 +209,16 @@ internal fun SoundsMapView(player: PlayerController, modifier: Modifier = Modifi
                     // One name over another could not be read: it shows when one gets closer.
                     if (taken.any { it.overlaps(box) } || hypot(corner.x - centre.x, 0f) > this.size.width) return@forEach
                     taken += box
-                    drawRoundRect(Color.Black.copy(alpha = 0.6f), box.topLeft, box.size, androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+                    drawRoundRect(SpotikPalette.current.onPrimary.copy(alpha = 0.6f), box.topLeft, box.size, androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
                     drawText(text, topLeft = corner)
                 }
             }
             Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
                 if (scale > 1.01f) IconButton({ scale = 1f; shift = Offset.Zero }) {
-                    Icon(Icons.Default.CenterFocusStrong, contentDescription = stringResource(Res.string.sounds_map_whole), tint = Color.White)
+                    Icon(Icons.Default.CenterFocusStrong, contentDescription = stringResource(Res.string.sounds_map_whole), tint = SpotikPalette.current.onSurface)
                 }
                 IconButton({ drawing = !drawing; line = emptyList(); chosen = null }) {
-                    Icon(Icons.Default.Gesture, contentDescription = stringResource(Res.string.sounds_map_draw), tint = if (drawing) AccentColor else Color.White)
+                    Icon(Icons.Default.Gesture, contentDescription = stringResource(Res.string.sounds_map_draw), tint = if (drawing) SpotikPalette.current.primary else SpotikPalette.current.onSurface)
                 }
             }
         }
@@ -225,12 +228,12 @@ internal fun SoundsMapView(player: PlayerController, modifier: Modifier = Modifi
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (one == null) Text(
-                stringResource(if (drawing) Res.string.sounds_map_drawing else Res.string.sounds_map_desc), color = Color.Gray, fontSize = 13.sp,
+                stringResource(if (drawing) Res.string.sounds_map_drawing else Res.string.sounds_map_desc), color = SpotikPalette.current.onSurfaceVariant, fontSize = 13.sp,
             ) else {
-                coil3.compose.AsyncImage(one.song.imageUrl, contentDescription = null, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF282828)))
+                coil3.compose.AsyncImage(one.song.imageUrl, contentDescription = null, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(SpotikPalette.current.surfaceContainerHigh))
                 Column(Modifier.weight(1f)) {
-                    Text(one.song.trackName, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(one.song.artistNames.joinToString(", "), color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(one.song.trackName, color = SpotikPalette.current.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(one.song.artistNames.joinToString(", "), color = SpotikPalette.current.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button({ play(MapPaths.around(drawn.songs, one.x, one.y, AROUND)) }) { Text(stringResource(Res.string.sounds_play)) }
             }

@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -150,7 +151,7 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             stringResource(if (driveLinked) Res.string.settings_drive_linked else Res.string.settings_drive_not_linked),
-            color = if (driveLinked) AccentColor else Color.Gray, fontSize = 12.sp
+            color = if (driveLinked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
         )
         val lastSyncText = if (driveLastSync <= 0L) driveNeverSynced else formatDateTime(driveLastSync)
         Hint(stringResource(Res.string.settings_drive_last_sync, lastSyncText))
@@ -159,14 +160,14 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
         }
         if (driveStatus.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
-            Text(driveStatus, color = Color.Gray, fontSize = 12.sp)
+            Text(driveStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
 
         // Auth method: Play Services (official build) or browser (any build); a choice only where
         // the platform has both.
         if (auth.methods.size > 1) {
             Spacer(modifier = Modifier.height(10.dp))
-            Text(stringResource(Res.string.settings_drive_method), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(Res.string.settings_drive_method), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 auth.methods.forEach { method ->
                     Row(
@@ -175,11 +176,11 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
                     ) {
                         RadioButton(
                             selected = driveAuthMethod == method, onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = AccentColor)
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
                         )
                         Text(
                             stringResource(if (method == DriveAuth.PLAY) Res.string.settings_drive_method_play else Res.string.settings_drive_method_browser),
-                            color = Color.White, fontSize = 12.sp
+                            color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp
                         )
                     }
                 }
@@ -202,24 +203,24 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
                     stringResource(if (driveLinked) Res.string.settings_drive_unlink else Res.string.settings_drive_link),
-                    color = Color.White, fontSize = 12.sp
+                    color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp
                 )
             }
             Button(
                 onClick = { if (!driveSyncing) driveAuthorizeThen { token -> runDriveSync(token) } },
                 enabled = !driveSyncing,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
             ) {
                 if (driveSyncing) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = AccentColor, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
                 } else {
-                    Text(stringResource(Res.string.settings_drive_sync_now), color = Color.White, fontSize = 12.sp)
+                    Text(stringResource(Res.string.settings_drive_sync_now), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                 }
             }
         }
@@ -231,13 +232,13 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(Res.string.settings_drive_auto), color = Color.White, fontSize = 14.sp)
+                Text(stringResource(Res.string.settings_drive_auto), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                 Hint(stringResource(Res.string.settings_drive_auto_desc))
             }
             Switch(
                 checked = driveAutoSync,
                 onCheckedChange = { checked -> driveAutoSync = checked; prefs.isAutoSync = checked },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentColor)
+                colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onSurface, checkedTrackColor = MaterialTheme.colorScheme.primary)
             )
         }
 
@@ -250,7 +251,7 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.drive_encrypt), color = Color.White, fontSize = 14.sp)
+                    Text(stringResource(Res.string.drive_encrypt), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                     Hint(stringResource(Res.string.drive_encrypt_desc))
                 }
                 Switch(
@@ -260,7 +261,7 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
                         if (on) askPassphrase = PassphraseFor.ENCRYPTING
                         else driveAuthorizeThen { token -> runDriveSync(token) { stopEncrypting(it) } }
                     },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentColor)
+                    colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onSurface, checkedTrackColor = MaterialTheme.colorScheme.primary)
                 )
             }
         }
@@ -285,25 +286,25 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
         var showSyncDetails by remember { mutableStateOf(false) }
         Button(
             onClick = { showSyncDetails = true },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = Modifier.fillMaxWidth()
-        ) { Text(stringResource(Res.string.settings_drive_details), color = Color.White, fontSize = 12.sp) }
+        ) { Text(stringResource(Res.string.settings_drive_details), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp) }
 
         if (showSyncDetails) {
             var cats by remember { mutableStateOf<List<RustifyBackup.Category>>(emptyList()) }
             LaunchedEffect(Unit) { cats = withContext(Dispatchers.IO) { RustifyBackup.summarize(platform, auth.device) } }
             AlertDialog(
                 onDismissRequest = { showSyncDetails = false },
-                containerColor = Color(0xFF1E1E1E),
-                title = { Text(stringResource(Res.string.settings_drive_details), color = Color.White) },
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                title = { Text(stringResource(Res.string.settings_drive_details), color = MaterialTheme.colorScheme.onSurface) },
                 text = {
                     Column {
                         Hint(stringResource(Res.string.settings_drive_details_desc))
                         Spacer(Modifier.height(8.dp))
                         cats.forEach { c ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(stringResource(labelOf(c.kind)), color = Color.White, fontSize = 13.sp)
-                                Text(c.count.toString(), color = AccentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(labelOf(c.kind)), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                                Text(c.count.toString(), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -312,9 +313,9 @@ fun DriveSyncSection(spotifyRepository: SpotifyRepository?, ytmRepository: YtMus
                     TextButton(
                         onClick = { showSyncDetails = false; if (!driveSyncing) driveAuthorizeThen { token -> runDriveSync(token) } },
                         enabled = !driveSyncing
-                    ) { Text(stringResource(Res.string.settings_drive_sync_now), color = AccentColor) }
+                    ) { Text(stringResource(Res.string.settings_drive_sync_now), color = MaterialTheme.colorScheme.primary) }
                 },
-                dismissButton = { TextButton(onClick = { showSyncDetails = false }) { Text(stringResource(Res.string.settings_close), color = Color.Gray) } }
+                dismissButton = { TextButton(onClick = { showSyncDetails = false }) { Text(stringResource(Res.string.settings_close), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             )
         }
     }
@@ -340,8 +341,8 @@ private fun PassphraseDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
-        title = { Text(stringResource(Res.string.drive_encrypt), color = Color.White) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text(stringResource(Res.string.drive_encrypt), color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column {
                 Text(
@@ -352,7 +353,7 @@ private fun PassphraseDialog(
                             else -> Res.string.drive_passphrase_needed
                         }
                     ),
-                    color = Color.LightGray, fontSize = 13.sp
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
                 )
                 if (!forgotten) {
                     PassphraseField(phrase, stringResource(Res.string.drive_passphrase)) { phrase = it }
@@ -370,14 +371,14 @@ private fun PassphraseDialog(
         },
         confirmButton = {
             if (forgotten) {
-                TextButton(onClick = onStartOver) { Text(stringResource(Res.string.drive_start_over), color = Color(0xFFE57373)) }
+                TextButton(onClick = onStartOver) { Text(stringResource(Res.string.drive_start_over), color = MaterialTheme.colorScheme.error) }
             } else {
                 TextButton(onClick = { onPassphrase(phrase) }, enabled = problem == null) {
-                    Text(stringResource(Res.string.settings_drive_sync_now), color = if (problem == null) AccentColor else Color.Gray)
+                    Text(stringResource(Res.string.settings_drive_sync_now), color = if (problem == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.settings_close), color = Color.Gray) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.settings_close), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
     )
 }
 
@@ -391,8 +392,8 @@ private fun PassphraseField(value: String, label: String, onChange: (String) -> 
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-            focusedBorderColor = AccentColor, focusedLabelColor = AccentColor
+            focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary, focusedLabelColor = MaterialTheme.colorScheme.primary
         ),
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
     )

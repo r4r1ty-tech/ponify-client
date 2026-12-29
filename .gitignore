@@ -56,3 +56,9 @@ iosApp/build/
 iosApp/Payload/
 iosApp/*.ipa
 .wrangler/
+
+# Local packages and build temp (Spotik fork)
+*.rpm
+*.AppImage
+/app-image/
+/tmp/

@@ -1,6 +1,12 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsParts.kt
 package com.varuna.rustify.ui.screens
 
+import com.varuna.rustify.ui.theme.SpotikShapeCache
+
+import com.varuna.rustify.ui.theme.SpotikTokens
+
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,8 +42,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.animation.animateContentSize
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -107,7 +111,7 @@ fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier {
 @Composable
 fun JojoOraOra(title: String, msg: String, oraCount: Int, onOra: () -> Unit, onClose: () -> Unit) {
     val purple = Color(0xFF8E24AA)
-    val gold = Color(0xFFFFD700)
+    val gold = MaterialTheme.colorScheme.tertiary
     val infinite = rememberInfiniteTransition(label = "ora")
     // Very fast crab vibration.
     val shake by infinite.animateFloat(
@@ -157,9 +161,9 @@ fun JojoOraOra(title: String, msg: String, oraCount: Int, onOra: () -> Unit, onC
                     Text(("ORA ".repeat(oraCount)).trim(), color = gold.copy(alpha = 0.8f), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3)
                 }
                 Spacer(Modifier.height(20.dp))
-                Text(msg, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Text(msg, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(22.dp))
-                TextButton(onClick = onClose) { Text("😎", color = AccentColor, fontSize = 22.sp) }
+                TextButton(onClick = onClose) { Text("😎", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp) }
             }
         }
     }
@@ -173,7 +177,7 @@ fun JojoOraOra(title: String, msg: String, oraCount: Int, onOra: () -> Unit, onC
  */
 @Composable
 fun JojoTimeStop(message: String, onContinue: () -> Unit, onDismiss: () -> Unit) {
-    val gold = Color(0xFFFFD700)
+    val gold = MaterialTheme.colorScheme.tertiary
     val infinite = rememberInfiniteTransition(label = "jojo")
     val rayAngle by infinite.animateFloat(
         initialValue = 0f, targetValue = 360f,
@@ -251,17 +255,17 @@ fun JojoTimeStop(message: String, onContinue: () -> Unit, onDismiss: () -> Unit)
                 Spacer(Modifier.height(6.dp))
                 Text("ゴ ゴ ゴ ゴ", color = gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(16.dp))
-                Text(message, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+                Text(message, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(28.dp))
                 TextButton(onClick = onContinue) {
                     Text("To Be Continued  ➜", color = gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-                TextButton(onClick = onDismiss) { Text("やれやれだぜ", color = Color.Gray) }
+                TextButton(onClick = onDismiss) { Text("やれやれだぜ", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
 
             // Flash overlay (time stopped).
             if (flash.value > 0.001f) {
-                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.onSurface.copy(alpha = flash.value)))
             }
         }
     }
@@ -269,9 +273,9 @@ fun JojoTimeStop(message: String, onContinue: () -> Unit, onDismiss: () -> Unit)
 
 @Composable
 fun backendFieldColors() = TextFieldDefaults.colors(
-    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-    focusedContainerColor = AppBackground, unfocusedContainerColor = AppBackground,
-    focusedLabelColor = AccentColor, focusedIndicatorColor = AccentColor
+    focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedLabelColor = MaterialTheme.colorScheme.primary, focusedIndicatorColor = MaterialTheme.colorScheme.primary
 )
 
 /** The name of the setting searched for, which shows itself when its category opens. */
@@ -291,14 +295,14 @@ internal fun Modifier.settingsTarget(name: String): Modifier {
         light.animateTo(0.35f, tween(250))
         light.animateTo(0f, tween(1100))
     }
-    return bringIntoViewRequester(view).background(AccentColor.copy(alpha = light.value), RoundedCornerShape(8.dp))
+    return bringIntoViewRequester(view).background(MaterialTheme.colorScheme.primary.copy(alpha = light.value), RoundedCornerShape(8.dp))
 }
 
 /** What the cards under it are about. */
 @Composable
 fun SettingsTitle(text: String) {
     Text(
-        text, color = AccentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        text, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 4.dp, top = 22.dp).settingsTarget(text),
     )
 }
@@ -311,7 +315,7 @@ fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1C)).padding(16.dp),
+        Modifier.padding(top = 8.dp).fillMaxWidth().clip(SpotikTokens.Shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).padding(SpotikTokens.Spacing.lg),
         verticalArrangement, horizontalAlignment, content,
     )
 }
@@ -322,13 +326,13 @@ fun SettingsFold(title: String, open: Boolean = false, content: @Composable Colu
     val target = LocalSettingsTarget.current
     var shown by rememberSaveable(title) { mutableStateOf(open || target == title) }
     val turn by animateFloatAsState(if (shown) 180f else 0f)
-    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1C))) {
+    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(SpotikTokens.Shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(
             Modifier.fillMaxWidth().clickable { shown = !shown }.padding(16.dp).settingsTarget(title),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingName(title, Modifier.weight(1f))
-            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color.Gray, modifier = Modifier.rotate(turn))
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.rotate(turn))
         }
         AnimatedVisibility(shown) { Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content) }
     }
@@ -337,7 +341,7 @@ fun SettingsFold(title: String, open: Boolean = false, content: @Composable Colu
 /** A setting's name, where what sets it is not a [SettingSwitchRow]. */
 @Composable
 fun SettingName(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = Color.White, fontSize = 15.sp, modifier = modifier.settingsTarget(text))
+    Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = modifier.settingsTarget(text))
 }
 
 /** What a setting does, in two lines; the rest of a longer one opens with a tap. */
@@ -346,7 +350,7 @@ fun Hint(text: String, modifier: Modifier = Modifier) {
     var open by remember(text) { mutableStateOf(false) }
     var longer by remember(text) { mutableStateOf(false) }
     Text(
-        text, color = Color(0xFF9A9A9A), fontSize = 12.sp, lineHeight = 17.sp,
+        text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp,
         maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (!open) longer = it.hasVisualOverflow },
         modifier = modifier.animateContentSize().then(if (longer) Modifier.noRippleClickable { open = !open } else Modifier),
@@ -361,14 +365,14 @@ fun <T> SettingChoice(title: String, options: List<Pair<T, String>>, chosen: T, 
         SettingName(title, Modifier.weight(1f))
         Box {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(options.firstOrNull { it.first == chosen }?.second.orEmpty(), color = AccentColor, fontSize = 14.sp)
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.Gray)
+                Text(options.firstOrNull { it.first == chosen }?.second.orEmpty(), color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            DropdownMenu(open, { open = false }, containerColor = Color(0xFF282828), shape = RoundedCornerShape(16.dp)) {
+            DropdownMenu(open, { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
                 options.forEach { (value, name) ->
                     DropdownMenuItem(
-                        text = { Text(name, color = if (value == chosen) AccentColor else Color.White) },
-                        trailingIcon = { if (value == chosen) Icon(Icons.Default.Check, contentDescription = null, tint = AccentColor) },
+                        text = { Text(name, color = if (value == chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+                        trailingIcon = { if (value == chosen) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         onClick = { open = false; onChoose(value) },
                     )
                 }
@@ -381,27 +385,27 @@ fun <T> SettingChoice(title: String, options: List<Pair<T, String>>, chosen: T, 
 @Composable
 fun SettingLink(title: String, icon: ImageVector? = null, detail: String = "", onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().clip(SpotikShapeCache.medium).clickable(onClick = onClick).padding(horizontal = SpotikTokens.Spacing.md, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(AccentColor.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = AccentColor, modifier = Modifier.size(21.dp))
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            if (detail.isNotEmpty()) Text(detail, color = Color(0xFF9A9A9A), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (detail.isNotEmpty()) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF6A6A6A))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** Rows that open something else, together. */
 @Composable
 fun SettingLinks(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1C)).padding(4.dp), content = content)
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(SpotikTokens.Shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).padding(4.dp), content = content)
 }
 
 // "Advanced" category: access to metrics, the match editor, the audio lab and the on-device chat.

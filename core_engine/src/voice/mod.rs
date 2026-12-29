@@ -53,11 +53,9 @@ pub const ENDING: &str = ".sing.flac";
 
 const MODEL_FILE: &str = "scnet-1.onnx";
 const MODEL_SHA256: &str = "98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845";
-/// The same bytes in two places: Rustify's own release, and where the conversion was published.
-const MODEL_URLS: [&str; 2] = [
-    "https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx",
-    "https://github.com/PabloSoage/Rustify/releases/download/v6.1.0-beta/scnet.int8.onnx",
-];
+/// Disabled in Spotik Linux (P0): no upstream model download, no external URLs baked in.
+pub const MODEL_DOWNLOAD_ENABLED: bool = false;
+const MODEL_URLS: &[&str] = &[];
 
 /// Four channels as two: the accompaniment and as much of the voice as asked, 0 to 1.
 pub fn fold([l, r, vl, vr]: &[f32; 4], voice: f32) -> [f32; 2] {
@@ -75,12 +73,15 @@ pub fn has_model(dir: &Path) -> bool {
 
 /// Brings the network to `dir` when it is not there. A file that is not the one expected is never kept.
 pub async fn fetch_model<E: Env>(dir: &Path) -> Result<(), EnvError> {
+    if !MODEL_DOWNLOAD_ENABLED {
+        return Err(EnvError::Other("voice model download is disabled in Spotik Linux".into()));
+    }
     if has_model(dir) {
         return Ok(());
     }
-    let mut last = EnvError::Fetch("nowhere to get it from".into());
+    let mut last = EnvError::Other("voice model download is disabled in Spotik Linux".into());
     for url in MODEL_URLS {
-        match E::fetch(HttpRequest::get(url).timeout_ms(120_000)).await {
+        match E::fetch(HttpRequest::get(*url).timeout_ms(120_000)).await {
             Ok(answer) if answer.is_success() => {
                 use sha2::Digest;
                 let sum: String = sha2::Sha256::digest(&answer.body).iter().map(|b| format!("{b:02x}")).collect();
@@ -536,6 +537,24 @@ mod tests {
     fn the_voice_is_as_loud_as_one_asks() {
         assert_eq!(fold(&[0.1, 0.2, 0.4, -0.4], 0.5), [0.3, 0.0]);
         assert_eq!(fold(&[0.1, 0.2, 0.4, -0.4], 0.0), [0.1, 0.2]);
+    }
+
+    #[tokio::test]
+    async fn disabled_model_download_never_touches_the_network() {
+        let _guard = crate::env::mock::lock_and_reset();
+        assert!(!MODEL_DOWNLOAD_ENABLED);
+        assert!(MODEL_URLS.is_empty());
+        let dir = std::env::temp_dir().join(format!("rustify-sing-disabled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let err = fetch_model::<crate::env::mock::MockEnv>(&dir)
+            .await
+            .expect_err("voice model download must be disabled in Spotik");
+        assert!(err.to_string().contains("disabled"), "{err}");
+        assert!(
+            crate::env::mock::state().requests.is_empty(),
+            "disabled model download must not issue HTTP requests"
+        );
+        assert!(!dir.exists());
     }
 
     #[test]

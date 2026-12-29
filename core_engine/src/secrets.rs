@@ -10,11 +10,36 @@
 
 use keyring::Entry;
 
-/// One service name for every Rustify secret, so they show up together in the system's manager.
-const SERVICE: &str = "com.varuna.rustify";
+/// Spotik Secret Service service attribute (`service=fun.r4r1ty.spotik`, `username=<key>`).
+/// Spotik device tokens use `username=<device_id>`; upstream Rustify entries are not read.
+pub const SERVICE: &str = "fun.r4r1ty.spotik";
 
 fn entry(key: &str) -> Result<Entry, String> {
     Entry::new(SERVICE, key).map_err(|e| format!("credential store: {e}"))
+}
+
+/// Spotik device bearer token: `service=fun.r4r1ty.spotik`, `username=<device_id>`.
+/// Callers fall back to `~/.config/spotik/token` (0600) when Secret Service is unavailable.
+pub fn spotik_token_get(device_id: &str) -> Result<Option<String>, String> {
+    match Entry::new(SERVICE, device_id).map_err(|e| format!("credential store: {e}"))?.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("credential store: {e}")),
+    }
+}
+
+pub fn spotik_token_set(device_id: &str, token: &str) -> Result<(), String> {
+    Entry::new(SERVICE, device_id)
+        .map_err(|e| format!("credential store: {e}"))?
+        .set_password(token)
+        .map_err(|e| format!("credential store: {e}"))
+}
+
+pub fn spotik_token_remove(device_id: &str) -> Result<(), String> {
+    match Entry::new(SERVICE, device_id).map_err(|e| format!("credential store: {e}"))?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(format!("credential store: {e}")),
+    }
 }
 
 /// The value under `key`, or `None` when there is none. An error means there is no usable store.

@@ -1,6 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/components/PlayingBars.kt
 package com.varuna.rustify.ui.components
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +17,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.varuna.rustify.player.LocalPlayer
 import com.varuna.rustify.player.shownState
-import com.varuna.rustify.ui.theme.AccentColor
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 
@@ -32,7 +33,7 @@ fun PlayingBars(modifier: Modifier = Modifier) {
             withFrameNanos { step++ }
         }
     }
-    val color = AccentColor
+    val color = MaterialTheme.colorScheme.primary
     Canvas(modifier) {
         val wide = size.width / 7f
         for (bar in 0..3) {

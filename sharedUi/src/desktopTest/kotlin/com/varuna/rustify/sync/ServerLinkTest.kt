@@ -1,5 +1,6 @@
 package com.varuna.rustify.sync
 
+import com.varuna.rustify.platform.SpotikMode
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
@@ -69,14 +70,12 @@ class ServerLinkTest {
     }
 
     @Test
-    fun theSessionReachesTheServersCoreWithTheTokensSession(): Unit = runBlocking {
+    fun serverLinkIsDisabledInSpotikMode(): Unit = runBlocking {
+        assertFalse(SpotikMode.SERVER_LINK)
         val seen = mutableListOf<String>()
         val base = fakeServer(seen)
-        assertEquals(ServerLink.Outcome.Linked, ServerLink.link(base, " pablo ", "hells bells", "good-cookie"))
-        assertEquals(listOf("""{"spDc":"good-cookie"}"""), seen)
-        assertEquals(ServerLink.Outcome.WrongToken, ServerLink.link(base, "pablo", "other", "good-cookie"))
-        assertEquals(ServerLink.Outcome.Refused("invalid sp_dc"), ServerLink.link(base, "pablo", "hells bells", "stale"))
-        assertEquals(ServerLink.Outcome.Insecure, ServerLink.link("http://8.8.8.8", "pablo", "hells bells", "good-cookie"))
-        assertEquals(2, seen.size, "nothing sent to an address it may not go to, or with a wrong token")
+        val outcome = ServerLink.link(base, "pablo", "hells bells", "good-cookie")
+        assertTrue(outcome is ServerLink.Outcome.Failed && outcome.reason.contains("disabled"), outcome.toString())
+        assertTrue(seen.isEmpty(), "ServerLink must not send anything in Spotik mode")
     }
 }

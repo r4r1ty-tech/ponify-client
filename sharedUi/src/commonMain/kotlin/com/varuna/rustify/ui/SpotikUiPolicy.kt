@@ -1,0 +1,77 @@
+package com.varuna.rustify.ui
+
+import com.varuna.rustify.Screen
+import com.varuna.rustify.platform.SpotikMode
+import com.varuna.rustify.ui.screens.LibraryTab
+
+/**
+ * Which parts of the upstream Rustify UI are visible in Spotik mode (P0).
+ *
+ * Kept pure so the visibility contract is unit-tested (`SpotikP0ContractTest`) and every real
+ * screen/guard reads the same policy. Nothing is deleted deeply: upstream integrations stay in
+ * the codebase but hidden and unreachable while [SpotikMode.ENABLED].
+ */
+object SpotikUiPolicy {
+    /** Settings categories shown on Linux in Spotik mode; upstream accounts/AI/backup/devices hidden. */
+    fun settingsSlots(): List<SettingsSlot> =
+        if (!SpotikMode.ENABLED) SettingsSlot.entries
+        else listOf(
+            SettingsSlot.LOOK,
+            SettingsSlot.PLAYBACK,
+            SettingsSlot.SOUND,
+            SettingsSlot.SOURCES,
+            SettingsSlot.DOWNLOADS,
+            SettingsSlot.ADVANCED,
+        )
+
+    fun showSettingsSlot(slot: SettingsSlot): Boolean = slot in settingsSlots()
+
+    fun showLibraryTab(tab: LibraryTab): Boolean =
+        if (!SpotikMode.ENABLED) true else tab == LibraryTab.LOCAL
+
+    /** Spotik mode always keeps local music on (the only visible library source). */
+    fun forceLocalMusicEnabled(): Boolean = SpotikMode.ENABLED
+
+    fun showLibraryMenu(): Boolean = !SpotikMode.ENABLED
+
+    /** On Linux the Home tab is hidden, so Library carries the Settings gear. */
+    val showSettingsShortcutInLibrary: Boolean get() = SpotikMode.ENABLED
+
+    fun showNavDestination(screen: Screen): Boolean =
+        if (!SpotikMode.ENABLED) true else screen == Screen.Library
+
+    val startScreen: Screen get() = if (SpotikMode.ENABLED) Screen.Library else Screen.Home
+
+    /** Screens reachable from the command palette (Ctrl+K); upstream destinations stay hidden. */
+    fun showPaletteDestination(screen: Screen): Boolean =
+        if (!SpotikMode.ENABLED) true
+        else screen == Screen.Library || screen == Screen.Settings || screen == Screen.LogViewer
+
+    /** The palette's "search for ..." fallback navigates to the hidden Search tab, so disable it. */
+    fun showPaletteGlobalSearch(): Boolean = !SpotikMode.ENABLED
+
+    /** Upstream sheets (song story, goes-with, listening calendar); palette/visualizer stay. */
+    fun showUpstreamOverlays(): Boolean = !SpotikMode.ENABLED
+
+    fun showCrashPrompt(): Boolean = !SpotikMode.ENABLED
+
+    /** Upstream startup work: Spotify session restore, Drive sync, update check, device presence. */
+    fun showStartupEffects(): Boolean = !SpotikMode.ENABLED
+
+    fun showKaraokeAndDj(): Boolean = !SpotikMode.ENABLED
+    fun showRadioAndPodcasts(): Boolean = !SpotikMode.ENABLED
+    fun showYoutubeMusic(): Boolean = !SpotikMode.ENABLED
+    fun showRustifyLinkSettings(): Boolean = !SpotikMode.ENABLED
+    fun showAutoDownloads(): Boolean = !SpotikMode.ENABLED
+    fun showUpstreamSources(): Boolean = !SpotikMode.ENABLED
+    fun showAdvancedTools(): Boolean = !SpotikMode.ENABLED
+    fun showAlarm(): Boolean = !SpotikMode.ENABLED
+
+    /** Settings-only desktop sections hidden in Spotik mode (updates, MCP, casting, ...). */
+    fun showDesktopSection(name: String): Boolean = when (name) {
+        "updates", "mcp", "casting", "customDownload", "spotifyHashInspector" -> !SpotikMode.ENABLED
+        else -> true
+    }
+
+    fun useSpotikVersionLine(): Boolean = SpotikMode.ENABLED
+}

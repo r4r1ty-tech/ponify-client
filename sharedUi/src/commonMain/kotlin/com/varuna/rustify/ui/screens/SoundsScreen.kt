@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,8 +74,6 @@ import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.LocalAppServices
 import com.varuna.rustify.ui.components.TrackRowItem
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
-import com.varuna.rustify.ui.theme.AppBackground
 import com.varuna.rustify.ui.toast
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -92,17 +92,17 @@ fun SoundsScreen(player: PlayerController, first: SoundsTab, onBack: () -> Unit)
     var tab by rememberSaveable { mutableStateOf(first) }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = AppBackground,
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(Res.string.sounds), color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(Res.string.sounds), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBackground),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
     ) { padding ->
@@ -137,13 +137,13 @@ private fun ListenAhead() {
             Text(
                 if (progress.running) stringResource(Res.string.sounds_listening, progress.done, progress.total)
                 else stringResource(Res.string.sounds_unheard, missing),
-                color = Color.Gray, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f),
             )
             TextButton({ if (progress.running) LibraryEar.stop() else LibraryEar.start(platform) }) {
-                Text(stringResource(if (progress.running) Res.string.sounds_stop else Res.string.sounds_listen_now), color = AccentColor)
+                Text(stringResource(if (progress.running) Res.string.sounds_stop else Res.string.sounds_listen_now), color = MaterialTheme.colorScheme.primary)
             }
         }
-        if (progress.running) LinearProgressIndicator({ progress.done.toFloat() / progress.total.coerceAtLeast(1) }, Modifier.fillMaxWidth(), color = AccentColor)
+        if (progress.running) LinearProgressIndicator({ progress.done.toFloat() / progress.total.coerceAtLeast(1) }, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -170,10 +170,10 @@ private fun AskTab(player: PlayerController) {
         before = {
             OutlinedTextField(
                 text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(stringResource(Res.string.sounds_ask_hint), color = Color.Gray) },
+                placeholder = { Text(stringResource(Res.string.sounds_ask_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 trailingIcon = {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = AccentColor)
-                    else IconButton({ ask() }) { Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.sounds_ask), tint = AccentColor) }
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                    else IconButton({ ask() }) { Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.sounds_ask), tint = MaterialTheme.colorScheme.primary) }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { ask() }),
@@ -188,10 +188,10 @@ private fun AskTab(player: PlayerController) {
                 }
                 wish != null -> {
                     if (wish.understood.isNotEmpty()) Text(
-                        stringResource(Res.string.sounds_understood, wish.understood.joinToString(" · ")), color = AccentColor, fontSize = 13.sp,
+                        stringResource(Res.string.sounds_understood, wish.understood.joinToString(" · ")), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
                     )
-                    else if (wish.unknown == null) Text(stringResource(Res.string.sounds_not_understood), color = Color.LightGray, fontSize = 14.sp)
-                    wish.unknown?.let { Text(stringResource(Res.string.sounds_unknown_artist, it), color = Color.LightGray, fontSize = 13.sp) }
+                    else if (wish.unknown == null) Text(stringResource(Res.string.sounds_not_understood), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                    wish.unknown?.let { Text(stringResource(Res.string.sounds_unknown_artist, it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
                     if (songs.isEmpty() && wish.understood.isNotEmpty()) NothingHeard()
                 }
             }
@@ -201,7 +201,7 @@ private fun AskTab(player: PlayerController) {
 }
 
 @Composable
-private fun NothingHeard() = Text(stringResource(Res.string.sounds_none), color = Color.LightGray, fontSize = 14.sp)
+private fun NothingHeard() = Text(stringResource(Res.string.sounds_none), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -231,9 +231,9 @@ private fun SessionTab(player: PlayerController) {
     SongsFound(
         player, songs.orEmpty(),
         before = {
-            Text(stringResource(Res.string.sounds_session_desc), color = Color.Gray, fontSize = 13.sp)
+            Text(stringResource(Res.string.sounds_session_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.sounds_minutes, minutes), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.width(84.dp))
+                Text(stringResource(Res.string.sounds_minutes, minutes), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.width(84.dp))
                 Slider(minutes.toFloat(), { minutes = (it / 5).toInt() * 5 }, valueRange = 10f..180f, modifier = Modifier.weight(1f))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,14 +247,14 @@ private fun SessionTab(player: PlayerController) {
                 if (mixes) FilterChip(mixed, { mixed = !mixed }, { Text(stringResource(Res.string.song_join_mix)) })
             }
             Button({ plan() }, enabled = !busy) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.Black)
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                 else Text(stringResource(Res.string.sounds_plan))
             }
             songs?.let { made ->
                 if (made.isEmpty()) NothingHeard()
                 else Text(
                     stringResource(Res.string.sounds_session_made, made.size, (made.sumOf { it.durationMs } / 60_000).toInt()),
-                    color = AccentColor, fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
                 )
             }
         },
@@ -284,7 +284,7 @@ private fun SongsFound(player: PlayerController, songs: List<PlayEvent>, before:
                     Text(stringResource(Res.string.sounds_again))
                 }
                 IconButton({ player.enqueueAll(tracks); platform.toast(Res.string.selection_queued, tracks.size) }) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = stringResource(Res.string.goes_with_all), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = stringResource(Res.string.goes_with_all), tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

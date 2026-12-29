@@ -3,8 +3,6 @@ package com.varuna.rustify.ui.screens
 import com.varuna.rustify.ui.components.AppMenuDivider
 import com.varuna.rustify.ui.components.AppMenuItem
 import com.varuna.rustify.ui.components.AppMenu
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -103,8 +101,8 @@ fun HomeScreen(
     again: com.varuna.rustify.bridge.ListenAgain = com.varuna.rustify.bridge.ListenAgain(),
     againActions: HomeAgainActions? = null
 ) {
-    val darkBackground = AppBackground
-    val gradientColor = Color(0xFF2E2E2E)
+    val darkBackground = MaterialTheme.colorScheme.surface
+    val gradientColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
     Box(modifier = modifier.fillMaxSize().background(darkBackground)) {
         // Aesthetic Top Gradient Background
@@ -160,7 +158,7 @@ fun HomeScreen(
                             text = greeting,
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         )
 
@@ -183,15 +181,15 @@ fun HomeScreen(
                                 if (activeDownloads > 0) {
                                     androidx.compose.material3.BadgedBox(
                                         badge = {
-                                            androidx.compose.material3.Badge(containerColor = Color.Red) {
-                                                Text(activeDownloads.toString(), color = Color.White)
+                                            androidx.compose.material3.Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                                Text(activeDownloads.toString(), color = MaterialTheme.colorScheme.onSurface)
                                             }
                                         }
                                     ) {
-                                        Icon(Icons.Default.Menu, contentDescription = stringResource(Res.string.a11y_open_menu), tint = Color.White)
+                                        Icon(Icons.Default.Menu, contentDescription = stringResource(Res.string.a11y_open_menu), tint = MaterialTheme.colorScheme.onSurface)
                                     }
                                 } else {
-                                    Icon(Icons.Default.Menu, contentDescription = stringResource(Res.string.a11y_open_menu), tint = Color.White)
+                                    Icon(Icons.Default.Menu, contentDescription = stringResource(Res.string.a11y_open_menu), tint = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
 
@@ -223,13 +221,13 @@ fun HomeScreen(
                         if (showRecap) RecapDialog(year = year, spotifyRepo = spotifyRepo, onDismiss = { showRecap = false })
                         androidx.compose.material3.Card(
                             onClick = { showRecap = true },
-                            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = AccentColor),
+                            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 org.jetbrains.compose.resources.stringResource(Res.string.recap_open, year),
-                                color = Color.Black, fontWeight = FontWeight.Black, fontSize = 18.sp,
+                                color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp,
                                 modifier = Modifier.padding(20.dp)
                             )
                         }
@@ -267,7 +265,7 @@ fun HomeScreen(
                     }
                     browseSections == null && isRunning -> item {
                         Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = AccentColor)
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     errorMessage != null -> item {
@@ -308,19 +306,19 @@ private fun SignInCard(sessionExpired: Boolean, onSignIn: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp)
-            .background(Color(0xFF1E1E1E), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .padding(20.dp)
     ) {
         Text(
             stringResource(if (sessionExpired) Res.string.spotify_session_expired else Res.string.spotify_sign_in_title),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
         )
         Spacer(Modifier.height(6.dp))
-        Text(stringResource(Res.string.spotify_sign_in_body), color = Color.LightGray, fontSize = 13.sp)
+        Text(stringResource(Res.string.spotify_sign_in_body), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onSignIn, colors = ButtonDefaults.buttonColors(containerColor = AccentColor)) {
-            Text(stringResource(Res.string.spotify_sign_in), color = Color.Black, fontWeight = FontWeight.Bold)
+        Button(onClick = onSignIn, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
+            Text(stringResource(Res.string.spotify_sign_in), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -331,21 +329,21 @@ private fun OfflineNotice(showingCached: Boolean, detail: String, onRetry: () ->
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(Color(0xFF2A2A2A), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 stringResource(if (showingCached) Res.string.home_offline_cached else Res.string.home_error_loading),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
-            Text(detail, color = Color.Gray, fontSize = 11.sp, maxLines = 2)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 2)
         }
         androidx.compose.material3.TextButton(onClick = onRetry) {
-            Text(stringResource(Res.string.general_retry), color = AccentColor)
+            Text(stringResource(Res.string.general_retry), color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -362,7 +360,7 @@ fun BrowseSectionView(
             text = section.title,
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             ),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
@@ -414,7 +412,7 @@ fun ContinueListeningRow(
             text = stringResource(Res.string.home_continue_listening),
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             ),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
@@ -450,7 +448,7 @@ fun ContinueListeningRow(
                             modifier = Modifier
                                 .size(140.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF2A2A2A))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         )
                         if (resumingId == session.id) {
                             Box(
@@ -460,7 +458,7 @@ fun ContinueListeningRow(
                                     .background(Color(0x99000000))
                             )
                             CircularProgressIndicator(
-                                color = AccentColor,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(32.dp)
                             )
                         }
@@ -469,7 +467,7 @@ fun ContinueListeningRow(
                     // it says how far in you were.
                     LinearProgressIndicator(
                         progress = { session.progress },
-                        color = AccentColor,
+                        color = MaterialTheme.colorScheme.primary,
                         trackColor = Color(0xFF404040),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -478,7 +476,7 @@ fun ContinueListeningRow(
                     )
                     Text(
                         text = session.label,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -490,7 +488,7 @@ fun ContinueListeningRow(
                     if (session.positionLabel.isNotBlank()) {
                         Text(
                             text = session.positionLabel,
-                            color = Color(0xFF9E9E9E),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

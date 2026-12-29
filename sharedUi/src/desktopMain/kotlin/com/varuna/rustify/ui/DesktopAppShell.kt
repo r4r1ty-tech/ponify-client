@@ -1,12 +1,13 @@
 // sharedUi/src/desktopMain/kotlin/com/varuna/rustify/ui/DesktopAppShell.kt
 package com.varuna.rustify.ui
 
+import androidx.compose.material3.MaterialTheme
+
+
 import com.varuna.rustify.ui.resources.update_check
 import com.varuna.rustify.ui.resources.desktop_mcp_section
 import com.varuna.rustify.ui.resources.settings_shortcuts
 import com.varuna.rustify.ui.resources.desktop_window_section
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,8 +60,8 @@ import com.varuna.rustify.ui.resources.spotify_sign_in
 import java.io.File
 import org.jetbrains.compose.resources.stringResource
 
-private val Background get() = AppBackground
-private val Accent get() = AccentColor
+private val Background: Color @Composable get() = MaterialTheme.colorScheme.surface
+private val Accent: Color @Composable get() = MaterialTheme.colorScheme.primary
 
 /**
  * [AppShell] on the desktop. Signing in is the phone's: Spotify's login page, here in the system's
@@ -126,9 +127,9 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
         Page(stringResource(Res.string.spotify_sign_in), onBack = onCancel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(22.dp), color = Accent, strokeWidth = 2.5.dp)
-                Text(stringResource(Res.string.desktop_sign_in_waiting), color = Color.White, fontSize = 17.sp)
+                Text(stringResource(Res.string.desktop_sign_in_waiting), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp)
             }
-            Text(stringResource(Res.string.desktop_sign_in_waiting_help), color = Color.LightGray)
+            Text(stringResource(Res.string.desktop_sign_in_waiting_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onCancel) { Text(stringResource(Res.string.cancel)) }
             TextButton(onClick = { onPasteInstead(null) }) {
                 Text(stringResource(Res.string.desktop_sign_in_paste_instead), color = Accent)
@@ -147,9 +148,9 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
         var cookie by remember { mutableStateOf("") }
         Page(stringResource(Res.string.spotify_sign_in), onBack = onCancel) {
             failure?.let {
-                Text(stringResource(Res.string.desktop_sign_in_window_failed, it), color = Color(0xFFE57373), fontSize = 13.sp)
+                Text(stringResource(Res.string.desktop_sign_in_window_failed, it), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             }
-            Text(stringResource(Res.string.desktop_sign_in_help), color = Color.LightGray)
+            Text(stringResource(Res.string.desktop_sign_in_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = cookie,
                 onValueChange = { cookie = it.trim() },
@@ -160,7 +161,7 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
             )
             Button(
                 enabled = cookie.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = MaterialTheme.colorScheme.onPrimary),
                 onClick = { onLogin(cookie) },
             ) { Text(stringResource(Res.string.spotify_sign_in)) }
             Button(onClick = onCancel) { Text(stringResource(Res.string.cancel)) }
@@ -193,10 +194,10 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
         }
         Page(stringResource(Res.string.ytm_account), onBack = onCancel) {
             val why = failure
-            if (why != null) Text(why, color = Color(0xFFE57373), fontSize = 13.sp)
+            if (why != null) Text(why, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(22.dp), color = Accent, strokeWidth = 2.5.dp)
-                Text(stringResource(Res.string.ytm_account_window), color = Color.White, fontSize = 17.sp)
+                Text(stringResource(Res.string.ytm_account_window), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp)
             }
             Button(onClick = onCancel) { Text(stringResource(Res.string.cancel)) }
         }
@@ -208,6 +209,7 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
     // The phone's check for an update on launch; the release page instead of an install.
     @Composable
     override fun StartupEffects(host: ShellHost) {
+        if (!SpotikUiPolicy.showStartupEffects()) return
         DesktopStartupUpdateCheck(host)
         com.varuna.rustify.ui.screens.DriveAutoSync(host.spotifyRepo, host.ytmRepo)
     }
@@ -228,7 +230,7 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
             return
         }
         Page("", onBack = host.back) {
-            Text(stringResource(Res.string.desktop_screen_not_here), color = Color.LightGray)
+            Text(stringResource(Res.string.desktop_screen_not_here), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -240,28 +242,35 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
             SettingsSlot.LOOK -> DesktopWindowSection()
             SettingsSlot.DOWNLOADS -> {
                 com.varuna.rustify.ui.screens.DownloadFolderSection { com.varuna.rustify.bridge.DesktopMp3.Switch() }
-                com.varuna.rustify.ui.screens.CustomDownloadSection(LocalAppServices.current.customDownloads!!) { host.navigate(Screen.CustomDownload) }
+                if (SpotikUiPolicy.showDesktopSection("customDownload")) {
+                    com.varuna.rustify.ui.screens.CustomDownloadSection(LocalAppServices.current.customDownloads!!) { host.navigate(Screen.CustomDownload) }
+                }
             }
             SettingsSlot.DEVICES -> {
-                com.varuna.rustify.ui.screens.CastingSection()
-                DesktopMcpSection()
+                if (SpotikUiPolicy.showDesktopSection("casting")) com.varuna.rustify.ui.screens.CastingSection()
+                if (SpotikUiPolicy.showDesktopSection("mcp")) DesktopMcpSection()
             }
             SettingsSlot.ADVANCED -> {
-                DesktopUpdatesSection()
+                if (SpotikUiPolicy.showDesktopSection("updates")) DesktopUpdatesSection()
                 com.varuna.rustify.ui.screens.DiagnosticsSection(onViewLogs = { host.navigate(Screen.LogViewer) })
-                com.varuna.rustify.ui.screens.SpotifyHashInspectorSection()
+                if (SpotikUiPolicy.showDesktopSection("spotifyHashInspector")) com.varuna.rustify.ui.screens.SpotifyHashInspectorSection()
             }
             else -> Unit
         }
     }
 
     @Composable
-    override fun settingsIndex(): List<Pair<String, SettingsSlot>> = listOf(
-        stringResource(Res.string.desktop_window_section) to SettingsSlot.LOOK,
-        stringResource(Res.string.settings_shortcuts) to SettingsSlot.LOOK,
-        stringResource(Res.string.desktop_mcp_section) to SettingsSlot.DEVICES,
-        stringResource(Res.string.update_check) to SettingsSlot.ADVANCED,
-    )
+    override fun settingsIndex(): List<Pair<String, SettingsSlot>> {
+        val base = listOf(
+            stringResource(Res.string.desktop_window_section) to SettingsSlot.LOOK,
+            stringResource(Res.string.settings_shortcuts) to SettingsSlot.LOOK,
+        )
+        val extra = buildList {
+            if (SpotikUiPolicy.showDesktopSection("mcp")) add(stringResource(Res.string.desktop_mcp_section) to SettingsSlot.DEVICES)
+            if (SpotikUiPolicy.showDesktopSection("updates")) add(stringResource(Res.string.update_check) to SettingsSlot.ADVANCED)
+        }
+        return base + extra
+    }
 
     @Composable
     override fun EasterEggPage(url: String, onClose: () -> Unit) {
@@ -272,9 +281,11 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
         }
     }
 
-    // The phone's refresh button in Settings' top bar: check for an update now.
+    // The phone's refresh button in Settings' top bar: hidden with updates in Spotik mode.
     @Composable
-    override fun SettingsActions(host: ShellHost) = DesktopUpdateAction()
+    override fun SettingsActions(host: ShellHost) {
+        if (SpotikUiPolicy.showDesktopSection("updates")) DesktopUpdateAction()
+    }
 
     override fun applyLanguage(code: String) = onLanguage(code)
 
@@ -283,9 +294,9 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
         Box(Modifier.fillMaxSize().background(Background).padding(16.dp)) {
             Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                 }
-                if (title.isNotEmpty()) Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                if (title.isNotEmpty()) Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 content()
             }
         }

@@ -1,10 +1,12 @@
 // sharedUi/src/desktopMain/kotlin/com/varuna/rustify/ui/DesktopSettingsSections.kt
 package com.varuna.rustify.ui
 
+import androidx.compose.material3.MaterialTheme
+
+
 import com.varuna.rustify.ui.screens.SettingsCard
 import com.varuna.rustify.ui.screens.SettingsTitle
 import com.varuna.rustify.ui.screens.Hint
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,8 +79,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private val Green get() = AccentColor
-private val CardColor = Color(0xFF1E1E1E)
+private val Green: Color @Composable get() = MaterialTheme.colorScheme.primary
+private val CardColor: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
 
 /** The desktop's own settings, where the window (desktopApp's Main.kt) reads them. */
 object DesktopSettings {
@@ -123,7 +125,7 @@ internal fun DesktopWindowSection() {
         )
     }
     SettingsTitle(stringResource(Res.string.settings_shortcuts))
-    SettingsCard { Text(stringResource(Res.string.settings_shortcuts_desc), color = Color.LightGray, fontSize = 13.sp, lineHeight = 21.sp) }
+    SettingsCard { Text(stringResource(Res.string.settings_shortcuts_desc), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 21.sp) }
 }
 
 /**
@@ -133,6 +135,7 @@ internal fun DesktopWindowSection() {
  */
 @Composable
 internal fun DesktopMcpSection() {
+    if (!SpotikUiPolicy.showDesktopSection("mcp")) return
     val platform = LocalAppPlatform.current
     val prefs = platform.prefs()
     var enabled by remember { mutableStateOf(prefs.getBoolean(com.varuna.rustify.mcp.DesktopMcp.ENABLED, false)) }
@@ -162,7 +165,7 @@ internal fun DesktopMcpSection() {
                 colors = ButtonDefaults.buttonColors(containerColor = Green),
                 shape = RoundedCornerShape(10.dp),
             ) {
-                Text(stringResource(Res.string.desktop_mcp_copy_config), color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.desktop_mcp_copy_config), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -181,6 +184,7 @@ internal fun mcpClientConfig(): String {
  */
 @Composable
 internal fun DesktopUpdatesSection() {
+    if (!SpotikUiPolicy.showDesktopSection("updates")) return
     val platform = LocalAppPlatform.current
     val prefs = platform.prefs()
     var checkOnStart by remember { mutableStateOf(prefs.getBoolean(DesktopSettings.CHECK_UPDATES_ON_START, true)) }
@@ -206,11 +210,11 @@ internal fun DesktopUpdatesSection() {
             shape = RoundedCornerShape(10.dp),
         ) {
             if (check.checking) {
-                CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(Res.string.update_checking), color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.update_checking), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             } else {
-                Text(stringResource(Res.string.update_check), color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.update_check), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -219,6 +223,7 @@ internal fun DesktopUpdatesSection() {
 /** Settings' top bar: the phone's refresh button, which checks for an update. */
 @Composable
 internal fun DesktopUpdateAction() {
+    if (!SpotikUiPolicy.showDesktopSection("updates")) return
     val check = rememberUpdateCheck()
     check.found?.let { info -> DesktopUpdateDialog(info, onDismiss = check::dismiss) }
     if (check.checking) {
@@ -226,7 +231,7 @@ internal fun DesktopUpdateAction() {
         Spacer(Modifier.width(8.dp))
     } else {
         IconButton(onClick = check::start) {
-            Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.update_check), tint = Color.White)
+            Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.update_check), tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -237,6 +242,7 @@ internal fun DesktopUpdateAction() {
  */
 @Composable
 internal fun DesktopStartupUpdateCheck(host: ShellHost) {
+    if (!SpotikUiPolicy.showDesktopSection("updates")) return
     val platform = LocalAppPlatform.current
     var pending by remember { mutableStateOf<DesktopUpdate.UpdateInfo?>(null) }
     LaunchedEffect(Unit) {
@@ -259,7 +265,7 @@ private class UpdateCheck(private val scope: CoroutineScope, private val platfor
         private set
 
     fun start() {
-        if (checking) return
+        if (!SpotikUiPolicy.showDesktopSection("updates") || checking) return
         checking = true
         scope.launch {
             val result = runCatching { DesktopUpdate.check(platform.appVersion) }
@@ -306,14 +312,14 @@ internal fun DesktopUpdateDialog(info: DesktopUpdate.UpdateInfo, onDismiss: () -
             Column {
                 Text(stringResource(Res.string.update_available_title), color = Green, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
-                Text(info.title.ifBlank { info.tag }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(info.title.ifBlank { info.tag }, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         },
         text = {
             Column {
                 Text(
                     text = DesktopUpdate.plainNotes(info.body).ifBlank { info.tag },
-                    color = Color(0xFFDDDDDD),
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 13.sp,
                     modifier = Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                 )
@@ -333,11 +339,11 @@ internal fun DesktopUpdateDialog(info: DesktopUpdate.UpdateInfo, onDismiss: () -
                     }
                     is UpdateStep.Ready -> {
                         Spacer(Modifier.height(12.dp))
-                        Text(stringResource(Res.string.desktop_update_ready, now.file.path), color = Color.White, fontSize = 12.sp)
+                        Text(stringResource(Res.string.desktop_update_ready, now.file.path), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                     }
                     is UpdateStep.Failed -> {
                         Spacer(Modifier.height(12.dp))
-                        Text(now.reason, color = Color(0xFFFF6B6B), fontSize = 12.sp)
+                        Text(now.reason, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                     }
                 }
             }
@@ -376,11 +382,11 @@ internal fun DesktopUpdateDialog(info: DesktopUpdate.UpdateInfo, onDismiss: () -
                     now is UpdateStep.Failed -> Res.string.update_retry
                     else -> Res.string.update_download
                 }
-                Text(stringResource(label), color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(stringResource(label), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = step !is UpdateStep.Downloading) { Text(stringResource(Res.string.update_cancel), color = Color.Gray) }
+            TextButton(onClick = onDismiss, enabled = step !is UpdateStep.Downloading) { Text(stringResource(Res.string.update_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
     )
 }

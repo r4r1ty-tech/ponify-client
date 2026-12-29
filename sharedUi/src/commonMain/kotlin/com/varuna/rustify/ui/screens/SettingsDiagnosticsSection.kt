@@ -1,6 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsDiagnosticsSection.kt
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +31,10 @@ fun DiagnosticsSection(onViewLogs: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = onViewLogs,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(Res.string.settings_view_logs), color = Color.White)
+            Text(stringResource(Res.string.settings_view_logs), color = MaterialTheme.colorScheme.onSurface)
         }
         ReportProblemButton()
     }

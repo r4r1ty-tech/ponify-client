@@ -1,7 +1,5 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.formatCount
 import com.varuna.rustify.ui.toast
 import androidx.compose.animation.animateColorAsState
@@ -161,8 +159,8 @@ fun ArtistScreen(
         loadData()
     }
 
-    val spotifyGreen = AccentColor
-    val darkBackground = AppBackground
+    val spotifyGreen = MaterialTheme.colorScheme.primary
+    val darkBackground = MaterialTheme.colorScheme.surface
 
     Scaffold(
         containerColor = darkBackground,
@@ -198,7 +196,7 @@ fun ArtistScreen(
                                 modifier = Modifier
                                     .size(160.dp)
                                     .clip(CircleShape),
-                                color = Color.DarkGray
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 if (!imgUrl.isNullOrEmpty()) {
                                     AsyncImage(
@@ -215,7 +213,7 @@ fun ArtistScreen(
                                         Text(
                                             text = artist.name.take(1).uppercase(),
                                             style = MaterialTheme.typography.displayMedium,
-                                            color = Color.White
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
@@ -224,7 +222,7 @@ fun ArtistScreen(
                             Text(
                                 text = artist.name,
                                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 modifier = Modifier.bouncingMarquee()
                             )
@@ -232,7 +230,7 @@ fun ArtistScreen(
                             Text(
                                 text = stringResource(Res.string.artist_followers, formatCount((artist.followersTotal ?: 0).toLong())),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Spacer(modifier = Modifier.height(32.dp))
@@ -245,10 +243,10 @@ fun ArtistScreen(
                         item {
                             Button(
                                 onClick = { onViewAllSongs(artistDetails?.name ?: "") },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                             ) {
-                                Text(stringResource(Res.string.artist_all_songs), color = Color.White)
+                                Text(stringResource(Res.string.artist_all_songs), color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -265,7 +263,7 @@ fun ArtistScreen(
                                 Text(
                                     text = stringResource(Res.string.artist_top_tracks),
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -289,7 +287,7 @@ fun ArtistScreen(
                                             Icon(
                                                 imageVector = Icons.Default.PlayArrow,
                                                 contentDescription = stringResource(Res.string.match_play),
-                                                tint = Color.Black,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
                                                 modifier = Modifier.size(28.dp)
                                             )
                                         }
@@ -312,7 +310,7 @@ fun ArtistScreen(
                                             Icon(
                                                 imageVector = Icons.Default.Shuffle,
                                                 contentDescription = stringResource(Res.string.cd_shuffle_play),
-                                                tint = Color.Black,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
                                                 modifier = Modifier.size(28.dp)
                                             )
                                         }
@@ -340,7 +338,7 @@ fun ArtistScreen(
                                 enableDismissFromEndToStart = false,
                                 backgroundContent = {
                                     val color by animateColorAsState(
-                                        if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) AccentColor else Color.Transparent,
+                                        if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) MaterialTheme.colorScheme.primary else Color.Transparent,
                                         animationSpec = androidx.compose.animation.core.tween(300),
                                         label = "SwipeBackgroundColor"
                                     )
@@ -355,7 +353,7 @@ fun ArtistScreen(
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                                                 contentDescription = stringResource(Res.string.track_menu_add_queue),
-                                                tint = Color.White
+                                                tint = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -383,7 +381,7 @@ fun ArtistScreen(
                             Text(
                                 text = stringResource(Res.string.artist_albums),
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                             LazyRow(
@@ -409,7 +407,7 @@ fun ArtistScreen(
                             Text(
                                 text = stringResource(Res.string.artist_fans_also_like),
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                             LazyRow(
@@ -448,7 +446,7 @@ fun ArtistScreen(
                     .fillMaxWidth()
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(AppBackground, Color(0xEB121212), Color.Transparent)
+                            listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), Color.Transparent)
                         )
                     )
                     .padding(top = 40.dp, start = 8.dp, end = 8.dp, bottom = 16.dp),
@@ -456,7 +454,7 @@ fun ArtistScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBackClick) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     artistDetails?.takeUnless { artistId.startsWith("local_artist:") }?.let { artist ->
@@ -465,12 +463,12 @@ fun ArtistScreen(
                             Icon(
                                 imageVector = if (followed) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = stringResource(Res.string.cd_follow_artist),
-                                tint = if (followed) AccentColor else Color.White
+                                tint = if (followed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
                     IconButton(onClick = { showEntityMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.cd_more_options), tint = Color.White)
+                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.cd_more_options), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }

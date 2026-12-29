@@ -1,9 +1,10 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SpotifyHashInspectorSection.kt
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import com.varuna.rustify.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
-import com.varuna.rustify.ui.theme.AccentColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -96,14 +97,14 @@ fun SpotifyHashInspectorSection() {
                 val cachedCount = hashes.count { it.value.isNotBlank() }
                 Text(
                     stringResource(Res.string.hashes_cached_fmt, cachedCount, hashes.size),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
                 )
                 if (lastRefreshed.isNotEmpty()) {
                     Text(
                         stringResource(Res.string.hashes_refreshed_fmt, lastRefreshed),
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
@@ -134,14 +135,14 @@ fun SpotifyHashInspectorSection() {
                     if (isRefreshing) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = AccentColor,
+                            color = MaterialTheme.colorScheme.primary,
                             strokeWidth = 2.dp
                         )
                     } else {
                         Icon(
                             Icons.Default.Refresh,
                             contentDescription = stringResource(Res.string.cd_refresh_hashes),
-                            tint = AccentColor
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -149,7 +150,7 @@ fun SpotifyHashInspectorSection() {
                 TextButton(onClick = { expanded = !expanded }) {
                     Text(
                         if (expanded) "Hide" else "Show",
-                        color = AccentColor,
+                        color = MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp
                     )
                 }
@@ -166,7 +167,7 @@ fun SpotifyHashInspectorSection() {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         stringResource(Res.string.hashes_none),
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
                 } else {
@@ -204,7 +205,7 @@ private fun HashEntryRow(operationName: String, hash: String) {
     ) {
         Text(
             operationName,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 12.sp,
             modifier = Modifier.weight(1f)
         )
@@ -213,13 +214,13 @@ private fun HashEntryRow(operationName: String, hash: String) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF2A2A2A))
-                    .border(1.dp, AccentColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     displayHash,
-                    color = AccentColor,
+                    color = MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
@@ -229,13 +230,13 @@ private fun HashEntryRow(operationName: String, hash: String) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF2A2A2A))
-                    .border(1.dp, Color(0xFFEF5350).copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     "missing",
-                    color = Color(0xFFEF5350),
+                    color = MaterialTheme.colorScheme.error,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1

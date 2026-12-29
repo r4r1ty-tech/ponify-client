@@ -1,0 +1,9 @@
+{
+  "server_url": "https://player.r4r1ty.fun",
+  "device_id": "linux-laptop",
+  "library_root": "~/Music/Spotik",
+  "token_file": "~/.config/spotik/token",
+  "auto_download": false,
+  "fetcher_path": "~/.local/bin/spotik-fetcher",
+  "state": "~/.local/state/spotik"
+}

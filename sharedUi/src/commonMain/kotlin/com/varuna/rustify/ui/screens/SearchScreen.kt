@@ -3,8 +3,6 @@ package com.varuna.rustify.ui.screens
 import androidx.compose.ui.focus.onFocusChanged
 import com.varuna.rustify.ui.components.rowClickable
 import com.varuna.rustify.util.Recent
-import com.varuna.rustify.ui.theme.AppBackground
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,8 +101,8 @@ fun SearchScreen(
     onMinigames: () -> Unit = {},
     currentTrackId: String?
 ) {
-    val darkBackground = AppBackground
-    val spotifyGreen = AccentColor
+    val darkBackground = MaterialTheme.colorScheme.surface
+    val spotifyGreen = MaterialTheme.colorScheme.primary
     val platform = com.varuna.rustify.ui.LocalAppPlatform.current
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
@@ -203,20 +201,20 @@ fun SearchScreen(
                     .onFocusChanged { typing = it.isFocused }
                     .clip(RoundedCornerShape(24.dp)),
                 placeholder = {
-                    Text(stringResource(Res.string.search_placeholder), color = Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(Res.string.search_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.nav_search), tint = Color.White)
+                    Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.nav_search), tint = MaterialTheme.colorScheme.onSurface)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = ::emptySearch) {
-                            Icon(Icons.Default.Clear, contentDescription = stringResource(Res.string.downloads_clear), tint = Color.White)
+                            Icon(Icons.Default.Clear, contentDescription = stringResource(Res.string.downloads_clear), tint = MaterialTheme.colorScheme.onSurface)
                         }
                     } else {
                         Row {
                         IconButton(onClick = onWhatSong) {
-                            Icon(Icons.Default.Mic, contentDescription = stringResource(Res.string.what_song), tint = Color.White)
+                            Icon(Icons.Default.Mic, contentDescription = stringResource(Res.string.what_song), tint = MaterialTheme.colorScheme.onSurface)
                         }
                         // Paste a Spotify link from the clipboard and navigate to it rather than playing a stub.
                         IconButton(onClick = {
@@ -237,14 +235,14 @@ fun SearchScreen(
                                 else -> platform.toast(Res.string.paste_no_spotify_link)
                             }
                         }) {
-                            Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.cd_paste_link), tint = Color.White)
+                            Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.cd_paste_link), tint = MaterialTheme.colorScheme.onSurface)
                         }
                         }
                     }
                 },
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFF242424),
-                    unfocusedContainerColor = Color(0xFF242424),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     cursorColor = spotifyGreen
@@ -277,13 +275,13 @@ fun SearchScreen(
                     }
                     
                     Surface(
-                        color = if (isSelected) spotifyGreen else Color(0xFF2A2A2A),
+                        color = if (isSelected) spotifyGreen else MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.clickable { activeFilter = filter }
                     ) {
                         Text(
                             text = filterName,
-                            color = if (isSelected) Color.Black else Color.White,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
@@ -385,7 +383,7 @@ fun SearchScreen(
                                     enableDismissFromEndToStart = false,
                                     backgroundContent = {
                                         val color by androidx.compose.animation.animateColorAsState(
-                                            if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) AccentColor else Color.Transparent,
+                                            if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) MaterialTheme.colorScheme.primary else Color.Transparent,
                                             animationSpec = androidx.compose.animation.core.tween(300),
                                             label = "SwipeBackgroundColor"
                                         )
@@ -400,7 +398,7 @@ fun SearchScreen(
                                                 Icon(
                                                     imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                                                     contentDescription = stringResource(Res.string.track_menu_add_queue),
-                                                    tint = Color.White
+                                                    tint = MaterialTheme.colorScheme.onSurface
                                                 )
                                             }
                                         }
@@ -424,7 +422,7 @@ fun SearchScreen(
                                             onMoreClick = {
                                                 selectedTrackForMenu = track
                                             },
-                                            modifier = Modifier.background(AppBackground)
+                                            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
                                         )
                                     }
                                 )
@@ -504,7 +502,7 @@ private fun SectionHeader(title: String) {
         text = title,
         style = MaterialTheme.typography.titleLarge.copy(
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = MaterialTheme.colorScheme.onSurface
         ),
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
     )
@@ -534,7 +532,7 @@ fun SearchResultRow(
             modifier = Modifier
                 .size(56.dp)
                 .clip(if (isCircle) RoundedCornerShape(28.dp) else RoundedCornerShape(4.dp)),
-            color = Color.DarkGray
+            color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             if (!imageUrl.isNullOrEmpty()) {
                 AsyncImage(
@@ -550,7 +548,7 @@ fun SearchResultRow(
                 ) {
                     Text(
                         text = title.take(1).uppercase(),
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -562,7 +560,7 @@ fun SearchResultRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isCurrentTrack) AccentColor else Color.White,
+                color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -570,7 +568,7 @@ fun SearchResultRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.LightGray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -592,7 +590,7 @@ fun SearchResultRow(
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = stringResource(Res.string.cd_more_options),
-                    tint = Color.LightGray
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

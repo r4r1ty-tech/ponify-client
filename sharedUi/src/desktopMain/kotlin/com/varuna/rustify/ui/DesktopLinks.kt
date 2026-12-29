@@ -2,6 +2,7 @@
 package com.varuna.rustify.ui
 
 import com.varuna.rustify.platform.DesktopStores
+import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.platform.Log
 import com.varuna.rustify.ui.resources.Res
 import com.varuna.rustify.ui.resources.desktop_link_not_understood
@@ -45,6 +46,8 @@ object DesktopLinks {
      * are not links and are ignored without a word.
      */
     fun offer(raw: String): Boolean {
+        // Spotik P0: no upstream deep links or wrappers are handled.
+        if (SpotikMode.ENABLED) return false
         val text = raw.trim()
         if (text.isEmpty() || text.startsWith("-")) return false
         val token = runCatching { LinkTarget.tokenOf(text, wrapperHosts()) }
@@ -71,6 +74,7 @@ object DesktopLinks {
      * support neither action and start a second process instead ([SingleInstance]).
      */
     fun installSystemHandlers() {
+        if (SpotikMode.ENABLED) return
         runCatching {
             if (!Desktop.isDesktopSupported()) return
             val desktop = Desktop.getDesktop()

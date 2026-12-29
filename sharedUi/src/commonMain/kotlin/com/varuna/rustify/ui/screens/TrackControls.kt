@@ -1,6 +1,10 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import com.varuna.rustify.ui.theme.SpotikSymbols
+
+import com.varuna.rustify.ui.theme.SpotikSymbol
+
+
 import com.varuna.rustify.bridge.TrackRef
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -164,7 +168,7 @@ fun TrackScreenControls(
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
                     .height(2.dp),
-                color = AccentColor,
+                color = MaterialTheme.colorScheme.primary,
                 trackColor = Color.Transparent
             )
         } else {
@@ -182,7 +186,7 @@ fun TrackScreenControls(
                 Text(
                     text = track.name,
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     modifier = Modifier.fillMaxWidth().bouncingMarquee()
                 )
@@ -193,7 +197,7 @@ fun TrackScreenControls(
                 Text(
                     text = onAir.ifEmpty { track.artists.joinToString(", ") { it.name } },
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (leads || onAir.isNotEmpty()) AccentColor else Color.White,
+                    color = if (leads || onAir.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth().bouncingMarquee().run {
                         if (onAir.isNotEmpty()) clickable(onClickLabel = stringResource(Res.string.feed_on_air)) { onSearch(onAir) }
                         else if (leads) clickable {
@@ -238,7 +242,7 @@ fun TrackScreenControls(
         Text(
             text = track.album?.name ?: "",
             style = MaterialTheme.typography.bodyLarge,
-            color = Color.LightGray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             modifier = Modifier.fillMaxWidth().bouncingMarquee().clickable {
                 track.album?.let {
@@ -280,7 +284,7 @@ fun TrackScreenControls(
                         imageVector = Icons.AutoMirrored.Filled.CallSplit,
                         contentDescription = stringResource(Res.string.track_menu_view_youtube),
                         // Green when the current track is playing from a local file (local match).
-                        tint = if (isCurrentTrack && playerState.isLocalSource) AccentColor else Color.White,
+                        tint = if (isCurrentTrack && playerState.isLocalSource) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -295,7 +299,7 @@ fun TrackScreenControls(
                     Icon(
                         imageVector = Icons.Default.Radio,
                         contentDescription = stringResource(Res.string.home_dj),
-                        tint = AccentColor,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -304,7 +308,7 @@ fun TrackScreenControls(
             // Shuffle / Repeat Mode Button
             IconButton(onClick = { audioPlayerService.cyclePlaybackMode() }, modifier = ctlMod) {
                 val icon = if (playerState.isRepeat) Icons.Default.Repeat else Icons.Default.Shuffle
-                val tint = if (playerState.isShuffle || playerState.isRepeat) AccentColor else Color.White
+                val tint = if (playerState.isShuffle || playerState.isRepeat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 Icon(
                     imageVector = icon,
                     contentDescription = stringResource(Res.string.cd_playback_mode),
@@ -319,11 +323,11 @@ fun TrackScreenControls(
                 onClick = { audioPlayerService.skipToPrevious() },
                 enabled = hasPrevious
             ) {
-                Icon(
-                    imageVector = Icons.Default.SkipPrevious,
-                    contentDescription = stringResource(Res.string.widget_previous),
-                    tint = if (hasPrevious) Color.White else Color.Gray,
-                    modifier = Modifier.size(36.dp)
+                SpotikSymbol(
+                    SpotikSymbols.SkipPrevious,
+                    stringResource(Res.string.widget_previous),
+                    tint = if (hasPrevious) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = 36.dp,
                 )
             }
             } // End Left Group
@@ -351,7 +355,7 @@ fun TrackScreenControls(
                             }
                         },
                     shape = CircleShape,
-                    color = if (isBuffering) AccentColor.copy(alpha = 0.4f) else AccentColor
+                    color = if (isBuffering) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.primary
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -360,15 +364,15 @@ fun TrackScreenControls(
                         if (isBuffering) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(32.dp),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 strokeWidth = 3.dp
                             )
                         } else {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color.Black,
-                                modifier = Modifier.size(40.dp)
+                            SpotikSymbol(
+                                if (isPlaying) SpotikSymbols.Pause else SpotikSymbols.PlayArrow,
+                                if (isPlaying) "Pause" else "Play",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                size = 40.dp,
                             )
                         }
                     }
@@ -376,11 +380,12 @@ fun TrackScreenControls(
 
                 // Buffer progress arc drawn OVER the circle
                 if (isBuffering && bufferPercent in 1..99) {
+                    val bufferArcColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
                     Canvas(modifier = Modifier.size(80.dp)) {
                         val strokeWidth = 4.dp.toPx()
                         val sweepAngle = (bufferPercent / 100f) * 360f
                         drawArc(
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = bufferArcColor,
                             startAngle = -90f,
                             sweepAngle = sweepAngle,
                             useCenter = false,
@@ -405,11 +410,11 @@ fun TrackScreenControls(
                 onClick = { audioPlayerService.skipToNext() },
                 enabled = hasNext
             ) {
-                Icon(
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = stringResource(Res.string.widget_next),
-                    tint = if (hasNext) Color.White else Color.Gray,
-                    modifier = Modifier.size(36.dp)
+                SpotikSymbol(
+                    SpotikSymbols.SkipNext,
+                    stringResource(Res.string.widget_next),
+                    tint = if (hasNext) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = 36.dp,
                 )
             }
 
@@ -418,7 +423,7 @@ fun TrackScreenControls(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
                     contentDescription = stringResource(Res.string.cd_view_queue),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(32.dp)
                 )
             }
@@ -428,7 +433,7 @@ fun TrackScreenControls(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Subject,
                     contentDescription = stringResource(Res.string.cd_lyrics),
-                    tint = if (showLyrics) AccentColor else Color.White,
+                    tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -443,14 +448,14 @@ fun TrackScreenControls(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFFCC2200).copy(alpha = 0.85f))
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f))
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = playerState.errorMessage.ifBlank { stringResource(Res.string.track_menu_url_not_found) },
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
@@ -464,7 +469,7 @@ fun TrackScreenControls(
                         audioPlayerService.retryCurrentTrack(fallbackTrackId = track.id)
                     }
                 }) {
-                    Text(stringResource(Res.string.general_retry), color = Color.White, fontSize = 12.sp)
+                    Text(stringResource(Res.string.general_retry), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                 }
             }
         }
@@ -477,7 +482,7 @@ fun TrackScreenControls(
                     onClick = { browsingLyrics = false },
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Text(stringResource(Res.string.lyrics_follow_resume), color = AccentColor, fontSize = 13.sp)
+                    Text(stringResource(Res.string.lyrics_follow_resume), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                 }
             }
             var timing by remember(track.id) { mutableStateOf(false) }
@@ -523,7 +528,7 @@ fun TrackCoverSimple(
             .size(size)
             .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
             .clip(RoundedCornerShape(12.dp)),
-        color = Color.DarkGray
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         if (!imgUrl.isNullOrEmpty()) {
             AsyncImage(
@@ -533,7 +538,7 @@ fun TrackCoverSimple(
                 contentScale = ContentScale.Crop
             )
         } else {
-            Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.Gray, modifier = Modifier.padding(size * 0.3f))
+            Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(size * 0.3f))
         }
     }
 }

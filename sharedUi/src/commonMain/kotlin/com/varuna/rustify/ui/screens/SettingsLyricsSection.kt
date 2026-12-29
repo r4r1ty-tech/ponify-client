@@ -1,7 +1,8 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsLyricsSection.kt
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Column
@@ -79,7 +80,7 @@ private fun ReorderableLyricsList(
                 Row(
                     modifier = Modifier.fillMaxWidth().height(56.dp)
                         .graphicsLayer { translationY = if (isDragging) dragOffset else 0f }
-                        .background(if (isDragging) Color(0xFF2A2A2A) else Color.Transparent)
+                        .background(if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .pointerInput(entry.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { draggingIndex = currentIndex; dragOffset = 0f },
@@ -102,16 +103,16 @@ private fun ReorderableLyricsList(
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.DragHandle, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
                     val nameRes = lyricsProviderNameRes(entry.id)
                     Text(
                         if (nameRes != null) stringResource(nameRes) else entry.id,
-                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+                        color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
                     )
                     Switch(checked = entry.enabled, onCheckedChange = { checked ->
                         val mutable = order.toMutableList(); mutable[currentIndex] = entry.copy(enabled = checked); order = mutable; onOrderChanged(order)
-                    }, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentColor))
+                    }, colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onSurface, checkedTrackColor = MaterialTheme.colorScheme.primary))
                 }
             }
         }

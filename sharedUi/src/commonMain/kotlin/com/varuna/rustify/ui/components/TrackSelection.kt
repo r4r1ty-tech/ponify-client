@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.components
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +40,6 @@ import com.varuna.rustify.ui.LocalAppServices
 import com.varuna.rustify.ui.download
 import com.varuna.rustify.ui.rememberNotificationPermissionRequest
 import com.varuna.rustify.ui.resources.*
-import com.varuna.rustify.ui.theme.AccentColor
 import com.varuna.rustify.ui.toast
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -76,9 +77,9 @@ fun SelectionBar(spotifyRepo: SpotifyRepository, player: PlayerController) {
     val folder = platform.prefs("rustify_settings").getString("download_directory")
 
     if (picking) PlaylistPicker(tracks, spotifyRepo, onDismiss = { picking = false }, onAdded = TrackSelection::clear)
-    Row(Modifier.fillMaxWidth().background(Color(0xFF242424)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Action(Icons.Default.Close, stringResource(Res.string.cancel), TrackSelection::clear)
-        Text(stringResource(Res.string.selected_count, tracks.size), Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(stringResource(Res.string.selected_count, tracks.size), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Action(Icons.Default.PlayArrow, stringResource(Res.string.tile_play)) {
             player.loadPlaylist(tracks)
             TrackSelection.clear()
@@ -105,7 +106,7 @@ fun SelectionBar(spotifyRepo: SpotifyRepository, player: PlayerController) {
 
 @Composable
 private fun Action(icon: ImageVector, name: String, onClick: () -> Unit) =
-    IconButton(onClick) { Icon(icon, name, tint = if (icon == Icons.Default.PlayArrow) AccentColor else Color.White) }
+    IconButton(onClick) { Icon(icon, name, tint = if (icon == Icons.Default.PlayArrow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
 
 /** Likes what is not liked yet, each song where its own heart button does. */
 private suspend fun likeAll(tracks: List<FullTrack>, spotifyRepo: SpotifyRepository, ytm: YtMusicRepository) {

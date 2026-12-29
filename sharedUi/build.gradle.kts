@@ -187,6 +187,7 @@ if (rootProject.findProject(":desktopApp") != null) {
     tasks.matching { it.name == "desktopTest" }.configureEach {
         dependsOn(":desktopApp:buildRustCoreDesktop")
         (this as Test).systemProperty("java.library.path", rootProject.file("core_engine/target/desktop/release").absolutePath)
+        (this as Test).systemProperty("spotik.repoRoot", rootProject.projectDir.absolutePath)
     }
 }
 

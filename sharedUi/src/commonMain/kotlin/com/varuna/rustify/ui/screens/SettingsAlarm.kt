@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +60,7 @@ internal fun AlarmSettings() {
     if (picking) {
         val picker = rememberTimePickerState(alarm.at / 60, alarm.at % 60, is24Hour = true)
         AlertDialog(
-            onDismissRequest = { picking = false }, containerColor = Color(0xFF1E1E1E),
+            onDismissRequest = { picking = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer,
             text = { TimeInput(picker) },
             confirmButton = { TextButton(onClick = { picking = false; set(alarm.copy(on = true, at = picker.hour * 60 + picker.minute)) }) { Text(stringResource(Res.string.ok)) } },
             dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(Res.string.cancel)) } },
@@ -70,7 +72,7 @@ internal fun AlarmSettings() {
             FilterChip(selected = alarm.days and bit != 0, onClick = { set(alarm.copy(days = alarm.days xor bit)) }, label = { Text(weekdayName(day).take(3)) })
         }
     }
-    Text(stringResource(Res.string.alarm_wakes_with), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+    Text(stringResource(Res.string.alarm_wakes_with), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(selected = alarm.station == null, onClick = { set(alarm.copy(station = null)) }, label = { Text(stringResource(Res.string.alarm_last)) })
         // The one chosen stays on offer after it is no longer followed.
@@ -80,7 +82,7 @@ internal fun AlarmSettings() {
     }
     if (services.alarmSetsVolume()) {
         var volume by remember(alarm.volume) { mutableFloatStateOf(alarm.volume.toFloat()) }
-        Text(stringResource(Res.string.alarm_volume, volume.toInt()), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(Res.string.alarm_volume, volume.toInt()), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
         Slider(volume, { volume = it }, Modifier.fillMaxWidth(), valueRange = 10f..100f, onValueChangeFinished = { set(alarm.copy(volume = volume.toInt())) })
     }
 }

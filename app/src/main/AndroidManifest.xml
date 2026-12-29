@@ -175,37 +175,7 @@
                 <data android:pathPrefix="/watch" />
             </intent-filter>
 
-            <!-- Verifiable Rustify wrapper App Links.
-                 Each host MUST serve https://<host>/.well-known/assetlinks.json with the signature's
-                 SHA-256 fingerprint. Without that JSON, autoVerify simply does not verify.
-                 The host is fixed at build time (not runtime).
-                 Hosts are kept in sync with util/AppLinksHosts.kt — add/remove in both places. -->
-
-            <!-- rustify-music.github.io (project organization) -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="rustify-music.github.io" android:pathPrefix="/r" />
-            </intent-filter>
-
-            <!-- pablosoage.github.io (maintainer's personal domain) -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="pablosoage.github.io" android:pathPrefix="/r" />
-            </intent-filter>
-
-            <!-- Fallback without strong verification (any app can claim the scheme).
-                 Registers rustify:// so the extractDeepLink branch is reachable. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="rustify" />
-            </intent-filter>
-
+            <!-- Spotik Linux P0: upstream Rustify wrapper App Links and rustify:// scheme removed. -->
             <!-- Share Target: intercept shared Spotify links from other apps -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -312,32 +282,11 @@
             </intent-filter>
         </service>
 
-        <!-- AppAuth OAuth redirect. Uses an HTTPS App Link on our already-verified
-             domain (same host as the /r/ share links) so the OAuth client is NOT tied to the APK
-             signing certificate; one client works on any build. Requires an assetlinks.json on the
-             host and https://rustify-music.github.io/oauth2redirect to exist (a blank page is fine).
-             tools:node="replace" overrides AppAuth's default custom-scheme intent-filter. -->
+        <!-- Spotik Linux P0: upstream Drive/AppAuth redirect App Links removed; Drive is hidden/disabled. -->
         <activity
             android:name="net.openid.appauth.RedirectUriReceiverActivity"
-            android:exported="true"
-            tools:node="replace">
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https"
-                    android:host="rustify-music.github.io"
-                    android:pathPrefix="/oauth2redirect" />
-            </intent-filter>
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https"
-                    android:host="pablosoage.github.io"
-                    android:pathPrefix="/oauth2redirect" />
-            </intent-filter>
-        </activity>
+            android:exported="false"
+            tools:node="replace" />
 
         <!-- FileProvider that exposes local cover art (filesDir/covers) to other processes (e.g. the
              Android Auto renderer, which runs in its own process and can't read our private storage via

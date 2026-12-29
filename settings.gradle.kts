@@ -39,4 +39,6 @@ include(":wear")
 // and configured by every build that includes it, and building the APK must not depend on that.
 if (providers.gradleProperty("rustify.desktop").orNull.toBoolean()) {
     include(":desktopApp")
+    // Spotik sync core (spike T11R): JVM module, planned as KMP shared with PixelPlayer.
+    include(":spotik-core")
 }
