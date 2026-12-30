@@ -29,6 +29,8 @@ data class AudioTags(
     val format: String,
     val label: String? = null,
     val lyrics: String? = null,
+    /** LRC text from SYNCEDLYRICS or an LRC-formatted LYRICS/USLT tag (plain lyrics kept as-is). */
+    val syncedLyrics: String? = null,
 )
 
 class AudioParseException(message: String) : Exception(message)
@@ -233,6 +235,11 @@ object AudioMetadataParser {
                             description.equals("UNSYNCEDLYRICS", ignoreCase = true)) && value.isNotBlank()
                     ) {
                         out += "lyrics" to value
+                    }
+                    if ((description.equals("SYNCEDLYRICS", ignoreCase = true) ||
+                            description.equals("SYNCED_LYRICS", ignoreCase = true)) && value.isNotBlank()
+                    ) {
+                        out += "syncedlyrics" to value
                     }
                     if ((description.equals("LABEL", ignoreCase = true) ||
                             description.equals("ORGANIZATION", ignoreCase = true)) && value.isNotBlank()
@@ -440,7 +447,7 @@ object AudioMetadataParser {
         for ((rawKey, value) in rawComments) {
             val key = rawKey.trim().uppercase().replace("-", "").replace("_", "").replace(" ", "")
             if (key.isEmpty()) continue
-            val clean = if (key == "LYRICS" || key == "UNSYNCEDLYRICS") {
+            val clean = if (key == "LYRICS" || key == "UNSYNCEDLYRICS" || key == "SYNCEDLYRICS") {
                 value.trim { it == '\u0000' || it == '\uFEFF' }.trim()
             } else {
                 oneLine(value)
@@ -461,6 +468,8 @@ object AudioMetadataParser {
         val date = first("DATE", "YEAR")?.take(32)
         val label = first("LABEL", "ORGANIZATION", "PUBLISHER")
         val lyrics = first("LYRICS", "UNSYNCEDLYRICS")
+        // Plain lyrics are kept untouched; LRC-formatted LYRICS/USLT is copied into syncedLyrics too.
+        val syncedLyrics = first("SYNCEDLYRICS") ?: lyrics?.takeIf { looksLikeLrc(it) }
         return AudioTags(
             title = title,
             artists = if (artists.isNotEmpty()) artists else listOfNotNull(albumArtist?.takeIf { it.isNotBlank() }),
@@ -474,8 +483,12 @@ object AudioMetadataParser {
             format = format,
             label = label,
             lyrics = lyrics,
+            syncedLyrics = syncedLyrics,
         )
     }
+
+    private val lrcStampRegex = Regex("""\[\d{1,3}:\d{2}""")
+    private fun looksLikeLrc(text: String): Boolean = lrcStampRegex.containsMatchIn(text)
 
     private fun parseVorbisComment(bytes: ByteArray, offset: Int, length: Int): List<Pair<String, String>> {
         if (length < 8) return emptyList()

@@ -1,7 +1,6 @@
 package com.varuna.rustify.spotik.core
 
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -41,8 +40,10 @@ data class ScannedAudio(
     val discNoKnown: Boolean,
     val label: String? = null,
     val lyrics: String? = null,
+    val syncedLyrics: String? = null,
     val labelKnown: Boolean = false,
     val lyricsKnown: Boolean = false,
+    val syncedLyricsKnown: Boolean = false,
 )
 
 data class TombstoneFile(val trackId: String, val relPath: String, val previous: LocalTrackRow?)
@@ -181,8 +182,8 @@ class SpotikScanner(
                     trackNo = tags.trackNo, discNo = tags.discNo,
                     fromCache = false, titleKnown = true, artistsKnown = true, albumKnown = true,
                     albumArtistKnown = true, releaseDateKnown = true, trackNoKnown = true, discNoKnown = true,
-                    label = tags.label, lyrics = tags.lyrics,
-                    labelKnown = true, lyricsKnown = true,
+                    label = tags.label, lyrics = tags.lyrics, syncedLyrics = tags.syncedLyrics,
+                    labelKnown = true, lyricsKnown = true, syncedLyricsKnown = true,
                 )
                 parsed += abs to audio
             } catch (e: Exception) {
@@ -514,6 +515,7 @@ class SpotikScanner(
             audio.discNo?.takeIf { it in 0..10000 }?.let { put("disc_no", it) }
             if (audio.labelKnown) cleanLabel(audio.label)?.let { put("label", it) }
             if (audio.lyricsKnown) cleanLyrics(audio.lyrics)?.let { put("lyrics", it) }
+            if (audio.syncedLyricsKnown) cleanLyrics(audio.syncedLyrics)?.let { put("synced_lyrics", it) }
             put("path", rel)
             put("format", audio.format)
             put("size_bytes", audio.sizeBytes.coerceAtLeast(0L))
@@ -536,17 +538,20 @@ class SpotikScanner(
             if (known.sizeBytes != audio.sizeBytes) put("size_bytes", audio.sizeBytes)
             if (known.sha256 != audio.sha256) put("sha256", audio.sha256)
             if (audio.durationMs != null && known.durationMs != audio.durationMs) put("duration_ms", audio.durationMs)
+            // Manifest metadata (lyrics/synced_lyrics/label) must never be cleared by a local
+            // file that simply has no such tag: include the field only when the file carries a
+            // non-empty value and it differs from the known one. Missing tags = key absent.
             if (audio.lyricsKnown) {
                 val next = cleanLyrics(audio.lyrics)
-                if (next != known.lyrics) {
-                    if (next == null) put("lyrics", JsonNull) else put("lyrics", next)
-                }
+                if (next != null && next != known.lyrics) put("lyrics", next)
+            }
+            if (audio.syncedLyricsKnown) {
+                val next = cleanLyrics(audio.syncedLyrics)
+                if (next != null && next != known.syncedLyrics) put("synced_lyrics", next)
             }
             if (audio.labelKnown) {
                 val next = cleanLabel(audio.label)
-                if (next.orEmpty() != known.label.orEmpty()) {
-                    if (next == null) put("label", "") else put("label", next)
-                }
+                if (next != null && next != known.label.orEmpty()) put("label", next)
             }
         }
         if (SpotikValidation.hasSecretKey(fields)) return buildJsonObject { }
@@ -616,11 +621,13 @@ class SpotikScanner(
         fun normalizeKeyForMatch(key: String): String = key.trim().lowercase(Locale.ROOT)
 
         fun matchesKey(trackId: String?, isrc: String?, key: String): Boolean {
-            val k = key.trim()
-            if (k.isEmpty()) return false
-            if (trackId != null && (trackId == k || trackId.equals("trk_$k", ignoreCase = true))) return true
-            if (isrc != null && isrc.equals(k, ignoreCase = true)) return true
-            if (trackId != null && trackId.removePrefix("trk_").equals(k, ignoreCase = true)) return true
+            for (part in key.split(',')) {
+                val k = part.trim()
+                if (k.isEmpty()) continue
+                if (trackId != null && (trackId == k || trackId.equals("trk_$k", ignoreCase = true))) return true
+                if (isrc != null && isrc.equals(k, ignoreCase = true)) return true
+                if (trackId != null && trackId.removePrefix("trk_").equals(k, ignoreCase = true)) return true
+            }
             return false
         }
 

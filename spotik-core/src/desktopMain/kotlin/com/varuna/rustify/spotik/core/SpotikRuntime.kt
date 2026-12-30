@@ -45,6 +45,12 @@ data class RuntimeOptions(
     val databasePath: Path? = null,
     val trashDir: Path? = null,
     val playlistsDir: Path? = null,
+    /** Optional listener for each raw stdout line from the fetcher process (progress UI). */
+    val onFetcherLine: ((String) -> Unit)? = null,
+    /** Optional listener for the started fetcher process (null when it ends); used by Cancel. */
+    val onFetcherProcess: ((Process?) -> Unit)? = null,
+    /** Checked before/just after starting fetcher and while waiting; true aborts the fetcher phase. */
+    val cancelRequested: () -> Boolean = { false },
 )
 
 fun defaultRuntimePaths(config: SpotikConfig, options: RuntimeOptions = RuntimeOptions()): RuntimePaths {
@@ -489,7 +495,12 @@ class SpotikSyncRunner(
     }
 
     private fun runFetcherPhase(store: SqliteSpotikStore): Int {
-        val exe = options.fetcherPath ?: config.fetcherPath ?: "ponify-fetcher"
+        val rawExe = options.fetcherPath ?: config.fetcherPath ?: "ponify-fetcher"
+        val exe = SpotikConfigLoader.expandFetcherPath(rawExe)
+        if (options.cancelRequested()) {
+            log("fetcher_cancelled before start")
+            return 130
+        }
         val snapshotPath = paths.stateDir.resolve("fetcher-snapshot.json")
         return try {
             Files.createDirectories(paths.stateDir)
@@ -508,6 +519,10 @@ class SpotikSyncRunner(
             )
             options.only?.let { command += listOf("--only", it) }
             log("fetcher_run only=${options.only ?: "-"}")
+            if (options.cancelRequested()) {
+                log("fetcher_cancelled before start")
+                return 130
+            }
             val pb = ProcessBuilder(command)
             pb.directory(config.libraryRoot.toFile().takeIf { it.isDirectory } ?: paths.stateDir.toFile())
             pb.environment().remove("PONIFY_TOKEN")
@@ -518,26 +533,36 @@ class SpotikSyncRunner(
                 log("warn fetcher_start_failed ${e.javaClass.simpleName}: ${e.message}")
                 return 1
             }
-            process.outputStream.close()
-            Thread {
-                runCatching {
-                    BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { reader ->
-                        while (true) {
-                            val line = reader.readLine() ?: break
-                            log("fetcher ${line.take(1000)}")
+            options.onFetcherProcess?.invoke(process)
+            if (options.cancelRequested()) {
+                runCatching { process.destroy() }
+            }
+            try {
+                process.outputStream.close()
+                Thread {
+                    runCatching {
+                        BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { reader ->
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                runCatching { options.onFetcherLine?.invoke(line) }
+                                log("fetcher ${line.take(1000)}")
+                            }
                         }
                     }
+                }.apply { isDaemon = true; start() }
+                val finished = process.waitFor(300, TimeUnit.SECONDS)
+                if (!finished) {
+                    process.destroyForcibly()
+                    log("warn fetcher_timeout")
+                    return 1
                 }
-            }.apply { isDaemon = true; start() }
-            val finished = process.waitFor(300, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroyForcibly()
-                log("warn fetcher_timeout")
-                return 1
+                val code = process.exitValue()
+                log("fetcher_exit code=$code")
+                runCatching { options.onFetcherLine?.invoke("fetcher_exit code=$code") }
+                code
+            } finally {
+                options.onFetcherProcess?.invoke(null)
             }
-            val code = process.exitValue()
-            log("fetcher_exit code=$code")
-            code
         } catch (e: Exception) {
             log("warn fetcher_failed ${e.javaClass.simpleName}: ${e.message}")
             1

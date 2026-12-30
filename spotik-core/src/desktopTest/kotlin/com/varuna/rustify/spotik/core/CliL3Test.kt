@@ -184,6 +184,25 @@ class CliL3Test {
         assertTrue(cfg.autoDownload)
         assertEquals("/usr/local/bin/ponify-fetcher", cfg.fetcherPath)
         assertEquals(java.nio.file.Paths.get(System.getProperty("user.home"), "state/ponify"), cfg.stateDir)
+        val homeFetcher = SpotikConfigLoader.resolve(
+            SpotikConfigFile(
+                serverUrl = "http://127.0.0.1:8787", deviceId = "linux-laptop",
+                libraryRoot = "/lib", fetcherPath = "~/.local/bin/ponify-fetcher",
+            ),
+            cfgPath,
+        )
+        assertEquals(
+            java.nio.file.Paths.get(System.getProperty("user.home"), ".local/bin/ponify-fetcher").toString(),
+            homeFetcher.fetcherPath,
+        )
+        val bareFetcher = SpotikConfigLoader.resolve(
+            SpotikConfigFile(
+                serverUrl = "http://127.0.0.1:8787", deviceId = "linux-laptop",
+                libraryRoot = "/lib", fetcherPath = "ponify-fetcher",
+            ),
+            cfgPath,
+        )
+        assertEquals("ponify-fetcher", bareFetcher.fetcherPath)
 
         assertFailsWith<ConfigException> { SpotikConfigLoader.resolve(SpotikConfigFile(), null) }
         assertFailsWith<ConfigException> { SpotikConfigLoader.resolve(SpotikConfigFile(serverUrl = "http://example.com", deviceId = "d"), null) }

@@ -41,6 +41,7 @@ object TestAudio {
         sampleRate: Int = 44100,
         label: String? = null,
         lyrics: String? = null,
+        syncedLyrics: String? = null,
     ): Path {
         path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         val comments = ArrayList<Pair<String, String>>()
@@ -50,6 +51,7 @@ object TestAudio {
         if (album != null) comments += "ALBUM" to album
         if (label != null) comments += "LABEL" to label
         if (lyrics != null) comments += "LYRICS" to lyrics
+        if (syncedLyrics != null) comments += "SYNCEDLYRICS" to syncedLyrics
         comments += "TRACKNUMBER" to "3"
         val totalSamples = durationMs * sampleRate / 1000
         val streamInfo = ByteArray(34)
@@ -103,6 +105,7 @@ object TestAudio {
         preSkip: Int = 312,
         label: String? = null,
         lyrics: String? = null,
+        syncedLyrics: String? = null,
     ): Path {
         path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         val serial = 0x1234
@@ -122,6 +125,7 @@ object TestAudio {
         if (album != null) comments += "ALBUM" to album
         if (label != null) comments += "LABEL" to label
         if (lyrics != null) comments += "LYRICS" to lyrics
+        if (syncedLyrics != null) comments += "SYNCEDLYRICS" to syncedLyrics
         val tagsPayload = ByteArrayOutputStream().apply {
             write("OpusTags".toByteArray(Charsets.US_ASCII))
             write(vorbisComments(comments))
@@ -150,6 +154,9 @@ object TestAudio {
         lyrics: String? = null,
         lyricsAsTxxx: Boolean = false,
         lyricsTxxxDescription: String = "USLT",
+        syncedLyrics: String? = null,
+        syncedLyricsAsTxxx: Boolean = true,
+        syncedTxxxDescription: String = "SYNCEDLYRICS",
     ): Path {
         path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         fun frame(id: String, text: String): ByteArray {
@@ -190,6 +197,24 @@ object TestAudio {
             if (isrc != null) write(frame("TSRC", isrc))
             if (txxxIsrc != null) write(txxx(txxxDescription, txxxIsrc))
             if (label != null) write(frame("TPUB", label))
+            if (syncedLyrics != null) {
+                if (syncedLyricsAsTxxx) write(txxx(syncedTxxxDescription, syncedLyrics))
+                else {
+                    val body = ByteArrayOutputStream().apply {
+                        write(3)
+                        write("eng".toByteArray(Charsets.ISO_8859_1))
+                        write(0)
+                        write(syncedLyrics.toByteArray(Charsets.UTF_8))
+                    }.toByteArray()
+                    val out = ByteArrayOutputStream()
+                    out.write("USLT".toByteArray(Charsets.ISO_8859_1))
+                    val sz = body.size
+                    out.write(byteArrayOf(((sz ushr 24) and 0xFF).toByte(), ((sz ushr 16) and 0xFF).toByte(), ((sz ushr 8) and 0xFF).toByte(), (sz and 0xFF).toByte()))
+                    out.write(0); out.write(0)
+                    out.write(body)
+                    write(out.toByteArray())
+                }
+            }
             if (lyrics != null) {
                 if (lyricsAsTxxx) write(txxx(lyricsTxxxDescription, lyrics))
                 else {

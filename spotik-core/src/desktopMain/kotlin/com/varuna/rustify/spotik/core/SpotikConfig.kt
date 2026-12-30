@@ -49,6 +49,12 @@ object SpotikConfigLoader {
     fun defaultLibraryRoot(): Path =
         Paths.get(System.getProperty("user.home").orEmpty(), "Music", "Ponify")
 
+    /** Expand `~/` for executable paths; bare names stay bare so ProcessBuilder/PATH lookup works. */
+    fun expandFetcherPath(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed == "~" || trimmed.startsWith("~/")) expandPath(trimmed).toString() else trimmed
+    }
+
     fun expandPath(raw: String, baseDir: Path? = null): Path {
         val trimmed = raw.trim()
         val replaced = when {
@@ -108,7 +114,8 @@ object SpotikConfigLoader {
             ?: defaultLibraryRoot()
         val stateDir = stateDirOverride
             ?: file.state?.takeIf { it.isNotBlank() }?.let { expandPath(it, baseDir) }
-        val fetcherPath = fetcherOverride ?: file.fetcherPath?.takeIf { it.isNotBlank() }
+        val fetcherPath = (fetcherOverride ?: file.fetcherPath?.takeIf { it.isNotBlank() })
+            ?.let { expandFetcherPath(it) }
         val interval = file.intervalSeconds?.takeIf { it > 0 }
         return SpotikConfig(
             serverUrl = server,

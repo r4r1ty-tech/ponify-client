@@ -248,11 +248,13 @@ class TrashManager(
         const val TRASH_TTL_MS: Long = 30L * 24 * 60 * 60 * 1000
 
         fun matchesTrackKey(track: Track, key: String): Boolean {
-            val k = key.trim()
-            if (k.isEmpty()) return false
-            if (track.id == k) return true
-            if (track.isrc != null && track.isrc.equals(k, ignoreCase = true)) return true
-            if (k.equals(track.id.removePrefix("trk_"), ignoreCase = true)) return true
+            for (part in key.split(',')) {
+                val k = part.trim()
+                if (k.isEmpty()) continue
+                if (track.id == k) return true
+                if (track.isrc != null && track.isrc.equals(k, ignoreCase = true)) return true
+                if (k.equals(track.id.removePrefix("trk_"), ignoreCase = true)) return true
+            }
             return false
         }
     }

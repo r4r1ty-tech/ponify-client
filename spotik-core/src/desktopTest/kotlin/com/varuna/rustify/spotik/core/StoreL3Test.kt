@@ -46,7 +46,7 @@ class StoreL3Test {
             assertEquals("wal", store.pragmaValue("journal_mode")!!.lowercase())
             assertEquals("5000", store.pragmaValue("busy_timeout"))
             assertEquals(SqliteSpotikStore.CURRENT_SCHEMA_VERSION, store.schemaVersion)
-            assertEquals("3", store.getMeta("schema_version"))
+            assertEquals("4", store.getMeta("schema_version"))
             assertFalse(store.initialized)
             assertEquals(0L, store.cursor)
         }
@@ -55,8 +55,9 @@ class StoreL3Test {
         val cols = columns(db, "local_tracks")
         assertTrue(cols.containsAll(setOf("rel_path", "track_id", "abs_path", "size_bytes", "mtime_ms", "sha256", "format", "duration_ms", "isrc", "updated_at", "state", "missing_scans", "missing_since")))
         assertTrue(columns(db, "tracks").contains("lyrics"), "tracks.lyrics missing")
+        assertTrue(columns(db, "tracks").contains("synced_lyrics"), "tracks.synced_lyrics missing")
         // Reopening an already migrated DB is idempotent.
-        SqliteSpotikStore(db).use { store -> assertEquals(3, store.schemaVersion) }
+        SqliteSpotikStore(db).use { store -> assertEquals(4, store.schemaVersion) }
     }
 
     @Test
@@ -72,7 +73,7 @@ class StoreL3Test {
             }
         }
         SqliteSpotikStore(db).use { store ->
-            assertEquals(3, store.schemaVersion)
+            assertEquals(4, store.schemaVersion)
             store.upsertLocalTrack(LocalTrackRow("a.flac", "trk_A", "/lib/a.flac", 1, 2, "00", "flac", 3, null, "2026-01-01T00:00:00.000Z"))
             assertEquals("present", store.loadLocalTracks().getValue("a.flac").state)
         }
@@ -82,7 +83,7 @@ class StoreL3Test {
         assertTrue(outboxCols.containsAll(setOf("state", "attempts", "last_error")))
         assertTrue(tableNames(db).containsAll(setOf("tracks", "field_clocks", "wanted", "trash_index")))
         SqliteSpotikStore(db).use { store -> store.upsertLocalTrack(LocalTrackRow("b.flac", "trk_B", "/lib/b.flac", 1, 2, null, "flac", null, null, "2026-01-01T00:00:00.000Z")) }
-        assertEquals(3, SqliteSpotikStore(db).use { it.schemaVersion })
+        assertEquals(4, SqliteSpotikStore(db).use { it.schemaVersion })
     }
 
     @Test
@@ -214,29 +215,33 @@ class StoreL3Test {
             }
         }
         SqliteSpotikStore(db).use { store ->
-            assertEquals(3, store.schemaVersion)
+            assertEquals(4, store.schemaVersion)
             assertTrue(columns(db, "tracks").contains("lyrics"))
             val old = store.loadTracks().single()
             assertEquals("Old", old.title)
+            assertTrue(columns(db, "tracks").contains("synced_lyrics"))
             val withLyrics = old.copy(
                 lyrics = "Строка 1\nСтрока 2",
+                syncedLyrics = "[00:01.00]Строка 1\n[00:02.00]Строка 2",
                 artworkUrl = "https://cdn.example/a.jpg",
             )
             store.saveMaterialized(listOf(withLyrics), emptyList(), 5L)
             assertEquals(withLyrics, store.loadTracks().single())
             DriverManager.getConnection("jdbc:sqlite:$db").use { c ->
                 c.createStatement().use { st ->
-                    st.executeQuery("SELECT lyrics FROM tracks WHERE track_id='trk_A'").use { rs ->
+                    st.executeQuery("SELECT lyrics, synced_lyrics FROM tracks WHERE track_id='trk_A'").use { rs ->
                         assertTrue(rs.next())
                         assertEquals("Строка 1\nСтрока 2", rs.getString(1))
+                        assertEquals("[00:01.00]Строка 1\n[00:02.00]Строка 2", rs.getString(2))
                     }
                 }
             }
         }
         // Повторное открытие идемпотентно.
         SqliteSpotikStore(db).use { store ->
-            assertEquals(3, store.schemaVersion)
+            assertEquals(4, store.schemaVersion)
             assertEquals("Строка 1\nСтрока 2", store.loadTracks().single().lyrics)
+            assertEquals("[00:01.00]Строка 1\n[00:02.00]Строка 2", store.loadTracks().single().syncedLyrics)
         }
     }
 }

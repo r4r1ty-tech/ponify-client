@@ -9,6 +9,7 @@ import kotlinx.serialization.json.put
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -262,6 +263,7 @@ class AudioLyricsParseTest {
 }
 
 class ScannerLyricsAndLabelTest {
+    private fun parse(path: java.nio.file.Path): AudioTags = AudioMetadataParser.read(path)
     private val fixedNow = 1_800_000_000_000L
 
     private fun promote(store: SqliteSpotikStore, now: Long = fixedNow): Snapshot {
@@ -364,7 +366,7 @@ class ScannerLyricsAndLabelTest {
             assertEquals("new line", store.loadTracks().single().lyrics)
             assertEquals("Label Y", store.loadTracks().single().label)
 
-            // Удаление lyrics/label из файла → lyrics:null и label:"" в update.
+            // Удаление lyrics/label из файла НЕ затирает манифест-значения: поля отсутствуют.
             now += 5000
             TestAudio.flac(
                 file, isrc = "TSTLYR123456", title = "Track", artist = "Artist",
@@ -372,20 +374,197 @@ class ScannerLyricsAndLabelTest {
             )
             Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(now))
             val fourth = scanner.scanAndApply(store, "linux-a", clock)
+            // Размер/хеш файла изменились, поэтому update есть, но без lyrics/label.
             assertEquals(1, fourth.stats.updates, "warnings=${fourth.warnings}")
-            val clear = store.pendingOutbox().single().payload["update"]!!.jsonObject
-            assertTrue("lyrics" in clear, clear.toString())
-            assertEquals(JsonNull, clear["lyrics"])
-            assertEquals("", clear["label"]!!.jsonPrimitive.content)
+            val changed = store.pendingOutbox().single().payload["update"]!!.jsonObject
+            assertFalse("lyrics" in changed, changed.toString())
+            assertFalse("synced_lyrics" in changed, changed.toString())
+            assertFalse("label" in changed, changed.toString())
+            assertTrue(changed.values.none { it is JsonNull }, changed.toString())
             promote(store, now)
-            val cleared = store.loadTracks().single()
-            assertNull(cleared.lyrics)
-            assertEquals("", cleared.label)
+            val kept = store.loadTracks().single()
+            assertEquals("new line", kept.lyrics)
+            assertEquals("Label Y", kept.label)
 
-            // Повторный скан после очистки не шлёт пустых update.
+            // Повторный скан после cache-hit не шлёт пустых update.
             val fifth = scanner.scanAndApply(store, "linux-a", clock)
             assertEquals(0, fifth.stats.updates)
             assertTrue(store.pendingOutbox().isEmpty())
         }
     }
+    @Test
+    fun parsesSyncedLyricsFromVorbisId3AndLrcFallback() {
+        val dir = Files.createTempDirectory("spotik-synced-lyrics")
+        val lrc = "[00:01.00]Первая строка\n[00:05.00]Second line"
+        val flac = TestAudio.flac(dir.resolve("s.flac"), isrc = "TSTSYN123456", title = "T", artist = "A", lyrics = "plain", syncedLyrics = lrc)
+        val ft = parse(flac)
+        assertEquals("plain", ft.lyrics)
+        assertEquals(lrc, ft.syncedLyrics)
+
+        // LRC in LYRICS/USLT is copied into syncedLyrics; plain lyrics stays as-is.
+        val lrcOnly = TestAudio.flac(dir.resolve("lrc.flac"), isrc = "TSTSYN123457", title = "T2", artist = "A", lyrics = lrc)
+        assertEquals(lrc, parse(lrcOnly).lyrics)
+        assertEquals(lrc, parse(lrcOnly).syncedLyrics)
+
+        val mp3 = TestAudio.mp3(dir.resolve("s.mp3"), isrc = "TSTSYN123458", lyrics = "plain", syncedLyrics = lrc)
+        val mt = parse(mp3)
+        assertEquals("plain", mt.lyrics)
+        assertEquals(lrc, mt.syncedLyrics)
+
+        val usltLrc = TestAudio.mp3(dir.resolve("u.mp3"), isrc = "TSTSYN123459", lyrics = lrc)
+        assertEquals(lrc, parse(usltLrc).lyrics)
+        assertEquals(lrc, parse(usltLrc).syncedLyrics)
+
+        val plain = TestAudio.flac(dir.resolve("p.flac"), isrc = "TSTSYN123460", title = "P", artist = "A", lyrics = "just text")
+        assertEquals("just text", parse(plain).lyrics)
+        assertNull(parse(plain).syncedLyrics)
+    }
+
+    @Test
+    fun scannerAndReducerCarrySyncedLyrics() {
+        val ts = "2026-12-30T10:00:00.000Z"
+        val add = StoredOp(
+            seq = 1, opId = "op-1", deviceId = "dev", trackId = "trk_S",
+            ts = ts,
+            set = buildJsonObject {
+                put("add", buildJsonObject {
+                    put("title", "S")
+                    put("artists", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("A"))))
+                    put("lyrics", "plain")
+                    put("synced_lyrics", "[00:01.00]one")
+                })
+            },
+        )
+        val added = Reducer.reduce(listOf(add)).tracks.single()
+        assertEquals("plain", added.lyrics)
+        assertEquals("[00:01.00]one", added.syncedLyrics)
+
+        val clear = StoredOp(
+            seq = 2, opId = "op-2", deviceId = "dev", trackId = "trk_S", ts = "2026-12-30T10:00:01.000Z",
+            set = buildJsonObject { put("update", buildJsonObject { put("synced_lyrics", JsonNull) }) },
+        )
+        val cleared = Reducer.reduce(listOf(add, clear)).tracks.single()
+        assertNull(cleared.syncedLyrics)
+        assertEquals("plain", cleared.lyrics, "clearing synced_lyrics must not touch plain lyrics")
+
+        // Updating another field must not erase synced_lyrics.
+        val other = StoredOp(
+            seq = 3, opId = "op-3", deviceId = "dev", trackId = "trk_S", ts = "2026-12-30T10:00:02.000Z",
+            set = buildJsonObject { put("update", buildJsonObject { put("title", "New title") }) },
+        )
+        val kept = Reducer.reduce(listOf(add, other)).tracks.single()
+        assertEquals("[00:01.00]one", kept.syncedLyrics)
+        assertEquals("New title", kept.title)
+
+        val dir = Files.createTempDirectory("spotik-synced-scan")
+        val lib = dir.resolve("lib")
+        val trash = dir.resolve("trash")
+        val db = dir.resolve("ponify.sqlite")
+        TestAudio.flac(
+            lib.resolve("Artist/Album/01 - Track.flac"), isrc = "TSTLYR123457",
+            title = "Track", artist = "Artist", lyrics = "plain", syncedLyrics = "[00:01.00]one\n[00:02.00]two",
+        )
+        SqliteSpotikStore(db).use { store ->
+            val scanner = SpotikScanner(lib, trash, { 1_800_000_000_000L })
+            val result = scanner.scanAndApply(store, "linux-a", HlcClock { 1_800_000_000_000L })
+            assertEquals(1, result.stats.adds, "warnings=${result.warnings}")
+            val addFields = store.pendingOutbox().single().payload["add"]!!.jsonObject
+            assertEquals("plain", addFields["lyrics"]!!.jsonPrimitive.content)
+            assertEquals("[00:01.00]one\n[00:02.00]two", addFields["synced_lyrics"]!!.jsonPrimitive.content)
+            val saved = Track(id = "trk_TSTLYR123457", title = "Track", artists = listOf("Artist"), lyrics = "plain", syncedLyrics = "[00:01.00]one\n[00:02.00]two")
+            store.saveMaterialized(listOf(saved), emptyList(), 1L)
+            assertEquals("[00:01.00]one\n[00:02.00]two", store.loadTracks().single().syncedLyrics)
+        }
+    }
+
+    @Test
+    fun scannerNeverClearsManifestMetadataAndUpdatesSyncedOnlyWhenLrcPresent() {
+        val dir = Files.createTempDirectory("spotik-synced-update-guard")
+        val lib = dir.resolve("lib")
+        val trash = dir.resolve("trash")
+        val db = dir.resolve("ponify.sqlite")
+        val rel = "Artist/Album/01 - Track.flac"
+        val file = lib.resolve(rel)
+        var now = fixedNow
+        TestAudio.flac(
+            file, isrc = "TSTMAN123456", title = "Track", artist = "Artist",
+            label = null, lyrics = "local plain", syncedLyrics = null,
+        )
+        SqliteSpotikStore(db).use { store ->
+            val original = Track(
+                id = "trk_TSTMAN123456", isrc = "TSTMAN123456", title = "Track", artists = listOf("Artist"),
+                path = rel, format = "flac", lyrics = "server plain",
+                syncedLyrics = "[00:01.00]server sync", label = "Server Label",
+            )
+            store.saveMaterialized(listOf(original), emptyList(), cursor = 1L)
+            val scanner = SpotikScanner(lib, trash, { now })
+            val clock = HlcClock { now }
+
+            // Файл без synced/label тегов: ключи не попадают в update, значения в БД целы.
+            val first = scanner.scanAndApply(store, "linux-a", clock)
+            val upd = store.pendingOutbox().single().payload["update"]!!.jsonObject
+            assertEquals("local plain", upd["lyrics"]!!.jsonPrimitive.content)
+            assertFalse("synced_lyrics" in upd, upd.toString())
+            assertFalse("label" in upd, upd.toString())
+            assertTrue(upd.values.none { it is JsonNull }, upd.toString())
+            promote(store, now)
+            var current = store.loadTracks().single()
+            assertEquals("[00:01.00]server sync", current.syncedLyrics)
+            assertEquals("Server Label", current.label)
+            assertEquals("local plain", current.lyrics)
+
+            // Cache-hit сразу после скана: теги не перечитываются, synced_lyrics не трогается.
+            val cacheHit = scanner.scanAndApply(store, "linux-a", clock)
+            assertEquals(1, cacheHit.stats.cacheHits)
+            assertEquals(0, cacheHit.stats.updates)
+            assertTrue(store.pendingOutbox().isEmpty())
+
+            // Файл с LRC-тегом: synced_lyrics обновляется непустым значением.
+            now += 5000
+            val lrc = "[00:02.00]new sync\n[00:04.00]line"
+            TestAudio.flac(
+                file, isrc = "TSTMAN123456", title = "Track", artist = "Artist",
+                label = null, lyrics = lrc, syncedLyrics = null,
+            )
+            Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(now))
+            val second = scanner.scanAndApply(store, "linux-a", clock)
+            assertEquals(1, second.stats.updates, "warnings=${second.warnings}")
+            val upd2 = store.pendingOutbox().single().payload["update"]!!.jsonObject
+            assertEquals(lrc, upd2["synced_lyrics"]!!.jsonPrimitive.content)
+            assertEquals(lrc, upd2["lyrics"]!!.jsonPrimitive.content)
+            promote(store, now)
+            current = store.loadTracks().single()
+            assertEquals(lrc, current.syncedLyrics)
+            assertEquals("Server Label", current.label)
+
+            // Восстановленный локальный файл (нет local_tracks) без тега не очищает synced_lyrics.
+            store.deleteLocalTrack(rel)
+            now += 5000
+            TestAudio.flac(
+                file, isrc = "TSTMAN123456", title = "Track", artist = "Artist",
+                label = null, lyrics = "plain only", syncedLyrics = null,
+            )
+            Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(now))
+            val restored = scanner.scanAndApply(store, "linux-a", clock)
+            val upd3 = store.pendingOutbox().singleOrNull()?.payload?.get("update")?.jsonObject
+            assertTrue(upd3 == null || "synced_lyrics" !in upd3, upd3.toString())
+            assertTrue(upd3 == null || "label" !in upd3, upd3.toString())
+            if (upd3 != null) promote(store, now)
+            current = store.loadTracks().single()
+            assertEquals(lrc, current.syncedLyrics)
+            assertEquals("Server Label", current.label)
+
+            // Новый локальный файл без тегов: add не содержит null-полей lyrics/synced_lyrics/label.
+            val fresh = lib.resolve("Fresh/Album/02 - Fresh.flac")
+            TestAudio.flac(fresh, isrc = "TSTNEW123456", title = "Fresh", artist = "Fresh Artist", label = null, lyrics = null)
+            val third = scanner.scanAndApply(store, "linux-a", clock)
+            assertEquals(1, third.stats.adds, "warnings=${third.warnings}")
+            val add = store.pendingOutbox().single().payload["add"]!!.jsonObject
+            assertFalse("lyrics" in add, add.toString())
+            assertFalse("synced_lyrics" in add, add.toString())
+            assertFalse("label" in add, add.toString())
+            assertTrue(add.values.none { it is JsonNull }, add.toString())
+        }
+    }
+
 }
