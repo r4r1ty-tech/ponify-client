@@ -1,7 +1,21 @@
-> **Spotik Linux fork:** this repository carries the Spotik Linux fork of Rustify (P0 rebranding,
-> own app-id `fun.r4r1ty.spotik`, upstream integrations disabled/hidden in `spotikMode`). See
-> [README.SPOTIK.md](README.SPOTIK.md) and [NOTICE](NOTICE). Upstream Rustify remains the base under
-> GPL-3.0-only; the original history and attribution are preserved.
+> **Ponify — десктопный плеер проекта [Ponify](https://github.com/r4r1ty-tech/ponify)** (форк [Rustify](https://github.com/PabloSoage/Rustify) `v6.1.2-beta`, **GPL-3.0-only**, ветка `spotik`)
+>
+> Локальный FLAC/Opus-плеер для Linux с дизайном **Material 3 Expressive** (светлая / тёмная / AMOLED темы, шрифт Roboto Flex), исправленным декодированием **Ogg Opus** (`opus-pure`), нормальным **HiDPI-масштабом на niri** и синхронизацией манифеста (модуль `spotik-core` — внутреннее имя: SQLite, HLC/LWW, outbox, сканер, trash/restore, M3U) через headless CLI и systemd-таймер с докачкой через `ponify-fetcher`. Апстримные Spotify / YouTube Music / Drive / AI / подкасты / радио скрыты внутренним режимом `spotikMode`, автообновление, голосовые модели, MCP и `rustify://` отключены.
+>
+> **Подробно на русском (чем отличается от апстрима и от Android-плеера, скриншоты, сборка RPM/AppImage, CLI, systemd, ограничения): [README.PONIFY.md](README.PONIFY.md)**
+> · [Сайт проекта](https://r4r1ty-tech.github.io/ponify/)
+> · [Сервер `ponify`](https://github.com/r4r1ty-tech/ponify)
+> · [Android-плеер `ponify-player`](https://github.com/r4r1ty-tech/ponify-player)
+>
+> Новые идентификаторы: имя **Ponify**, app-id/desktop/MPRIS/keyring **`fun.r4r1ty.ponify`**, пакет **`ponify-linux`** (`/usr/bin/ponify-linux`), данные и настройки `~/.local/share/ponify`, `~/.config/ponify`, `~/.local/state/ponify` — изолированы от апстрима Rustify (прежние сборки до ребрендинга использовали `fun.r4r1ty.spotik` и каталоги `*spotik`). Апстрим Rustify остаётся основой под GPL-3.0-only — `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES` и оригинальный README ниже сохранены.
+
+## Скриншоты Ponify для Linux
+
+| Локальная музыка (тёмная тема) | «Вид и язык» — тёмная тема | «Вид и язык» — светлая тема |
+|---|---|---|
+| ![Локальная музыка](docs/screenshots/library-dark.png) | ![Тёмная тема](docs/screenshots/appearance-dark.png) | ![Светлая тема](docs/screenshots/appearance-light.png) |
+
+> Кадры сняты на предыдущей сборке ветки до смены строк интерфейса — в нижней строке видна подпись «Spotik Linux 6.1.2»; в актуальной ветке приложение называется **Ponify**.
 
 # Rustify
 
