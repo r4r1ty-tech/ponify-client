@@ -584,7 +584,7 @@ fun PonifyShell(
                     route = route,
                     onNavigate = { route = it },
                     onSettings = { route = PonifyRoute.Settings },
-                    modifier = Modifier.width(208.dp).fillMaxHeight(),
+                    modifier = Modifier.width(232.dp).fillMaxHeight(),
                 )
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
