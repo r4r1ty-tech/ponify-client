@@ -777,13 +777,13 @@ internal fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, o
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                        .padding(horizontal = 12.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -807,10 +807,12 @@ internal fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, o
                                 style = MaterialTheme.typography.titleLargeEmphasized,
                                 color = colors.onSurface,
                             )
-                            PonifyPill(
-                                text = stringResource(Res.string.ponify_hero_tag),
-                                containerColor = colors.secondaryContainer.copy(alpha = 0.85f),
-                                contentColor = colors.onSecondaryContainer,
+                            Text(
+                                text = stringResource(Res.string.ponify_hero_tag).substringAfter('·').trim(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -888,19 +890,19 @@ private fun PonifyRailSectionLabel(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
     )
 }
 
 @Composable
 internal fun PonifyBottomBar(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, onSettings: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val barShape = RoundedCornerShape(32.dp)
+    val barShape = RoundedCornerShape(28.dp)
     val settingsSelected = route == PonifyRoute.Settings ||
         route == PonifyRoute.Appearance ||
         route == PonifyRoute.LogViewer ||
         route is PonifyRoute.LegacySettings
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         Surface(
             modifier = Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.20f), barShape),
             shape = barShape,
@@ -960,7 +962,7 @@ internal fun PonifyDownloadBanner(
         val errorText = ponifyDownloadErrorText(progress.lastError)
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = colors.secondaryContainer,
             contentColor = colors.onSecondaryContainer,
         ) {
@@ -1020,9 +1022,9 @@ internal fun ActionNoticeBanner(message: String?, onDismiss: () -> Unit) {
         enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { -it / 2 },
         exit = fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 2 },
     ) {
-        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.TopCenter) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.inverseSurface,
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 shadowElevation = 4.dp,

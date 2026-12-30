@@ -231,7 +231,7 @@ import kotlin.math.max
 import org.jetbrains.compose.resources.stringResource
 import com.varuna.rustify.ui.resources.Res
 
-/** Large PixelPlayer-style screen title with optional round back button and M3E frosted chrome. */
+/** Clean borderless screen title with optional round back button aligned to the 20 dp content axis. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyTopBar(
@@ -242,84 +242,57 @@ fun PonifyTopBar(
     onSettingsClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.surface.copy(alpha = 0.84f),
-        contentColor = colors.onSurface,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                colors.surfaceContainerHigh.copy(alpha = 0.32f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
+        if (onBack != null) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(44.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = colors.surfaceContainerHigh,
+                    contentColor = colors.onSurface,
+                ),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(Res.string.ponify_back),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
+            color = colors.onSurface,
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (onBack != null) {
+                actions()
+                if (showSettingsButton && onSettingsClick != null) {
                     FilledTonalIconButton(
-                        onClick = onBack,
+                        onClick = onSettingsClick,
                         modifier = Modifier.size(44.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = colors.surfaceContainerHigh,
-                            contentColor = colors.onSurface,
+                            contentColor = colors.onSurfaceVariant,
                         ),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(Res.string.ponify_back),
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(Res.string.ponify_settings),
                         )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineMediumEmphasized,
-                    color = colors.onSurface,
-                    maxLines = 2,
-                    modifier = Modifier.weight(1f),
-                )
-                CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        actions()
-                        if (showSettingsButton && onSettingsClick != null) {
-                            FilledTonalIconButton(
-                                onClick = onSettingsClick,
-                                modifier = Modifier.size(44.dp),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = colors.surfaceContainerHigh,
-                                    contentColor = colors.onSurfaceVariant,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = stringResource(Res.string.ponify_settings),
-                                )
-                            }
-                        }
                     }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(colors.outlineVariant.copy(alpha = 0.16f)),
-            )
         }
     }
 }
@@ -374,7 +347,7 @@ fun PonifySectionTitle(title: String, modifier: Modifier = Modifier) {
         text = title,
         style = MaterialTheme.typography.titleMediumEmphasized,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = modifier.padding(vertical = 2.dp),
     )
 }
 
@@ -649,83 +622,79 @@ fun PonifyMiniPlayer(
         label = "miniWaveAmplitude",
     )
     val colors = MaterialTheme.colorScheme
-    val pillShape = RoundedCornerShape(32.dp)
+    val pillShape = RoundedCornerShape(28.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.20f), pillShape),
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.18f), pillShape),
         shape = pillShape,
-        color = colors.primaryContainer.copy(alpha = 0.90f),
+        color = colors.primaryContainer.copy(alpha = 0.94f),
         contentColor = colors.onPrimaryContainer,
         shadowElevation = 3.dp,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                colors.primary.copy(alpha = 0.10f),
-                                Color.Transparent,
-                                colors.tertiary.copy(alpha = 0.08f),
-                            ),
-                        ),
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 10.dp,
+                        bottom = if (hasProgress) 6.dp else 10.dp,
                     ),
-            )
-            Column {
-                if (hasProgress) {
-                    LinearWavyProgressIndicator(
-                        progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
-                        color = colors.primary,
-                        trackColor = colors.primary.copy(alpha = 0.16f),
-                        amplitude = { waveAmplitude },
-                        wavelength = 24.dp,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainer,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    if (!cover.isNullOrBlank()) AsyncImage(model = cover, contentDescription = null, modifier = Modifier.size(44.dp), contentScale = ContentScale.Crop)
+                    else Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, modifier = Modifier.size(20.dp)) }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        track.name,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        track.artists.joinToString(", ") { it.name },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onPrimaryContainer.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Row(
+                IconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(24.dp))
+                }
+                FilledIconButton(
+                    onClick = { player.togglePlayPause() },
+                    modifier = Modifier.size(40.dp),
+                    shape = RoundedCornerShape(playCorner),
+                ) {
+                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(24.dp))
+                }
+                IconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(24.dp))
+                }
+            }
+            if (hasProgress) {
+                LinearWavyProgressIndicator(
+                    progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onClick)
-                        .padding(start = 10.dp, end = 10.dp, top = if (hasProgress) 4.dp else 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(shape = CircleShape, color = colors.surfaceContainer, modifier = Modifier.size(44.dp)) {
-                        if (!cover.isNullOrBlank()) AsyncImage(model = cover, contentDescription = null, modifier = Modifier.size(44.dp), contentScale = ContentScale.Crop)
-                        else Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, modifier = Modifier.size(20.dp)) }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            track.name,
-                            style = MaterialTheme.typography.titleSmallEmphasized,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            track.artists.joinToString(", ") { it.name },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onPrimaryContainer.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(24.dp))
-                    }
-                    FilledIconButton(
-                        onClick = { player.togglePlayPause() },
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(playCorner),
-                    ) {
-                        Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(24.dp))
-                    }
-                    IconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(24.dp))
-                    }
-                }
+                        .padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
+                    color = colors.primary,
+                    trackColor = colors.primary.copy(alpha = 0.16f),
+                    amplitude = { waveAmplitude },
+                    wavelength = 24.dp,
+                )
             }
         }
     }
@@ -753,7 +722,7 @@ fun PonifyNavItem(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "navContentColor",
     )
-    val pillShape = RoundedCornerShape(28.dp)
+    val pillShape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier,
         shape = pillShape,
@@ -765,7 +734,7 @@ fun PonifyNavItem(
                 .then(if (compact) Modifier else Modifier.fillMaxWidth())
                 .clip(pillShape)
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
         ) {
