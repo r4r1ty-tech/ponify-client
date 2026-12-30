@@ -155,10 +155,13 @@ import com.varuna.rustify.ui.resources.ponify_write_m3u
 import com.varuna.rustify.ui.resources.ponify_write_m3u_desc
 import com.varuna.rustify.ui.resources.ponify_your_mix
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -174,34 +177,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -209,7 +213,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.bridge.effectiveCoverUrl
@@ -256,12 +259,55 @@ fun PonifyTopBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ponifyGroupedRowShape(
+    index: Int,
+    count: Int,
+    isCurrent: Boolean = false,
+): RoundedCornerShape {
+    val spec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+    val topRadius by animateDpAsState(
+        targetValue = if (isCurrent || count <= 1 || index == 0) 20.dp else 8.dp,
+        animationSpec = spec,
+        label = "groupedTopRadius",
+    )
+    val bottomRadius by animateDpAsState(
+        targetValue = if (isCurrent || count <= 1 || index >= count - 1) 20.dp else 8.dp,
+        animationSpec = spec,
+        label = "groupedBottomRadius",
+    )
+    return RoundedCornerShape(
+        topStart = topRadius,
+        topEnd = topRadius,
+        bottomStart = bottomRadius,
+        bottomEnd = bottomRadius,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun Modifier.ponifyPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.97f,
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "pressScale",
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifySectionTitle(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleMediumEmphasized,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp),
     )
@@ -286,7 +332,12 @@ fun PonifyPill(
 }
 
 @Composable
-fun PonifyInfoRow(label: String, value: String, modifier: Modifier = Modifier) {
+fun PonifyInfoRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    tabularValue: Boolean = false,
+) {
     Row(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -295,7 +346,9 @@ fun PonifyInfoRow(label: String, value: String, modifier: Modifier = Modifier) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.let {
+                if (tabularValue) it.copy(fontFeatureSettings = "tnum") else it
+            },
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
@@ -343,12 +396,20 @@ fun PonifyPlayShuffleButtons(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    val leadingShapes = ButtonGroupDefaults.connectedLeadingButtonShapes()
+    val trailingShapes = ButtonGroupDefaults.connectedTrailingButtonShapes()
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
         Button(
             onClick = onPlay,
             enabled = enabled,
             modifier = Modifier.weight(1f).height(56.dp),
-            shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 10.dp, bottomEnd = 10.dp),
+            shapes = ButtonDefaults.shapes(
+                shape = leadingShapes.shape,
+                pressedShape = leadingShapes.pressedShape,
+            ),
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -358,7 +419,10 @@ fun PonifyPlayShuffleButtons(
             onClick = onShuffle,
             enabled = enabled,
             modifier = Modifier.weight(1f).height(56.dp),
-            shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+            shapes = ButtonDefaults.shapes(
+                shape = trailingShapes.shape,
+                pressedShape = trailingShapes.pressedShape,
+            ),
         ) {
             Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -389,6 +453,7 @@ fun PonifyCover(
 }
 
 /** PixelPlayer-like track row card: surfaceContainerLow, 20 dp corner, 52 dp cover with 12 dp corner. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyTrackRow(
     track: FullTrack,
@@ -400,10 +465,33 @@ fun PonifyTrackRow(
     fallbackCoverUrl: String? = null,
 ) {
     val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "trackRowBg",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "trackRowTitle",
+    )
     Surface(
-        modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.ponifyPressScale(interactionSource) else Modifier)
+            .clip(shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = androidx.compose.material3.ripple(),
+                        onClick = onClick,
+                    )
+                } else Modifier,
+            ),
         shape = shape,
-        color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = containerColor,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -416,7 +504,7 @@ fun PonifyTrackRow(
                     track.name.ifBlank { stringResource(Res.string.ponify_untitled) },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    color = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -490,6 +578,11 @@ fun PonifyMiniPlayer(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "miniPlayCorner",
     )
+    val waveAmplitude by animateFloatAsState(
+        targetValue = if (state.isPlaying) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "miniWaveAmplitude",
+    )
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = RoundedCornerShape(32.dp),
@@ -499,19 +592,20 @@ fun PonifyMiniPlayer(
     ) {
         Column {
             if (hasProgress) {
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    drawStopIndicator = {},
+                    amplitude = { waveAmplitude },
+                    wavelength = 24.dp,
                 )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onClick)
-                    .padding(start = 10.dp, end = 10.dp, top = if (hasProgress) 6.dp else 8.dp, bottom = 8.dp),
+                    .padding(start = 10.dp, end = 10.dp, top = if (hasProgress) 4.dp else 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(44.dp)) {
@@ -520,10 +614,15 @@ fun PonifyMiniPlayer(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(track.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        track.name,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         track.artists.joinToString(", ") { it.name },
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -548,6 +647,7 @@ fun PonifyMiniPlayer(
 }
 
 /** Expressive rail/bar navigation pill item. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyNavItem(
     icon: ImageVector,
@@ -555,20 +655,42 @@ fun PonifyNavItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selectedIcon: ImageVector = icon,
+    compact: Boolean = false,
 ) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "navContainerColor",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "navContentColor",
+    )
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(26.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = containerColor,
+        contentColor = contentColor,
     ) {
         Row(
-            modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(26.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            Icon(if (selected) selectedIcon else icon, contentDescription = label, modifier = Modifier.size(24.dp))
+            if (!compact || selected) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -586,7 +708,7 @@ fun PonifySearchField(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(16.dp))
             androidx.compose.foundation.text.BasicTextField(
                 value = value,

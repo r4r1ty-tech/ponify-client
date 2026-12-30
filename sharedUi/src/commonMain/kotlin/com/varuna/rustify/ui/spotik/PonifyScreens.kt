@@ -193,10 +193,24 @@ import com.varuna.rustify.ui.resources.ponify_quality_setting_desc
 import com.varuna.rustify.ui.resources.ponify_quality_setting_title
 import com.varuna.rustify.ui.resources.ponify_quality_start_download
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -250,7 +264,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
@@ -263,6 +277,12 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -274,7 +294,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -295,6 +315,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
@@ -559,8 +581,17 @@ fun PonifyShell(
                 it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
                     it.id.equals("trk_$trackId", ignoreCase = true)
             }?.sources.orEmpty()
+        val motionScheme = MaterialTheme.motionScheme
         val content: @Composable () -> Unit = {
-            when (val r = route) {
+            AnimatedContent(
+                targetState = route,
+                transitionSpec = {
+                    (fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(initialScale = 0.97f, animationSpec = motionScheme.defaultSpatialSpec())) togetherWith
+                        fadeOut(motionScheme.fastEffectsSpec())
+                },
+                label = "ponifyRoute",
+            ) { r ->
+                when (r) {
                 PonifyRoute.Home -> PonifyHomeScreen(
                     status = status,
                     localTracks = localTracks,
@@ -654,8 +685,16 @@ fun PonifyShell(
                     },
                 )
                 PonifyRoute.NowPlaying -> PonifyNowPlayingScreen(state = state, player = player, spotifyRepo = spotifyRepo, manifestTracks = status.tracks, onBack = { route = PonifyRoute.Home })
+                }
             }
         }
+
+        val showMiniPlayer = currentTrack != null &&
+            route != PonifyRoute.NowPlaying &&
+            route != PonifyRoute.LogViewer &&
+            route !is PonifyRoute.LegacySettings
+        val miniPlayerEnter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec())
+        val miniPlayerExit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec())
 
         if (wide) {
             Row(Modifier.fillMaxSize()) {
@@ -676,13 +715,15 @@ fun PonifyShell(
                         content()
                         ActionNoticeBanner(actionNotice) { actionNotice = null }
                     }
-                    if (currentTrack != null && route != PonifyRoute.NowPlaying && route != PonifyRoute.LogViewer && route !is PonifyRoute.LegacySettings) {
-                        PonifyMiniPlayer(
-                            state = state,
-                            player = player,
-                            fallbackCoverUrl = currentTrack?.let { t -> ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks) },
-                            onClick = { route = PonifyRoute.NowPlaying },
-                        )
+                    AnimatedVisibility(visible = showMiniPlayer, enter = miniPlayerEnter, exit = miniPlayerExit) {
+                        if (currentTrack != null) {
+                            PonifyMiniPlayer(
+                                state = state,
+                                player = player,
+                                fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
+                                onClick = { route = PonifyRoute.NowPlaying },
+                            )
+                        }
                     }
                 }
             }
@@ -698,12 +739,16 @@ fun PonifyShell(
                     content()
                     ActionNoticeBanner(actionNotice) { actionNotice = null }
                 }
-                if (currentTrack != null && route != PonifyRoute.NowPlaying && route != PonifyRoute.LogViewer && route !is PonifyRoute.LegacySettings) PonifyMiniPlayer(
-                    state = state,
-                    player = player,
-                    fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
-                    onClick = { route = PonifyRoute.NowPlaying },
-                )
+                AnimatedVisibility(visible = showMiniPlayer, enter = miniPlayerEnter, exit = miniPlayerExit) {
+                    if (currentTrack != null) {
+                        PonifyMiniPlayer(
+                            state = state,
+                            player = player,
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
+                            onClick = { route = PonifyRoute.NowPlaying },
+                        )
+                    }
+                }
                 PonifyBottomBar(route = route, onNavigate = { route = it }, onSettings = { route = PonifyRoute.Settings })
             }
         }
@@ -730,15 +775,15 @@ private fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, on
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Ponify", style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp))
-            PonifyNavItem(Icons.Rounded.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) })
-            PonifyNavItem(Icons.Rounded.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) })
-            PonifyNavItem(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) })
+            PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home)
+            PonifyNavItem(Icons.Outlined.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) }, selectedIcon = Icons.Rounded.Search)
+            PonifyNavItem(Icons.Outlined.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) }, selectedIcon = Icons.Rounded.LibraryMusic)
             Spacer(Modifier.height(8.dp))
-            PonifyNavItem(Icons.Rounded.Favorite, stringResource(Res.string.ponify_liked_title), route == PonifyRoute.Liked, { onNavigate(PonifyRoute.Liked) })
-            PonifyNavItem(Icons.Rounded.Album, stringResource(Res.string.ponify_albums), route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail, { onNavigate(PonifyRoute.Albums) })
+            PonifyNavItem(Icons.Outlined.FavoriteBorder, stringResource(Res.string.ponify_liked_title), route == PonifyRoute.Liked, { onNavigate(PonifyRoute.Liked) }, selectedIcon = Icons.Rounded.Favorite)
+            PonifyNavItem(Icons.Outlined.Album, stringResource(Res.string.ponify_albums), route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail, { onNavigate(PonifyRoute.Albums) }, selectedIcon = Icons.Rounded.Album)
             PonifyNavItem(Icons.Rounded.Sync, stringResource(Res.string.ponify_sync), route == PonifyRoute.Sync, { onNavigate(PonifyRoute.Sync) })
             Spacer(Modifier.weight(1f))
-            PonifyNavItem(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings), route == PonifyRoute.Settings || route == PonifyRoute.Appearance || route == PonifyRoute.LogViewer || route is PonifyRoute.LegacySettings, onSettings)
+            PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), route == PonifyRoute.Settings || route == PonifyRoute.Appearance || route == PonifyRoute.LogViewer || route is PonifyRoute.LegacySettings, onSettings, selectedIcon = Icons.Rounded.Settings)
         }
     }
 }
@@ -749,22 +794,21 @@ private fun PonifyBottomBar(route: PonifyRoute, onNavigate: (PonifyRoute) -> Uni
         route == PonifyRoute.Appearance ||
         route == PonifyRoute.LogViewer ||
         route is PonifyRoute.LegacySettings
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            PonifyNavItem(Icons.Rounded.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) })
-            PonifyNavItem(Icons.Rounded.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) })
-            PonifyNavItem(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) })
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = if (settingsSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                contentColor = if (settingsSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 4.dp,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier.size(48.dp).clickable(onClick = onSettings),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings), modifier = Modifier.size(24.dp))
-                }
+                PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home, compact = true)
+                PonifyNavItem(Icons.Outlined.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) }, selectedIcon = Icons.Rounded.Search, compact = true)
+                PonifyNavItem(Icons.Outlined.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) }, selectedIcon = Icons.Rounded.LibraryMusic, compact = true)
+                PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), settingsSelected, onSettings, selectedIcon = Icons.Rounded.Settings, compact = true)
             }
         }
     }
@@ -791,7 +835,15 @@ private fun HeroCard(
 
 @Composable
 private fun QuickLink(icon: ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.clickable(onClick = onClick)) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .ponifyPressScale(interactionSource)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(interactionSource = interactionSource, indication = androidx.compose.material3.ripple(), onClick = onClick),
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
@@ -857,13 +909,25 @@ private fun PonifyHomeScreen(
                     )
                 }
             } else {
-                items(localTracks.sortedByDescending { it.addedAt ?: "" }.take(8), key = { it.id ?: it.name }) { track ->
-                    PonifyTrackRow(
-                        track = track,
-                        onClick = { player.loadPlaylist(localTracks, localTracks.indexOf(track)) },
-                        trailing = { Text(formatPonifyDuration(track.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
-                    )
+                val recent = localTracks.sortedByDescending { it.addedAt ?: "" }.take(8)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        recent.forEachIndexed { index, track ->
+                            PonifyTrackRow(
+                                track = track,
+                                onClick = { player.loadPlaylist(localTracks, localTracks.indexOf(track)) },
+                                shape = ponifyGroupedRowShape(index, recent.size),
+                                trailing = {
+                                    Text(
+                                        formatPonifyDuration(track.durationMs.toLong()),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
+                            )
+                        }
+                    }
                 }
             }
             if (albums.isNotEmpty()) {
@@ -896,10 +960,14 @@ private fun spotifyRepoLocalPlaylistTracks(pl: com.varuna.rustify.bridge.LocalPl
 
 @Composable
 private fun PonifyAlbumGridCard(album: LocalAlbum, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .ponifyPressScale(interactionSource)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(interactionSource = interactionSource, indication = androidx.compose.material3.ripple(), onClick = onClick),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(
@@ -962,7 +1030,7 @@ private fun PonifySearchScreen(
                     FilterChip(
                         selected = filter == f,
                         onClick = { filter = f },
-                        label = { Text(f.label(), fontWeight = if (filter == f) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text(f.label(), style = MaterialTheme.typography.labelLarge) },
                     )
                 }
             }
@@ -983,21 +1051,28 @@ private fun PonifySearchScreen(
             else -> LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (filter == PonifyFilter.ALL || filter == PonifyFilter.TRACKS) {
-                    if (localHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_local_tracks)) }
+                    if (localHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_local_tracks), Modifier.padding(top = 8.dp, bottom = 4.dp)) }
                     itemsIndexed(localHits, key = { i, t -> t.id ?: "l$i" }) { i, t ->
                         PonifyTrackRow(
                             track = t,
                             onClick = { player.loadPlaylist(localHits, i) },
-                            trailing = { Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            shape = ponifyGroupedRowShape(i, localHits.size),
+                            trailing = {
+                                Text(
+                                    formatPonifyDuration(t.durationMs.toLong()),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
                             fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks),
                         )
                     }
-                    if (manifestHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_ponify_manifest)) }
-                    items(manifestHits, key = { it.id }) { t ->
-                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    if (manifestHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_ponify_manifest), Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                    itemsIndexed(manifestHits, key = { _, it -> it.id }) { i, t ->
+                        Surface(shape = ponifyGroupedRowShape(i, manifestHits.size), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 PonifyCover(t.artworkUrl, 52.dp, 12.dp)
                                 Column(Modifier.weight(1f)) {
@@ -1008,7 +1083,7 @@ private fun PonifySearchScreen(
                                 if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
                                     Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
                                 }
-                                PonifyPill(if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file), containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                PonifyPill(if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file), containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -1094,7 +1169,7 @@ private fun PonifyLibraryScreen(
             PonifySearchField(query, { query = it }, stringResource(Res.string.ponify_search_library))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(tabs) { t ->
-                    FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label(), fontWeight = if (tab == t) FontWeight.Bold else FontWeight.Normal) })
+                    FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label(), style = MaterialTheme.typography.labelLarge) })
                 }
             }
         }
@@ -1102,18 +1177,28 @@ private fun PonifyLibraryScreen(
             PonifyFilter.TRACKS -> if (filtered.isEmpty()) {
                 PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_tracks_title), stringResource(Res.string.ponify_empty_library_body), Modifier.weight(1f))
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(filtered, key = { i, t -> t.id ?: "t$i" }) { index, track ->
+                        val isCur = track.id == currentTrackId
                         PonifyTrackRow(
                             track = track,
-                            isCurrent = track.id == currentTrackId,
+                            isCurrent = isCur,
+                            shape = ponifyGroupedRowShape(index, filtered.size, isCur),
                             onClick = { player.loadPlaylist(filtered, index) },
                             fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(formatPonifyDuration(track.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        formatPonifyDuration(track.durationMs.toLong()),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                     IconButton(onClick = { track.id?.let { spotifyRepo.toggleLocalFavorite(it) } }) {
-                                        Icon(Icons.Rounded.Favorite, if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) stringResource(Res.string.ponify_in_favorites) else stringResource(Res.string.ponify_add_favorite), tint = if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(
+                                            if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                            if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) stringResource(Res.string.ponify_in_favorites) else stringResource(Res.string.ponify_add_favorite),
+                                            tint = if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             },
@@ -1139,16 +1224,16 @@ private fun PonifyLibraryScreen(
             PonifyFilter.ARTISTS -> if (artists.isEmpty()) {
                 PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_artists_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.weight(1f))
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(artists, key = { it.first }) { (name, tracks) ->
-                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { player.loadPlaylist(tracks, 0) }) {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(artists, key = { _, it -> it.first }) { index, (name, tracks) ->
+                        Surface(shape = ponifyGroupedRowShape(index, artists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { player.loadPlaylist(tracks, 0) }) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                                     Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text(stringResource(Res.string.ponify_tracks_count, tracks.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(Res.string.ponify_tracks_count, tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -1158,17 +1243,17 @@ private fun PonifyLibraryScreen(
             PonifyFilter.PLAYLISTS -> if (playlists.isEmpty()) {
                 PonifyEmptyState(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_no_playlists_title), stringResource(Res.string.ponify_no_playlists_body), Modifier.weight(1f))
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(playlists, key = { it.id }) { pl ->
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(playlists, key = { _, it -> it.id }) { index, pl ->
                         val tracks = remember(pl.id, localTracks.size) { spotifyRepo.localPlaylistTracks(pl.id) }
-                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { if (tracks.isNotEmpty()) player.loadPlaylist(tracks, 0) }) {
+                        Surface(shape = ponifyGroupedRowShape(index, playlists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { if (tracks.isNotEmpty()) player.loadPlaylist(tracks, 0) }) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(pl.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text(stringResource(Res.string.ponify_tracks_count, pl.trackIds.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(Res.string.ponify_tracks_count, pl.trackIds.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -1179,9 +1264,16 @@ private fun PonifyLibraryScreen(
             else -> if (favorites.isEmpty()) {
                 PonifyEmptyState(Icons.Rounded.Favorite, stringResource(Res.string.ponify_no_favorites_title), stringResource(Res.string.ponify_no_favorites_body), Modifier.weight(1f))
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(favorites, key = { i, t -> t.id ?: "f$i" }) { i, t ->
-                        PonifyTrackRow(t, onClick = { player.loadPlaylist(favorites, i) }, isCurrent = t.id == currentTrackId, fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks))
+                        val isCur = t.id == currentTrackId
+                        PonifyTrackRow(
+                            t,
+                            onClick = { player.loadPlaylist(favorites, i) },
+                            isCurrent = isCur,
+                            shape = ponifyGroupedRowShape(i, favorites.size, isCur),
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks),
+                        )
                     }
                 }
             }
@@ -1206,18 +1298,11 @@ private fun PonifyLikedScreen(
     val playable = items.mapNotNull { t -> localFor(t, localTracks)?.let { t to it } }
     Column(Modifier.fillMaxSize()) {
         PonifyTopBar(title = stringResource(Res.string.ponify_liked_title), onBack = onBack)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(Res.string.ponify_liked_count_fmt, allLiked.size, allLiked.count { it.onDevice }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text(stringResource(Res.string.ponify_search_liked)) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(Res.string.ponify_liked_count_fmt, allLiked.size, allLiked.count { it.onDevice }), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    PonifySearchField(query, { query = it }, stringResource(Res.string.ponify_search_liked))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(sorts) { s ->
                             FilterChip(
@@ -1231,6 +1316,7 @@ private fun PonifyLikedScreen(
                                             PonifyLikedSort.TOP -> stringResource(Res.string.ponify_sort_top)
                                             PonifyLikedSort.TITLE -> stringResource(Res.string.ponify_sort_title)
                                         },
+                                        style = MaterialTheme.typography.labelLarge,
                                     )
                                 },
                             )
@@ -1252,10 +1338,10 @@ private fun PonifyLikedScreen(
                     )
                 }
             } else {
-                items(items, key = { it.id }) { t ->
+                itemsIndexed(items, key = { _, it -> it.id }) { index, t ->
                     val local = localFor(t, localTracks)
                     val wanted = status.wanted.firstOrNull { it.trackId == t.id }
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
+                    Surface(shape = ponifyGroupedRowShape(index, items.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
                         local?.let { l ->
                             val list = items.mapNotNull { localFor(it, localTracks) }
                             val idx = list.indexOf(l).coerceAtLeast(0)
@@ -1271,7 +1357,7 @@ private fun PonifyLikedScreen(
                                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     PonifyPill(
                                         if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
-                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (wanted != null && wanted.state != "done") {
@@ -1280,7 +1366,7 @@ private fun PonifyLikedScreen(
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-                                Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (!t.onDevice) IconButton(onClick = { onDownload(t.id) }) { Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary) }
                             }
                         }
@@ -1326,9 +1412,16 @@ private fun PonifyAlbumsScreen(
                                 }
                             }
                             val progress = if (a.expectedTotal > 0) a.presentCount.toFloat() / a.expectedTotal else 0f
-                            LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-                            Text(stringResource(Res.string.ponify_album_present_of, a.presentCount, a.expectedTotal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            FilledTonalButton(onClick = { onDownloadAlbum(a.key) }, modifier = Modifier.fillMaxWidth()) {
+                            LinearWavyProgressIndicator(
+                                progress = { progress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                amplitude = { if (!a.complete && progress > 0f) 0.7f else 0f },
+                                wavelength = 24.dp,
+                            )
+                            Text(stringResource(Res.string.ponify_album_present_of, a.presentCount, a.expectedTotal), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FilledTonalButton(onClick = { onDownloadAlbum(a.key) }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                                 Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(stringResource(Res.string.ponify_download_album), fontWeight = FontWeight.SemiBold)
@@ -1359,9 +1452,9 @@ private fun PonifyAlbumDetailScreen(
         if (album == null) {
             PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_album_not_found), stringResource(Res.string.ponify_back_to_albums), Modifier.weight(1f))
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             val cover = tracks.firstOrNull { it.onDevice }?.let { localFor(it, localTracks) }
                             PonifyCover(
@@ -1375,7 +1468,7 @@ private fun PonifyAlbumDetailScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(album.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.headlineSmallEmphasized)
                                 Text(album.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(stringResource(Res.string.ponify_album_present_of, album.presentCount, album.expectedTotal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(Res.string.ponify_album_present_of, album.presentCount, album.expectedTotal), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         PonifyPlayShuffleButtons(
@@ -1383,7 +1476,7 @@ private fun PonifyAlbumDetailScreen(
                             onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable) },
                             enabled = playable.isNotEmpty(),
                         )
-                        FilledTonalButton(onClick = { onDownloadAlbum(albumKey) }, modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(onClick = { onDownloadAlbum(albumKey) }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                             Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(Res.string.ponify_download_album))
@@ -1392,9 +1485,9 @@ private fun PonifyAlbumDetailScreen(
                         PonifySectionTitle(stringResource(Res.string.ponify_tracks))
                     }
                 }
-                items(tracks, key = { it.id }) { t ->
+                itemsIndexed(tracks, key = { _, it -> it.id }) { index, t ->
                     val local = localFor(t, localTracks)
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
+                    Surface(shape = ponifyGroupedRowShape(index, tracks.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
                         if (local != null) {
                             val list = tracks.mapNotNull { localFor(it, localTracks) }
                             player.loadPlaylist(list, list.indexOf(local).coerceAtLeast(0))
@@ -1406,7 +1499,7 @@ private fun PonifyAlbumDetailScreen(
                                 Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             PonifyPill(if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file))
                             if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
                                 Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
@@ -1426,15 +1519,15 @@ private fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController,
         if (album == null) {
             PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_album_not_found), stringResource(Res.string.ponify_back_to_library), Modifier.weight(1f))
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             PonifyCover(album.cover, 104.dp, 22.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(album.name, style = MaterialTheme.typography.headlineSmallEmphasized)
                                 Text(album.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(stringResource(Res.string.ponify_tracks_count, album.tracks.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(Res.string.ponify_tracks_count, album.tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         PonifyPlayShuffleButtons(
@@ -1448,7 +1541,14 @@ private fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController,
                     PonifyTrackRow(
                         t,
                         onClick = { player.loadPlaylist(album.tracks, i) },
-                        trailing = { Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        shape = ponifyGroupedRowShape(i, album.tracks.size),
+                        trailing = {
+                            Text(
+                                formatPonifyDuration(t.durationMs.toLong()),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
                         fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, manifestTracks),
                     )
                 }
@@ -1664,8 +1764,8 @@ private fun PonifySyncScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PonifySectionTitle(stringResource(Res.string.ponify_library))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilledTonalButton(onClick = onLiked, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_liked_title)) }
-                        FilledTonalButton(onClick = onAlbums, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Album, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_albums)) }
+                        FilledTonalButton(onClick = onLiked, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_liked_title)) }
+                        FilledTonalButton(onClick = onAlbums, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.Album, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_albums)) }
                     }
                 }
             }
@@ -1689,6 +1789,7 @@ private fun PonifySyncScreen(
                             },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) { Text(stringResource(Res.string.ponify_save), fontWeight = FontWeight.Bold) }
                     }
                 }
@@ -1716,11 +1817,13 @@ private fun PonifySyncScreen(
                                 },
                                 enabled = token.isNotBlank() && !busy,
                                 modifier = Modifier.weight(1f),
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text(stringResource(Res.string.ponify_save)) }
                             OutlinedButton(
                                 onClick = { scope.launch { busy = true; bridge.clearToken(); notice = tokenClearedText; busy = false; onReload() } },
                                 enabled = status.hasToken && !busy,
                                 modifier = Modifier.weight(1f),
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text(stringResource(Res.string.ponify_clear_token)) }
                         }
                     }
@@ -1743,6 +1846,7 @@ private fun PonifySyncScreen(
                             },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_test_connection)) }
                     }
                 }
@@ -1755,21 +1859,23 @@ private fun PonifySyncScreen(
                             if (busy) ContainedLoadingIndicator(modifier = Modifier.size(20.dp))
                         }
                         PonifyInfoRow(stringResource(Res.string.ponify_phase), if (busy) stringResource(Res.string.ponify_syncing) else stringResource(Res.string.ponify_idle))
-                        PonifyInfoRow(stringResource(Res.string.ponify_last_sync), status.lastSyncAt ?: "—")
-                        PonifyInfoRow(stringResource(Res.string.ponify_cursor), status.cursor.toString())
-                        PonifyInfoRow(stringResource(Res.string.ponify_pending_ops), status.pendingOps.toString())
-                        PonifyInfoRow(stringResource(Res.string.ponify_tracks), status.tracks.size.toString())
-                        PonifyInfoRow(stringResource(Res.string.ponify_wanted), status.wanted.size.toString())
+                        PonifyInfoRow(stringResource(Res.string.ponify_last_sync), status.lastSyncAt ?: "—", tabularValue = true)
+                        PonifyInfoRow(stringResource(Res.string.ponify_cursor), status.cursor.toString(), tabularValue = true)
+                        PonifyInfoRow(stringResource(Res.string.ponify_pending_ops), status.pendingOps.toString(), tabularValue = true)
+                        PonifyInfoRow(stringResource(Res.string.ponify_tracks), status.tracks.size.toString(), tabularValue = true)
+                        PonifyInfoRow(stringResource(Res.string.ponify_wanted), status.wanted.size.toString(), tabularValue = true)
                         status.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                         Button(
                             onClick = { scope.launch { busy = true; notice = bridge.syncNow(runFetcher = autoDownload, writeM3u = writeM3u).localized(); busy = false; onReload() } },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) { Icon(Icons.Rounded.Sync, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_sync_now), fontWeight = FontWeight.Bold) }
                         FilledTonalButton(
                             onClick = onDownloadMissing,
                             enabled = !busy && status.wanted.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) { Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_download_missing_fmt, status.wanted.size)) }
                     }
                 }
@@ -1905,8 +2011,8 @@ private fun PonifySettingsScreen(
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PonifySearchField(query, { query = it }, stringResource(Res.string.ponify_search_settings))
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(filtered, key = { it.title }) { row ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            itemsIndexed(filtered, key = { _, it -> it.title }) { filteredIdx, row ->
                 val idx = rows.indexOfFirst { it.title == row.title }
                 val tones = listOf(
                     MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1918,12 +2024,12 @@ private fun PonifySettingsScreen(
                     MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val (tone, onTone) = tones[idx.coerceIn(0, tones.lastIndex)]
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(onClick = row.action)) {
+                Surface(shape = ponifyGroupedRowShape(filteredIdx, filtered.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(onClick = row.action)) {
                     PonifySettingsRow(title = row.title, subtitle = row.subtitle, icon = row.icon, iconTone = tone, iconTint = onTone)
                 }
             }
             item {
-                Text("Ponify ${LocalAppPlatform.current.appVersion}".trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                Text("Ponify ${LocalAppPlatform.current.appVersion}".trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
             }
         }
     }
@@ -2050,22 +2156,50 @@ private fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Strin
                                 val label = names.getOrElse(index) { "" }
                                 val chosen = if (index == 0) Look.choice.isEmpty() else Look.named(colour) == Look.choice
                                 val cardShape = RoundedCornerShape(20.dp)
+                                val containerColor by animateColorAsState(
+                                    targetValue = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                    label = "presetContainer",
+                                )
+                                val contentColor by animateColorAsState(
+                                    targetValue = if (chosen) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                    label = "presetContent",
+                                )
+                                val checkScale by animateFloatAsState(
+                                    targetValue = if (chosen) 1f else 0f,
+                                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    label = "presetCheckScale",
+                                )
                                 Surface(
                                     shape = cardShape,
-                                    color = if (chosen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = containerColor,
+                                    contentColor = contentColor,
                                     modifier = Modifier.weight(1f)
-                                        .then(if (chosen) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, cardShape) else Modifier)
                                         .clip(cardShape)
                                         .clickable {
                                             Look.choose(prefs, if (index == 0) "" else Look.named(colour), null, Look.matugen)
                                         },
                                 ) {
                                     Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Box(Modifier.size(48.dp).clip(CircleShape).background(colour), contentAlignment = Alignment.Center) {
-                                            if (chosen) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                                        Box(Modifier.size(48.dp)) {
+                                            Box(Modifier.size(48.dp).clip(CircleShape).background(colour))
+                                            if (checkScale > 0.01f) {
+                                                Box(
+                                                    Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .size(20.dp)
+                                                        .scale(checkScale)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primary),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
+                                                }
+                                            }
                                         }
                                         Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(Look.named(colour), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(Look.named(colour), style = MaterialTheme.typography.labelSmall, color = contentColor.copy(alpha = 0.72f))
                                     }
                                 }
                             }
@@ -2170,32 +2304,78 @@ private fun PonifyNowPlayingScreen(
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    var draggingMs by remember(track.id) { mutableStateOf<Long?>(null) }
+                    val shownPosition = (draggingMs ?: position).coerceIn(0L, duration)
+                    val waveAmp by animateFloatAsState(
+                        targetValue = if (state.isPlaying && draggingMs == null) 1f else 0f,
+                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                        label = "nowPlayingWaveAmp",
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        LinearProgressIndicator(
-                            progress = { (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(6.dp),
-                            color = colors.primary,
-                            trackColor = colors.primary.copy(alpha = 0.18f),
-                            drawStopIndicator = {},
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(28.dp)
+                                .pointerInput(track.id, duration) {
+                                    detectTapGestures { offset ->
+                                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        player.seekTo((frac * duration).toLong())
+                                    }
+                                }
+                                .pointerInput(track.id, duration) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { offset ->
+                                            val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                            draggingMs = (frac * duration).toLong()
+                                        },
+                                        onHorizontalDrag = { change, _ ->
+                                            change.consume()
+                                            val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                            draggingMs = (frac * duration).toLong()
+                                        },
+                                        onDragEnd = {
+                                            draggingMs?.let { player.seekTo(it) }
+                                            draggingMs = null
+                                        },
+                                        onDragCancel = { draggingMs = null },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LinearWavyProgressIndicator(
+                                progress = { (shownPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = colors.primary,
+                                trackColor = colors.primary.copy(alpha = 0.18f),
+                                amplitude = { waveAmp },
+                                wavelength = 28.dp,
+                            )
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(formatPonifyDuration(position), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = colors.onPrimaryContainer.copy(alpha = 0.85f))
+                            Text(formatPonifyDuration(shownPosition), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = colors.onPrimaryContainer.copy(alpha = 0.85f))
                             Text(formatPonifyDuration(duration), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = colors.onPrimaryContainer.copy(alpha = 0.85f))
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
                         val shuffleActive = state.isShuffle
+                        val shuffleBg by animateColorAsState(
+                            targetValue = if (shuffleActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "shuffleBg",
+                        )
+                        val shuffleTint by animateColorAsState(
+                            targetValue = if (shuffleActive) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f),
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "shuffleTint",
+                        )
                         IconButton(
                             onClick = { player.toggleShuffle() },
-                            modifier = Modifier.background(
-                                if (shuffleActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
-                                CircleShape,
-                            ),
+                            modifier = Modifier.background(shuffleBg, CircleShape),
                         ) {
                             Icon(
                                 Icons.Rounded.Shuffle,
                                 stringResource(Res.string.ponify_shuffle),
-                                tint = if (shuffleActive) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f),
+                                tint = shuffleTint,
                             )
                         }
                         FilledIconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(56.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)) {
@@ -2213,17 +2393,24 @@ private fun PonifyNowPlayingScreen(
                         }
                         val repeatMode = state.repeatMode
                         val repeatActive = repeatMode != RepeatMode.OFF
+                        val repeatBg by animateColorAsState(
+                            targetValue = if (repeatActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "repeatBg",
+                        )
+                        val repeatTint by animateColorAsState(
+                            targetValue = if (repeatActive) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f),
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "repeatTint",
+                        )
                         IconButton(
                             onClick = { player.cycleRepeatMode() },
-                            modifier = Modifier.background(
-                                if (repeatActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
-                                CircleShape,
-                            ),
+                            modifier = Modifier.background(repeatBg, CircleShape),
                         ) {
                             Icon(
                                 if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                                 stringResource(Res.string.ponify_repeat),
-                                tint = if (repeatActive) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f),
+                                tint = repeatTint,
                             )
                         }
                     }
@@ -2235,7 +2422,7 @@ private fun PonifyNowPlayingScreen(
                             modifier = Modifier.weight(1f).height(44.dp),
                             contentPadding = actionPadding,
                         ) {
-                            Icon(if (isFav) Icons.Rounded.Favorite else Icons.Default.FavoriteBorder, null, Modifier.size(18.dp))
+                            Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(if (isFav) stringResource(Res.string.ponify_in_liked) else stringResource(Res.string.ponify_liked_short), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                         }
@@ -2277,7 +2464,7 @@ private fun PonifyNowPlayingScreen(
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(Res.string.ponify_now_playing), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer.copy(alpha = 0.85f))
-                        Text("Ponify", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("Ponify", style = MaterialTheme.typography.labelLargeEmphasized)
                     }
                     IconButton(onClick = { showQueue = true }) {
                         Icon(Icons.Rounded.QueueMusic, stringResource(Res.string.ponify_queue), tint = colors.onPrimaryContainer)
@@ -2335,7 +2522,7 @@ private fun PonifyNowPlayingScreen(
                                         Text(t.name, style = MaterialTheme.typography.bodyMedium, fontWeight = if (t.id == track.id) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(t.artists.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                    Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant)
                                 }
                             }
                         }
@@ -2382,77 +2569,92 @@ private fun PonifyDownloadBanner(
 ) {
     val finishedVisible = !progress.running && progress.finishedAt != null &&
         progress.finishedAt != dismissedAt && (progress.total > 0 || progress.lastError != null)
-    if (!progress.running && !finishedVisible) return
-    val colors = MaterialTheme.colorScheme
-    val target = listOfNotNull(
-        progress.currentArtist?.takeIf { it.isNotBlank() },
-        progress.currentTitle?.takeIf { it.isNotBlank() },
-    ).joinToString(" — ").ifBlank { progress.currentTrackId.orEmpty() }
-    val errorText = ponifyDownloadErrorText(progress.lastError)
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.secondaryContainer,
-        contentColor = colors.onSecondaryContainer,
+    val visible = progress.running || finishedVisible
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
+        exit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec()),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        val colors = MaterialTheme.colorScheme
+        val target = listOfNotNull(
+            progress.currentArtist?.takeIf { it.isNotBlank() },
+            progress.currentTitle?.takeIf { it.isNotBlank() },
+        ).joinToString(" — ").ifBlank { progress.currentTrackId.orEmpty() }
+        val errorText = ponifyDownloadErrorText(progress.lastError)
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.secondaryContainer,
+            contentColor = colors.onSecondaryContainer,
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (progress.running) {
+                        Text(
+                            stringResource(Res.string.ponify_download_progress_title, target.ifBlank { "…" }),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = onCancel) { Text(stringResource(Res.string.ponify_download_cancel)) }
+                    } else {
+                        Text(
+                            stringResource(Res.string.ponify_download_summary, progress.done, progress.failed, progress.needsManual),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
+                    }
+                }
                 if (progress.running) {
-                    Text(
-                        stringResource(Res.string.ponify_download_progress_title, target.ifBlank { "…" }),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    LinearWavyProgressIndicator(
+                        progress = { progress.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainerHighest,
+                        amplitude = { 0.8f },
+                        wavelength = 24.dp,
                     )
-                    TextButton(onClick = onCancel) { Text(stringResource(Res.string.ponify_download_cancel)) }
-                } else {
-                    Text(
-                        stringResource(Res.string.ponify_download_summary, progress.done, progress.failed, progress.needsManual),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            stringResource(Res.string.ponify_download_progress_count, progress.processed.coerceAtMost(progress.total.coerceAtLeast(0)), progress.total),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                        Text(
+                            stringResource(Res.string.ponify_download_progress_stats, progress.done, progress.failed, progress.needsManual),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                    }
                 }
+                errorText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
             }
-            if (progress.running) {
-                LinearProgressIndicator(
-                    progress = { progress.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.primary,
-                    trackColor = colors.surfaceContainerHighest,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        stringResource(Res.string.ponify_download_progress_count, progress.processed.coerceAtMost(progress.total.coerceAtLeast(0)), progress.total),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Text(
-                        stringResource(Res.string.ponify_download_progress_stats, progress.done, progress.failed, progress.needsManual),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-            errorText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
         }
     }
 }
 
 @Composable
 private fun ActionNoticeBanner(message: String?, onDismiss: () -> Unit) {
-    if (message.isNullOrBlank()) return
-    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            shadowElevation = 4.dp,
-        ) {
-            Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = !message.isNullOrBlank(),
+        enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { -it / 2 },
+        exit = fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 2 },
+    ) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 4.dp,
+            ) {
+                Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(message.orEmpty(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
+                }
             }
         }
     }
