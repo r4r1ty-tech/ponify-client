@@ -7,35 +7,54 @@
   <img alt="Stack" src="https://img.shields.io/badge/stack-Kotlin%2FCMP%20%2B%20Rust-1DB954?style=for-the-badge&labelColor=0b1a13">
 </p>
 
-**Ponify** — Linux-клиент проекта **[Ponify](https://github.com/r4r1ty-tech/ponify)** на базе форка
-[Rustify](https://github.com/PabloSoage/Rustify) (`v6.1.2-beta`, приложение `6.1.2b`).
+Этот репозиторий — **Linux-клиент (плеер) Ponify**. Его задача — воспроизведение локальной музыки на Linux, сканирование и поддержание медиатеки в папке `~/Music/Ponify` и синхронизация её манифеста с сервером Ponify.
+Кодовая база — форк [Rustify](https://github.com/PabloSoage/Rustify) (`v6.1.2-beta`, приложение `6.1.2b`, автор Pablo Soage и контрибьюторы).
 
-> Внутренние имена модуля и классов (`spotik-core`, `SpotikMode`, `SpotikUiPolicy`, `SpotikTheme`, `SpotikUiScaleResolver`, `SpotikPaths`, `SpotikLog` и др.) сохранены для совместимости исходников — это внутренняя реализация; продукт, окно, пакет и CLI называются **Ponify**.
+- **Название приложения и идентификаторы:** **Ponify** · app-id / `.desktop` / MPRIS / ключ Secret Service **`fun.r4r1ty.ponify`** · RPM-пакет **`ponify-linux`** (`/usr/bin/ponify-linux`).
+- **Ветка форка:** `spotik` · **Платформа:** Linux desktop (Fedora, Wayland / композитор **niri**, XWayland).
+- **Лицензия:** **GPL-3.0-only** — [LICENSE](LICENSE), [NOTICE](NOTICE), [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) сохранены; апстрим — Rustify.
 
-В отличие от универсального апстрима «одна очередь для Spotify, YouTube Music, Drive и радио», здесь сделан
-**локальный музыкальный плеер** с чистым интерфейсом Material 3 Expressive, корректным воспроизведением
-Ogg Opus, нормальным масштабированием на HiDPI-экранах композитора **niri** и продакшен-ядром синхронизации
-**`spotik-core`** с фоновой синхронизацией через **systemd user timer** и докачкой через внешний
-**[`ponify-fetcher`](https://github.com/r4r1ty-tech/ponify/tree/main/fetcher)**.
+> **Связанные проекты (не этот репозиторий):**
+> - **Сервер Ponify и инструменты — [r4r1ty-tech/ponify](https://github.com/r4r1ty-tech/ponify):** там живут сервер `ponify-syncd` (хранит только манифест и журнал операций, без аудио), внешний фетчер `ponify-fetcher` и контракт API ([docs/API.md](https://github.com/r4r1ty-tech/ponify/blob/main/docs/API.md)). Наш плеер и CLI синхронизируются с этим сервером по HTTPS.
+> - **Android-клиент Ponify — [r4r1ty-tech/ponify-player](https://github.com/r4r1ty-tech/ponify-player):** мобильный плеер на базе PixelPlayer для телефона.
 
-- Ветка форка: **`spotik`** · Application / desktop / MPRIS ID: **`fun.r4r1ty.ponify`** · RPM-пакет: **`ponify-linux`**.
-- Лицензия: **GPL-3.0-only** (см. [`LICENSE`](LICENSE), [`NOTICE`](NOTICE), [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES)).
-- Другие части проекта: [сервер, fetcher и протокол `ponify`](https://github.com/r4r1ty-tech/ponify) · [плеер для Android `ponify-player`](https://github.com/r4r1ty-tech/ponify-player) · [сайт проекта](https://r4r1ty-tech.github.io/ponify/).
-- Подробное техническое описание ядра синхронизации: [`spotik-core/README.md`](spotik-core/README.md).
+> **Внутренние legacy-имена в исходниках (не бренд):** модуль `spotik-core`, классы `Spotik*`, флаг режима `SpotikMode` и Kotlin namespace `com.varuna.rustify.*` оставлены без переименования для совместимости кода. Наружу приложение, окно, пакет и интерфейс называются **Ponify**.
+
+## Статусы (принятые этапы)
+
+- **ACCEPT:** **P0** (бренд, `fun.r4r1ty.ponify`, отключение апстрим-интеграций), **L2** (M3E-тема, Roboto Flex, Material Symbols, OKLCH-палитры), **L3** (prod-ядро синхронизации, SQLite, сканер, trash/restore, M3U, CLI `--ponify-sync`, systemd, live E2E `PASS=36/FAIL=0`), **HiDPI на niri**, **ребрендинг на Ponify** и **UI 1:1 PixelPlayer (L4)** — интерфейс с боковой навигацией и экранами «Любимые» / «Альбомы» / «Синхронизация Ponify».
+- **Сквозные проверки:** E2E-тестеры клиентского контура **6/6 PASS**, серверный герметичный E2E `scripts/e2e.sh` из основного репозитория — `PASS=51 / FAIL=0`.
 
 ---
 
 ## Скриншоты
 
-Реальные кадры приложения на Fedora + **niri** (экран `eDP-1` 2880×1800, масштаб 1.75 — скриншоты сняты **после** исправления HiDPI; белый контур окна менеджера и верхняя панель композитора обрезаны, показано только окно плеера). Кадры сняты до смены строк интерфейса, поэтому на них встречается подпись «Spotik Linux» — актуальная версия приложения называется **Ponify**.
+Реальные кадры окна **Ponify для Linux** с новым интерфейсом **1:1 как в PixelPlayer** (боковая навигация rail, экраны Ponify, темы M3 Expressive) — бренд Ponify уже на всех экранах.
 
-| Локальная музыка (тёмная тема, воспроизведение) | Настройки без лишних сервисов |
+| «Главная» и rail-навигация (тёмная тема) | «Главная» (светлая тема) |
 |---|---|
-| ![Локальная музыка](docs/screenshots/library-dark.png) | ![Настройки Ponify](docs/screenshots/settings.png) |
+| ![Ponify Linux — главная, тёмная тема](docs/screenshots/home-dark.png) | ![Ponify Linux — главная, светлая тема](docs/screenshots/home-light.png) |
 
-| «Вид и язык» — тёмная тема и выбор акцента | «Вид и язык» — светлая тема |
+| «Любимые песни» — треки на устройстве | «Альбомы» — прогресс и «Докачать альбом» |
 |---|---|
-| ![Тёмная тема](docs/screenshots/appearance-dark.png) | ![Светлая тема](docs/screenshots/appearance-light.png) |
+| ![Ponify Linux — любимые песни](docs/screenshots/liked-dark.png) | ![Ponify Linux — альбомы](docs/screenshots/albums-dark.png) |
+
+| «Синхронизация Ponify» — сервер и токен | «Сейчас играет» — экран воспроизведения |
+|---|---|
+| ![Ponify Linux — синхронизация Ponify](docs/screenshots/sync-dark.png) | ![Ponify Linux — сейчас играет](docs/screenshots/nowplaying.png) |
+
+---
+
+## Экраны и внешний вид (M3E как в PixelPlayer)
+
+В интерфейсе форка теперь единый язык **Material 3 Expressive** и компоновка, повторяющая мобильный плеер PixelPlayer:
+
+- **Боковая панель (rail, 232 dp):** «Главная» («Ваш микс», счётчики манифеста и быстрые переходы), «Поиск», «Медиатека» (треки, альбомы, исполнители, папки, плейлисты, избранное), «Любимые», «Альбомы», «Синхронизация» и «Настройки».
+- **«Любимые песни»:** поиск, сортировка («Новые / Старые / Топ / Название»), счётчик «N треков · M на устройстве», бейджи «На устройстве» и воспроизведение/перемешивание.
+- **«Альбомы»:** карточки альбомов с прогресс-баром «N из M на устройстве», статусом комплектности и кнопкой «Докачать альбом» (через `ponify-fetcher`).
+- **«Синхронизация Ponify»:** поля сервера и Bearer-токена, проверка соединения, запуск синхронизации (`syncNow`), очередь недостающих (`wanted`), настройки M3U. Мост к локальному ядру — `DesktopPonifyBridge`.
+- **«Сейчас играет» и мини-плеер:** экран воспроизведения в стиле PixelPlayer (ползунок прогресса, обложка, кнопки Shuffle/Repeat, «Любимые», «Очередь», «Текст»), нижний мини-плеер и плавающий мини-плеер поверх окон, MPRIS для интеграции с рабочим столом.
+- **Темы и палитра:** «Вид и язык» переключает светлую, тёмную и **AMOLED** темы и цветовые пресеты акцента (`Стандарт`, `Океан`, `Мята`, `Лес`, `Янтарный`, `Закат`, `Роза`, `Лаванда`, `Графит`).
 
 ---
 
@@ -121,25 +140,6 @@ Ogg Opus, нормальным масштабированием на HiDPI-эк�
   - `liked_newest.m3u8`, `liked_oldest.m3u8`, `top_2026.m3u8` (`top_2026` включает только `top_rank` в диапазоне **1..99**);
   - пишутся атомарно (`tmp + fsync + rename`, UTF-8, переводы строк `LF`) в **`<library>/.ponify/playlists/`** с абсолютными путями `<library>/<rel>` и только существующими активными файлами;
   - если содержимое не изменилось побайтово — файл **не перезаписывается**, его `mtime` сохраняется (важно для плееров и синхронизаторов папок).
-
----
-
-## Чем отличается от Android-плеера `r4r1ty.player`
-
-Оба плеера — полноценные клиенты одного сервера `ponify-syncd`, но решают разные задачи:
-
-| Критерий | **[Ponify (Android)](https://github.com/r4r1ty-tech/ponify-player)** | **Ponify для Linux** (этот репозиторий) |
-|---|---|---|
-| Платформа и форм-фактор | Смартфон, **Android 11+** (API 30+) | Десктоп / ноутбук, **Linux** (Fedora, Wayland, **niri**, x86_64 RPM) |
-| Апстрим и лицензия | **PixelPlayer** `v1.0.0-alpha.40` · **GPL-3.0-or-later** | **Rustify** `v6.1.2-beta` · **GPL-3.0-only** |
-| Стек и стек UI | Kotlin, **Jetpack Compose**, Material 3 Expressive, dynamic color, **Media3**, Room, Hilt | Kotlin / **Compose Multiplatform (desktop)** + Rust `core_engine`, собственная **M3E-тема** (light/dark/AMOLED), Roboto Flex, MPRIS |
-| Папка с музыкой | `Music/Ponify` через **MediaStore** (scoped storage) | Обычная ФС-папка **`~/Music/Ponify`** (произвольный путь через `library_root` / `--library`) |
-| Синхронизация манифеста | Внутри процесса Android (`data/spotik` — внутреннее legacy-имя пакета, Room, WorkManager, хуки плеера) | Отдельный модуль **`spotik-core`** (SQLite WAL, HLC/LWW, outbox, trash, сканер) + headless CLI |
-| Докачка недостающих треков | **Встроена в сам APK** (`SpotikDownloadEngine`): **HTTP** с Range/верификацией MediaStore готов (P7); YouTube/торрент (P8) пока в статусе разработки (`needs_manual`) | Через внешний **`ponify-fetcher`** (из репо `ponify`): **HTTP**, **YouTube/SoundCloud** (yt-dlp), **torrent** (qBittorrent Web API), **Soulseek** — с проверкой `ffprobe` / `flac -t` / `sha256` |
-| Фоновое выполнение | WorkManager (учитывает сеть, заряд батареи и свободное место Android) | systemd user service + timer (`ponify-sync.timer`, раз в 5 мин, `Persistent=true`) или режим `--watch` |
-| Плейлисты M3U | Те же 3 `.m3u8` в **SAF-папку**, выбранную в UI телефона | Те же 3 `.m3u8` в `<library>/.ponify/playlists/` на файловой системе + `wanted.json` |
-| Где живёт токен | **Android Keystore** (при сбое — только RAM до конца сессии) | GUI и CLI сейчас: файл `~/.config/ponify/token` с правами **`0600`** (GUI проверяет права при сохранении). **Secret Service keyring** (`service=fun.r4r1ty.ponify`, `username=<device_id>`) — запланированный gate, пока не подключён |
-| Текущий статус | P0 принят; P1–P6 и P7 реализованы, идёт финальная приёмка и фиксы; P8 в разработке | P0 принят; M3E-тема (L2), `spotik-core` (L3) и HiDPI niri проверены тестами и локальным E2E; фиксация коммитов и приёмка в работе |
 
 ---
 
@@ -362,7 +362,7 @@ cd fetcher && CGO_ENABLED=0 go build -o ~/.local/bin/ponify-fetcher ./cmd/ponify
 
 ## Проверки и текущий статус
 
-Проверки выполнялись на рабочем дереве ветки `spotik` (Fedora, niri, локальный `ponify-syncd 0.2.0` из репо `ponify`). На момент написания ребрендинг **Ponify** и правки L3/HiDPI проверены локально; сверяйте актуальную историю коммитов ветки `spotik`. Предыдущая приёмка L3/HiDPI на `eDP-1` `2880×1800` @ `1.75` остаётся в силе (окно `2867×1715` физ. px).
+Ветка `spotik` (Fedora, niri, сервер `ponify-syncd 0.2.0` из репо `ponify`). Этапы **P0, L2, L3, HiDPI, ребрендинг Ponify и UI 1:1 PixelPlayer (L4)** прошли ревью со статусом **ACCEPT**; сводные статусы принятых этапов ведутся в [PLAN.md основного репозитория](https://github.com/r4r1ty-tech/ponify/blob/main/PLAN.md).
 
 | Проверка | Результат |
 |---|---|
@@ -377,7 +377,7 @@ cd fetcher && CGO_ENABLED=0 go build -o ~/.local/bin/ponify-fetcher ./cmd/ponify
 
 Что покрывает живой E2E `PASS=36`: поднятие настоящего `ponify-syncd`, импорт каталога, синк двух независимых устройств (A и B) и свежего третьего клиента, tombstone / `trash` / `restore` и защита от повторного появления удалённого файла сканером, офлайн-режим (код `3`, outbox не теряется, последующая доставка при выходе в сеть), докачку недостающих треков через мост с фетчером, отказ при плохом токене (`401`) и обработку `429 Retry-After`.
 
-### Ограничения и что ещё в работе
+### Оставшиеся ограничения (после приёмки)
 
 1. **AppImage-скрипт апстрима** (`tools/desktop/make-appimage.sh`) ещё ссылается на папку/бинарь `Rustify` и `rustify.desktop` — для форка используйте RPM или ручную сборку AppImage через `appimagetool` из блока выше. Адаптация скрипта под `Ponify` запланирована.
 2. **Токен сейчас только в файле `0600`** (`--token-file` / `token_file`): и headless JVM CLI, и GUI-мост `DesktopPonifyBridge` читают токен из `~/.config/ponify/token`; GUI проверяет права `0600` после записи. Secret Service keyring (`service=fun.r4r1ty.ponify`) пока не подключён — это оставшийся gate (на машине разработки нет Secret Service). При правах `0644` или пустом файле CLI отказывается работать с кодом `2`.
@@ -386,7 +386,7 @@ cd fetcher && CGO_ENABLED=0 go build -o ~/.local/bin/ponify-fetcher ./cmd/ponify
    - seek в Ogg Opus выполняется перемоткой в начало и декодированием/пропуском кадров до целевой позиции (пакеты по 20 мс, поэтому для обычных треков быстро, но сложность линейна по времени и позиции seek'а; полноценный byte-level seek index и часть edge-case'ов длительности/crossfade дорабатываются).
 4. **`ui_scale` фиксируется при старте окна** по scale focused output niri. Если перетащить окно на внешний монитор с другим масштабом (например, с `1.75` на `1.0`), задайте `ui_scale` или `PONIFY_UI_SCALE` под этот монитор и перезапустите приложение.
 5. **Внутренние имена `com.varuna.rustify.*`, `spotik-core`, `Spotik*`** сохранены (Kotlin namespace и классы `SpotikMode`, `SpotikUiPolicy`, `SpotikTheme`, `SpotikUiScaleResolver`, `SpotikPaths`, `SpotikLog` не переименовывались — осознанное решение, чтобы не трогать тысячи импортов); это внутренняя реализация, а продукт называется **Ponify**. На видимое имя окна, desktop-файл, пакет, MPRIS и пути данных это не влияет.
-6. **Связка GUI ↔ фоновая синхронизация:** экран «Синхронизация» в GUI читает SQLite/`config.json`/`token` через `DesktopPonifyBridge`, умеет onboarding, проверку соединения, `syncNow`, очередь `wanted` (retry/manual/cancel), докачку и настройки M3U; плановый синк по-прежнему доступен через **prod CLI `--ponify-sync` и systemd-таймер** (общие каталоги). Докачка GUI вызывает `ponify-fetcher`, если он установлен; встроенной визуализации прогресса каждого файла и выбора отдельного источника пока нет.
+6. **Докачка из GUI:** экран «Синхронизация Ponify» уже работает с `DesktopPonifyBridge` (onboarding, проверка соединения, `syncNow`, очередь `wanted`, настройки M3U), а плановая синхронизация выполняется через `--ponify-sync` и `ponify-sync.timer`. Докачка вызывает внешний `ponify-fetcher`, если он установлен; визуализации прогресса каждого файла и выбора отдельного источника пока нет.
 7. **Flatpak** пока не собран (открытый вопрос упаковки O11; на данный момент поддерживаются RPM и распакованный дистрибутив).
 
 ---

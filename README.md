@@ -1,21 +1,30 @@
-> **Ponify — десктопный плеер проекта [Ponify](https://github.com/r4r1ty-tech/ponify)** (форк [Rustify](https://github.com/PabloSoage/Rustify) `v6.1.2-beta`, **GPL-3.0-only**, ветка `spotik`)
+> ## Ponify для Linux
 >
-> Локальный FLAC/Opus-плеер для Linux с дизайном **Material 3 Expressive** (светлая / тёмная / AMOLED темы, шрифт Roboto Flex), исправленным декодированием **Ogg Opus** (`opus-pure`), нормальным **HiDPI-масштабом на niri** и синхронизацией манифеста (модуль `spotik-core` — внутреннее имя: SQLite, HLC/LWW, outbox, сканер, trash/restore, M3U) через headless CLI и systemd-таймер с докачкой через `ponify-fetcher`. Апстримные Spotify / YouTube Music / Drive / AI / подкасты / радио скрыты внутренним режимом `spotikMode`, автообновление, голосовые модели, MCP и `rustify://` отключены.
+> Этот репозиторий — **Linux-клиент (плеер) проекта [Ponify](https://github.com/r4r1ty-tech/ponify)** на базе форка [Rustify](https://github.com/PabloSoage/Rustify) `v6.1.2-beta` (**GPL-3.0-only**, ветка `spotik`).
 >
-> **Подробно на русском (чем отличается от апстрима и от Android-плеера, скриншоты, сборка RPM/AppImage, CLI, systemd, ограничения): [README.PONIFY.md](README.PONIFY.md)**
-> · [Сайт проекта](https://r4r1ty-tech.github.io/ponify/)
-> · [Сервер `ponify`](https://github.com/r4r1ty-tech/ponify)
-> · [Android-плеер `ponify-player`](https://github.com/r4r1ty-tech/ponify-player)
+> **Задача этого репозитория** — проигрывать локальную музыку на Linux, сканировать папку **`~/Music/Ponify`** и синхронизировать манифест медиатеки с сервером Ponify. Оно не хранит музыку в облаке.
 >
-> Новые идентификаторы: имя **Ponify**, app-id/desktop/MPRIS/keyring **`fun.r4r1ty.ponify`**, пакет **`ponify-linux`** (`/usr/bin/ponify-linux`), данные и настройки `~/.local/share/ponify`, `~/.config/ponify`, `~/.local/state/ponify` — изолированы от апстрима Rustify (прежние сборки до ребрендинга использовали `fun.r4r1ty.spotik` и каталоги `*spotik`). Апстрим Rustify остаётся основой под GPL-3.0-only — `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES` и оригинальный README ниже сохранены.
+> **Главное о клиенте:**
+> - **Внешний вид как у PixelPlayer (M3E):** новый UI **1:1 как в PixelPlayer** с боковой навигацией (`Главная · Поиск · Медиатека · Любимые · Альбомы · Синхронизация · Настройки`), темами **светлая / тёмная / AMOLED** и палитрой пресетов цвета, шрифтом Roboto Flex и иконками Material Symbols.
+> - **Идентификаторы и данные:** app-id / desktop / MPRIS **`fun.r4r1ty.ponify`**, пакет RPM **`ponify-linux`** (`/usr/bin/ponify-linux`); данные `~/.local/share/ponify`, конфиг `~/.config/ponify`, состояние и логи `~/.local/state/ponify` — не пересекаются с установленным Rustify.
+> - **Синхронизация с сервером и CLI:** флаг **`--ponify-sync`** (`ponify-linux --ponify-sync --config ~/.config/ponify/config.json`) + systemd user-таймер `ponify-sync.timer`; ядро пишет `SQLite` outbox, применяет HLC/LWW, ведёт сканер, корзину (`trash`/restore) и M3U в `<библиотека>/.ponify/playlists/`.
+> - **Плеер и кодеки:** FLAC/MP3 через Symphonia и исправленный **Ogg Opus** через `opus-pure` (файлы `.opus` играют напрямую); HiDPI-масштаб и разворачивание окна на **niri**; автоапдейтер апстрима и чужие сервисы (Spotify / YouTube Music / Drive / AI / радио / MCP) отключены или скрыты.
+>
+> **Другие части проекта (отдельные репозитории):**
+> - **Сервер `ponify-syncd`, фетчер `ponify-fetcher` и протокол** — в [r4r1ty-tech/ponify](https://github.com/r4r1ty-tech/ponify). Сервер держит только манифест; аудио этот клиент получает из источников через `ponify-fetcher`.
+> - **Android-клиент Ponify** (форк PixelPlayer) — в [r4r1ty-tech/ponify-player](https://github.com/r4r1ty-tech/ponify-player).
+>
+> **Подробная инструкция на русском** (сборка RPM / app-image / AppImage, конфиг, пути данных, CLI и systemd, ограничения): **[README.PONIFY.md](README.PONIFY.md)** · [Сайт проекта](https://r4r1ty-tech.github.io/ponify/)
+>
+> **Лицензия и атрибуция:** **GPL-3.0-only**, апстрим [Rustify](https://github.com/PabloSoage/Rustify). `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES` и оригинальный README апстрима ниже сохранены. Внутренние имена пакетов/классов (`spotik-core`, `Spotik*`) — детали кода, не бренд.
 
-## Скриншоты Ponify для Linux
+## Скриншоты Ponify для Linux (новый UI 1:1 как в PixelPlayer)
 
-| Локальная музыка (тёмная тема) | «Вид и язык» — тёмная тема | «Вид и язык» — светлая тема |
-|---|---|---|
-| ![Локальная музыка](docs/screenshots/library-dark.png) | ![Тёмная тема](docs/screenshots/appearance-dark.png) | ![Светлая тема](docs/screenshots/appearance-light.png) |
+| «Главная» и rail-навигация (тёмная тема) | «Любимые песни» | «Синхронизация Ponify» | «Сейчас играет» |
+|---|---|---|---|
+| ![Главная Ponify Linux](docs/screenshots/home-dark.png) | ![Любимые песни](docs/screenshots/liked-dark.png) | ![Синхронизация Ponify](docs/screenshots/sync-dark.png) | ![Сейчас играет](docs/screenshots/nowplaying.png) |
 
-> Кадры сняты на предыдущей сборке ветки до смены строк интерфейса — в нижней строке видна подпись «Spotik Linux 6.1.2»; в актуальной ветке приложение называется **Ponify**.
+Ещё скриншоты светлой темы и альбомов — в [README.PONIFY.md](README.PONIFY.md#скриншоты).
 
 # Rustify
 
