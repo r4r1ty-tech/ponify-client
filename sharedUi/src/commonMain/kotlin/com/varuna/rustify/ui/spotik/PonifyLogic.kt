@@ -1,7 +1,6 @@
 package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.Screen
-import com.varuna.rustify.bridge.LyricsResult
 
 /** Pure Ponify screen logic shared by UI and tests (liked filters/sorts, wanted actions, token mask). */
 enum class PonifyLikedSort { NEWEST, OLDEST, TOP, TITLE }
@@ -51,15 +50,6 @@ fun maskToken(hasToken: Boolean, last4: String? = null): String = when {
     else -> "••••${last4.takeLast(4)}"
 }
 
-/** Text for the Now Playing «Текст» dialog: embedded/local lyrics first, then manifest lyrics from SQLite. */
-fun ponifyLyricsText(local: LyricsResult?, manifestLyrics: String?): String? {
-    val fromLocal = local?.let { r ->
-        r.plain?.takeIf { it.isNotBlank() }
-            ?: r.synced.joinToString("\n") { it.text }.takeIf { it.isNotBlank() }
-    }
-    return fromLocal ?: manifestLyrics?.takeIf { it.isNotBlank() }
-}
-
 /** Cover preference: local/embedded artwork first, manifest `artwork_url` public CDN URL as fallback. */
 fun ponifyCoverUrl(localCoverUrl: String?, artworkUrl: String?): String? =
     localCoverUrl?.takeIf { it.isNotBlank() } ?: artworkUrl?.takeIf { it.isNotBlank() }
@@ -72,8 +62,8 @@ fun ponifyAlbumArtworkUrl(albumKey: String?, tracks: List<PonifyTrackInfo>): Str
         .firstOrNull()
 }
 
-/** Manifest artwork URL for a local queue/playing track, matched by title+artist (title alone as fallback). */
-fun ponifyArtworkForLocalTrack(title: String, artists: List<String>, tracks: List<PonifyTrackInfo>): String? {
+/** Manifest track matching a local queue/playing track by title+artist (title alone only when artist unknown). */
+fun ponifyManifestTrackForLocal(title: String, artists: List<String>, tracks: List<PonifyTrackInfo>): PonifyTrackInfo? {
     val wanted = title.trim()
     if (wanted.isEmpty()) return null
     val byTitle = tracks.filter { it.title.trim().equals(wanted, ignoreCase = true) }
@@ -81,7 +71,9 @@ fun ponifyArtworkForLocalTrack(title: String, artists: List<String>, tracks: Lis
         m.artists.any { ma -> artists.any { a -> a.equals(ma, ignoreCase = true) } }
     }
     val scope = if (artists.isNotEmpty()) withArtist else byTitle
-    return scope.asSequence()
-        .mapNotNull { it.artworkUrl?.takeIf { url -> url.isNotBlank() } }
-        .firstOrNull()
+    return scope.firstOrNull { !it.artworkUrl.isNullOrBlank() } ?: scope.firstOrNull()
 }
+
+/** Manifest artwork URL for a local queue/playing track, matched by title+artist (title alone as fallback). */
+fun ponifyArtworkForLocalTrack(title: String, artists: List<String>, tracks: List<PonifyTrackInfo>): String? =
+    ponifyManifestTrackForLocal(title, artists, tracks)?.artworkUrl?.takeIf { it.isNotBlank() }

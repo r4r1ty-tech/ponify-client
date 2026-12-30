@@ -37,6 +37,17 @@ import com.varuna.rustify.ui.resources.ponify_diagnostics_logs
 import com.varuna.rustify.ui.resources.ponify_download
 import com.varuna.rustify.ui.resources.ponify_download_album
 import com.varuna.rustify.ui.resources.ponify_download_error
+import com.varuna.rustify.ui.resources.ponify_download_cancel
+import com.varuna.rustify.ui.resources.ponify_download_err_cancelled
+import com.varuna.rustify.ui.resources.ponify_download_err_manual
+import com.varuna.rustify.ui.resources.ponify_download_err_qbit
+import com.varuna.rustify.ui.resources.ponify_download_err_soulseek
+import com.varuna.rustify.ui.resources.ponify_download_err_unknown
+import com.varuna.rustify.ui.resources.ponify_download_err_youtube
+import com.varuna.rustify.ui.resources.ponify_download_progress_count
+import com.varuna.rustify.ui.resources.ponify_download_progress_stats
+import com.varuna.rustify.ui.resources.ponify_download_progress_title
+import com.varuna.rustify.ui.resources.ponify_download_summary
 import com.varuna.rustify.ui.resources.ponify_download_missing_fmt
 import com.varuna.rustify.ui.resources.ponify_download_queue
 import com.varuna.rustify.ui.resources.ponify_download_queue_empty
@@ -191,6 +202,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -204,6 +216,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.varuna.rustify.bridge.LocalFileLyrics
 import com.varuna.rustify.bridge.TrackRef
 import com.varuna.rustify.ui.appFileOfUri
@@ -259,6 +272,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -300,6 +314,7 @@ import com.varuna.rustify.ui.theme.SpotikSymbol
 import com.varuna.rustify.ui.theme.SpotikSymbols
 import com.varuna.rustify.ui.theme.SpotikTokens
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
@@ -394,6 +409,8 @@ fun PonifyShell(
     val services = LocalAppServices.current
     val bridge = remember { services.ponifyBridge() ?: EmptyPonifyBridge }
     val scope = rememberCoroutineScope()
+    val downloadProgress = bridge.downloadProgress.collectAsState().value
+    var dismissedDownloadAt by remember { mutableStateOf<Long?>(null) }
     var route by remember {
         mutableStateOf(
             PonifyRouteMemory.route ?: when (ponifyDebugEnv("PONIFY_UI_START")) {
@@ -453,11 +470,12 @@ fun PonifyShell(
             prefs.putStringSet("local_music_directories", setOf(first.libraryRoot))
         }
         if (!spotifyRepo.isScanningLocalTracks) spotifyRepo.scanLocalMusic()
-        if (prefs.getBoolean("ponify_auto_sync", false) && first.configured && first.hasToken) {
+        val autoDownload = prefs.getBoolean("ponify_auto_download", false)
+        if ((prefs.getBoolean("ponify_auto_sync", false) || autoDownload) && first.configured && first.hasToken) {
             val msg = runCatching {
                 withContext(Dispatchers.IO) {
                     bridge.syncNow(
-                        runFetcher = prefs.getBoolean("ponify_auto_download", false),
+                        runFetcher = autoDownload,
                         writeM3u = prefs.getBoolean("ponify_write_m3u", true),
                     )
                 }
@@ -467,6 +485,13 @@ fun PonifyShell(
             )
             actionNotice = msg
             status = runCatching { withContext(Dispatchers.IO) { bridge.load() } }.getOrElse { status }
+        }
+    }
+    // Refresh the status (and local files) when a background download finishes.
+    LaunchedEffect(downloadProgress.running, downloadProgress.finishedAt) {
+        if (!downloadProgress.running && downloadProgress.finishedAt != null) {
+            reload()
+            runCatching { spotifyRepo.scanLocalMusic() }
         }
     }
     LaunchedEffect(Unit) {
@@ -494,6 +519,17 @@ fun PonifyShell(
         val density = LocalDensity.current
         val widthDp = with(density) { constraints.maxWidth.toDp().value }
         val wide = ponifyShellUsesRail(widthDp)
+        fun startDownload(action: suspend () -> PonifyMessage) {
+            scope.launch {
+                val msg = runCatching { action() }.getOrNull()
+                if (msg != null && msg.code != PonifyMessageCode.DOWNLOAD_STARTED &&
+                    msg.code != PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING
+                ) {
+                    actionNotice = msg.localized()
+                }
+            }
+        }
+        val writeM3uNow: () -> Boolean = { platform.prefs().getBoolean("ponify_write_m3u", true) }
         val content: @Composable () -> Unit = {
             when (val r = route) {
                 PonifyRoute.Home -> PonifyHomeScreen(
@@ -510,6 +546,7 @@ fun PonifyShell(
                     player = player,
                     onOpenLocalAlbum = { route = PonifyRoute.LocalAlbumDetail(it) },
                     onOpenManifestAlbum = { route = PonifyRoute.AlbumDetail(it) },
+                    onDownloadTrack = { trackId -> startDownload { bridge.downloadTrack(trackId, writeM3uNow()) } },
                 )
                 PonifyRoute.Library -> PonifyLibraryScreen(
                     spotifyRepo = spotifyRepo,
@@ -525,26 +562,14 @@ fun PonifyShell(
                     localTracks = localTracks,
                     player = player,
                     onBack = { route = PonifyRoute.Home },
-                    onDownload = {
-                        scope.launch {
-                            val writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true)
-                            actionNotice = try { bridge.downloadMissing(writeM3u = writeM3u).localized() } catch (e: Exception) { e.message ?: downloadErrorText }
-                            reload()
-                        }
-                    },
+                    onDownload = { trackId -> startDownload { bridge.downloadTrack(trackId, writeM3uNow()) } },
                 )
                 PonifyRoute.Albums -> PonifyAlbumsScreen(
                     status = status,
                     localTracks = localTracks,
                     onBack = { route = PonifyRoute.Home },
                     onOpenAlbum = { route = PonifyRoute.AlbumDetail(it) },
-                    onDownloadAlbum = { key ->
-                        scope.launch {
-                            val writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true)
-                            actionNotice = try { bridge.downloadAlbum(key, writeM3u = writeM3u).localized() } catch (e: Exception) { e.message ?: downloadErrorText }
-                            reload()
-                        }
-                    },
+                    onDownloadAlbum = { key -> startDownload { bridge.downloadAlbum(key, writeM3uNow()) } },
                 )
                 is PonifyRoute.AlbumDetail -> PonifyAlbumDetailScreen(
                     status = status,
@@ -552,13 +577,8 @@ fun PonifyShell(
                     localTracks = localTracks,
                     player = player,
                     onBack = { route = PonifyRoute.Albums },
-                    onDownloadAlbum = { key ->
-                        scope.launch {
-                            val writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true)
-                            actionNotice = try { bridge.downloadAlbum(key, writeM3u = writeM3u).localized() } catch (e: Exception) { e.message ?: downloadErrorText }
-                            reload()
-                        }
-                    },
+                    onDownloadAlbum = { key -> startDownload { bridge.downloadAlbum(key, writeM3uNow()) } },
+                    onDownloadTrack = { trackId -> startDownload { bridge.downloadTrack(trackId, writeM3uNow()) } },
                 )
                 is PonifyRoute.LocalAlbumDetail -> {
                     val album = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks).firstOrNull { it.key == r.key }
@@ -616,6 +636,12 @@ fun PonifyShell(
                     modifier = Modifier.width(232.dp).fillMaxHeight(),
                 )
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    PonifyDownloadBanner(
+                        progress = downloadProgress,
+                        dismissedAt = dismissedDownloadAt,
+                        onCancel = { bridge.cancelDownload() },
+                        onDismiss = { dismissedDownloadAt = downloadProgress.finishedAt },
+                    )
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         content()
                         ActionNoticeBanner(actionNotice) { actionNotice = null }
@@ -632,6 +658,12 @@ fun PonifyShell(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
+                PonifyDownloadBanner(
+                    progress = downloadProgress,
+                    dismissedAt = dismissedDownloadAt,
+                    onCancel = { bridge.cancelDownload() },
+                    onDismiss = { dismissedDownloadAt = downloadProgress.finishedAt },
+                )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     content()
                     ActionNoticeBanner(actionNotice) { actionNotice = null }
@@ -837,6 +869,7 @@ private fun PonifySearchScreen(
     player: PlayerController,
     onOpenLocalAlbum: (String) -> Unit,
     onOpenManifestAlbum: (String) -> Unit,
+    onDownloadTrack: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(PonifyFilter.ALL) }
@@ -912,6 +945,9 @@ private fun PonifySearchScreen(
                                     Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     t.album?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                                }
+                                if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
+                                    Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
                                 }
                                 PonifyPill(if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file), containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -1100,7 +1136,7 @@ private fun PonifyLikedScreen(
     localTracks: List<FullTrack>,
     player: PlayerController,
     onBack: () -> Unit,
-    onDownload: () -> Unit,
+    onDownload: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(PonifyLikedSort.NEWEST) }
@@ -1186,7 +1222,7 @@ private fun PonifyLikedScreen(
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
                                 Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (!t.onDevice) IconButton(onClick = onDownload) { Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary) }
+                                if (!t.onDevice) IconButton(onClick = { onDownload(t.id) }) { Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary) }
                             }
                         }
                     }
@@ -1254,6 +1290,7 @@ private fun PonifyAlbumDetailScreen(
     player: PlayerController,
     onBack: () -> Unit,
     onDownloadAlbum: (String) -> Unit,
+    onDownloadTrack: (String) -> Unit,
 ) {
     val album = status.albums.firstOrNull { it.key == albumKey }
     val tracks = status.tracks.filter { it.albumKey == albumKey }
@@ -1312,6 +1349,9 @@ private fun PonifyAlbumDetailScreen(
                             }
                             Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             PonifyPill(if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file))
+                            if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
+                                Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }
@@ -1397,6 +1437,17 @@ private fun PonifySyncScreen(
                             OutlinedTextField(server, { server = it }, label = { Text(stringResource(Res.string.ponify_server)) }, placeholder = { Text("https://player.r4r1ty.fun") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(deviceId, { deviceId = it }, label = { Text(stringResource(Res.string.ponify_device_id)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(token, { token = it }, label = { Text(stringResource(Res.string.ponify_server_token)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(Res.string.ponify_auto_download), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(stringResource(Res.string.ponify_auto_download_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = autoDownload,
+                                    onCheckedChange = { autoDownload = it; prefs.putBoolean("ponify_auto_download", it) },
+                                    colors = RustifySwitch.colors(),
+                                )
+                            }
                             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { showOnboarding = false }, enabled = !busy) { Text(stringResource(Res.string.ponify_later)) }
@@ -1417,7 +1468,15 @@ private fun PonifySyncScreen(
                                                     notice = tokErr.localized()
                                                 } else {
                                                     token = ""
-                                                    notice = runCatching { bridge.testConnection().message }.getOrNull()?.localized()
+                                                    // New device: first sync (snapshot + replay) fills SQLite with
+                                                    // manifest tracks, sources/alt_sources and wanted; no manual data.
+                                                    val syncMsg = runCatching {
+                                                        bridge.syncNow(
+                                                            runFetcher = autoDownload,
+                                                            writeM3u = prefs.getBoolean("ponify_write_m3u", true),
+                                                        )
+                                                    }.getOrNull()
+                                                    notice = syncMsg?.localized()
                                                     showOnboarding = false
                                                     onReload()
                                                 }
@@ -1578,7 +1637,9 @@ private fun PonifySyncScreen(
                                         PonifyPill(w.state)
                                     }
                                     w.relPath.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    w.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    w.lastError?.let { raw ->
+                                        ponifyDownloadErrorText(raw)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    }
                                     val actions = wantedActions(w.state)
                                     if (actions.isNotEmpty()) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2084,28 +2145,76 @@ private fun PonifyNowPlayingScreen(
     if (showLyrics) {
         val local = remember(track.id, showLyrics) { track.id?.let { LocalFileLyrics.read(it) } ?: player.preloadedLyrics.value }
         val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
-        var dbLyrics by remember(track.id, showLyrics) { mutableStateOf<String?>(null) }
-        LaunchedEffect(showLyrics, track.id) {
-            if (!showLyrics || local != null) {
-                dbLyrics = null
+        val manifestTrack = remember(track.name, track.artists, manifestTracks) {
+            ponifyManifestTrackForLocal(track.name, track.artists.map { it.name }, manifestTracks)
+        }
+        var dbLyrics by remember(track.id, manifestTrack?.id, showLyrics) { mutableStateOf(PonifyLyrics()) }
+        var lyricsPositionMs by remember { mutableStateOf(player.state.value.positionMs) }
+        LaunchedEffect(showLyrics, track.id, manifestTrack?.id) {
+            if (!showLyrics) {
+                dbLyrics = PonifyLyrics()
                 return@LaunchedEffect
             }
             val path = track.id?.let { TrackRef.localUriOf(it) }?.let { appFileOfUri(it)?.fullPath }
-            dbLyrics = bridge.lyricsForPath(path)
+            dbLyrics = runCatching { bridge.lyricsForTrack(manifestTrack?.id, path) }.getOrElse { PonifyLyrics() }
         }
-        Dialog(onDismissRequest = { showLyrics = false }) {
-            Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh, contentColor = colors.onSurface) {
-                Column(Modifier.widthIn(max = 560.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LaunchedEffect(showLyrics) {
+            if (!showLyrics) return@LaunchedEffect
+            while (true) {
+                lyricsPositionMs = player.state.value.positionMs
+                delay(250)
+            }
+        }
+        val display = ponifyLyricsFor(local, dbLyrics)
+        val currentIndex = ponifyCurrentLrcLine(display.synced, lyricsPositionMs)
+        val listState = rememberLazyListState()
+        LaunchedEffect(currentIndex, display.synced) {
+            if (display.synced.isNotEmpty() && currentIndex >= 0) {
+                listState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
+            }
+        }
+        Dialog(
+            onDismissRequest = { showLyrics = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(Res.string.ponify_lyrics_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         IconButton(onClick = { showLyrics = false }) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
                     }
-                    val text = ponifyLyricsText(local, dbLyrics)
-                    if (text.isNullOrBlank()) {
+                    if (display.isEmpty) {
                         Text(stringResource(Res.string.ponify_lyrics_unavailable), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    } else if (display.synced.isNotEmpty()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            itemsIndexed(display.synced) { index, line ->
+                                val active = index == currentIndex
+                                Text(
+                                    line.text,
+                                    style = if (active) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (active) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.72f),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
                     } else {
-                        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            text.lines().forEach { line -> Text(line, style = MaterialTheme.typography.bodyLarge) }
+                        val plain = display.plain.orEmpty()
+                        Column(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            plain.lines().forEach { line -> Text(line, style = MaterialTheme.typography.bodyLarge) }
                         }
                     }
                 }
@@ -2114,6 +2223,90 @@ private fun PonifyNowPlayingScreen(
     }
 }
 
+
+@Composable
+private fun ponifyDownloadErrorText(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    return when (classifyPonifyDownloadError(raw)) {
+        PonifyDownloadErrorKind.YOUTUBE_BOT -> stringResource(Res.string.ponify_download_err_youtube)
+        PonifyDownloadErrorKind.QBIT_NOT_CONFIGURED -> stringResource(Res.string.ponify_download_err_qbit)
+        PonifyDownloadErrorKind.SOULSEEK_NOT_CONFIGURED -> stringResource(Res.string.ponify_download_err_soulseek)
+        PonifyDownloadErrorKind.MANUAL_REQUIRED -> stringResource(Res.string.ponify_download_err_manual)
+        PonifyDownloadErrorKind.CANCELLED -> stringResource(Res.string.ponify_download_err_cancelled)
+        PonifyDownloadErrorKind.UNKNOWN -> {
+            val detail = sanitizePonifyDownloadError(raw)
+            if (detail.isNullOrBlank()) stringResource(Res.string.ponify_download_err_manual)
+            else stringResource(Res.string.ponify_download_err_unknown, detail)
+        }
+    }
+}
+
+@Composable
+private fun PonifyDownloadBanner(
+    progress: PonifyDownloadProgress,
+    dismissedAt: Long?,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val finishedVisible = !progress.running && progress.finishedAt != null &&
+        progress.finishedAt != dismissedAt && (progress.total > 0 || progress.lastError != null)
+    if (!progress.running && !finishedVisible) return
+    val colors = MaterialTheme.colorScheme
+    val target = listOfNotNull(
+        progress.currentArtist?.takeIf { it.isNotBlank() },
+        progress.currentTitle?.takeIf { it.isNotBlank() },
+    ).joinToString(" — ").ifBlank { progress.currentTrackId.orEmpty() }
+    val errorText = ponifyDownloadErrorText(progress.lastError)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.secondaryContainer,
+        contentColor = colors.onSecondaryContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (progress.running) {
+                    Text(
+                        stringResource(Res.string.ponify_download_progress_title, target.ifBlank { "…" }),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = onCancel) { Text(stringResource(Res.string.ponify_download_cancel)) }
+                } else {
+                    Text(
+                        stringResource(Res.string.ponify_download_summary, progress.done, progress.failed, progress.needsManual),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
+                }
+            }
+            if (progress.running) {
+                LinearProgressIndicator(
+                    progress = { progress.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        stringResource(Res.string.ponify_download_progress_count, progress.processed.coerceAtMost(progress.total.coerceAtLeast(0)), progress.total),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Text(
+                        stringResource(Res.string.ponify_download_progress_stats, progress.done, progress.failed, progress.needsManual),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            errorText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
+        }
+    }
+}
 
 @Composable
 private fun ActionNoticeBanner(message: String?, onDismiss: () -> Unit) {

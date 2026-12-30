@@ -192,14 +192,130 @@ class SpotikUiLogicTest {
     }
 
     @Test
-    fun lyricsDialogPrefersLocalEmbeddedThenManifestFromDatabase() {
+    fun lyricsDialogPrefersLocalSyncedThenManifestSyncedAndPlainFallback() {
         val embedded = LyricsResult(plain = "Встроенный текст")
-        assertEquals("Встроенный текст", ponifyLyricsText(embedded, "Из БД"))
-        val synced = LyricsResult(synced = listOf(LyricLine(1000, "Строка 1"), LyricLine(2000, "Строка 2")))
-        assertEquals("Строка 1\nСтрока 2", ponifyLyricsText(synced, "Из БД"))
-        assertEquals("Из БД", ponifyLyricsText(null, "Из БД"))
-        assertEquals("Из БД", ponifyLyricsText(LyricsResult(), "Из БД"))
-        assertEquals(null, ponifyLyricsText(null, "   "))
-        assertEquals(null, ponifyLyricsText(null, null))
+        val d1 = ponifyLyricsFor(embedded, PonifyLyrics(plain = "Из БД", synced = "[00:01.00]Sync DB"))
+        assertEquals("Встроенный текст", d1.plain)
+        assertTrue(d1.synced.isNotEmpty())
+        val localSynced = LyricsResult(synced = listOf(LyricLine(1000, "Строка 1"), LyricLine(2000, "Строка 2")))
+        val d2 = ponifyLyricsFor(localSynced, PonifyLyrics(plain = "Из БД", synced = "[00:05.00]DB"))
+        assertEquals(listOf("Строка 1", "Строка 2"), d2.synced.map { it.text })
+        assertEquals(1000L, d2.synced.first().timeMs)
+        val manifest = PonifyLyrics(plain = "Из БД", synced = "[00:02.00]Первая\n[00:04.00]Вторая")
+        val d3 = ponifyLyricsFor(null, manifest)
+        assertEquals(listOf("Первая", "Вторая"), d3.synced.map { it.text })
+        assertEquals("Из БД", d3.plain)
+        val d4 = ponifyLyricsFor(LyricsResult(), PonifyLyrics(plain = "Только обычный"))
+        assertTrue(d4.synced.isEmpty())
+        assertEquals("Только обычный", d4.plain)
+        val d5 = ponifyLyricsFor(null, null)
+        assertTrue(d5.isEmpty)
+        assertTrue(ponifyLyricsFor(null, PonifyLyrics(plain = "   ")).isEmpty)
+    }
+
+    @Test
+    fun lrcParserHandlesFormatsMultipleStampsOffsetAndEmptyLines() {
+        val lrc = """
+            [ar:Artist]
+            [offset:500]
+            [00:01.00]First
+            [00:02.5]Second
+            [00:03.25][00:04.250]Chorus
+            [00:05]Fifth
+            [00:06.000]
+            no timestamp line
+        """.trimIndent()
+        val lines = parsePonifyLrc(lrc)
+        assertEquals(5, lines.size)
+        assertEquals(listOf(500L, 2000L, 2750L, 3750L, 4500L), lines.map { it.timeMs })
+        assertEquals(listOf("First", "Second", "Chorus", "Chorus", "Fifth"), lines.map { it.text })
+
+        assertEquals(-1, ponifyCurrentLrcLine(lines, 0))
+        assertEquals(-1, ponifyCurrentLrcLine(lines, 499))
+        assertEquals(0, ponifyCurrentLrcLine(lines, 500))
+        assertEquals(0, ponifyCurrentLrcLine(lines, 1999))
+        assertEquals(1, ponifyCurrentLrcLine(lines, 2000))
+        assertEquals(3, ponifyCurrentLrcLine(lines, 4499))
+        assertEquals(4, ponifyCurrentLrcLine(lines, 999_999))
+
+        // Без offset и с границей до первого/после последнего.
+        val noOffset = parsePonifyLrc("[00:00.00]Start")
+        assertEquals(0L, noOffset.single().timeMs)
+        assertEquals(0, ponifyCurrentLrcLine(noOffset, 0))
+        assertEquals(-1, ponifyCurrentLrcLine(emptyList(), 100))
+        assertTrue(parsePonifyLrc(null).isEmpty())
+        assertTrue(parsePonifyLrc("no tags at all").isEmpty())
+    }
+
+    @Test
+    fun fetcherProgressParserAndReducerReportFinalStateAndErrors() {
+        val track = PonifyTrackInfo(
+            id = "trk_A", title = "Track A", artists = listOf("Artist A"), album = "Album A", albumKey = "Artist A|Album A",
+            addedAt = null, topRank = null, contexts = emptyList(), relPath = null, localPath = null,
+            durationMs = 1000, onDevice = false, isLiked = true, isrc = "AEA2L2275478",
+        )
+        val lookup = ponifyTrackLookup(listOf(track))
+        val start = parsePonifyFetcherLine("""{"time":"t","level":"INFO","msg":"ponify-fetcher запуск","only":""}""")
+        assertEquals(PonifyFetcherEventKind.RUN_START, start?.kind)
+        val trackStart = parsePonifyFetcherLine("""{"level":"INFO","msg":"старт загрузки","isrc":"AEA2L2275478","recipe_type":"youtube"}""")
+        assertEquals(PonifyFetcherEventKind.TRACK_START, trackStart?.kind)
+        val failed = parsePonifyFetcherLine("""{"level":"WARN","msg":"ошибка попытки, возврат в очередь с backoff","isrc":"AEA2L2275478","error":"ERROR: Sign in to confirm you’re not a bot. cookies"}""")
+        assertEquals(PonifyFetcherEventKind.ATTEMPT_FAILED, failed?.kind)
+
+        var p = PonifyDownloadProgress(running = true, total = 1, startedAt = 10L)
+        p = reducePonifyDownloadProgress(p, trackStart!!, lookup, 100L)
+        assertEquals("trk_A", p.currentTrackId)
+        assertEquals("Track A", p.currentTitle)
+        assertEquals("Artist A", p.currentArtist)
+        p = reducePonifyDownloadProgress(p, failed!!, lookup, 200L)
+        assertEquals(1, p.failed)
+        assertEquals(PonifyDownloadErrorKind.YOUTUBE_BOT.name, p.lastErrorCode)
+        assertTrue(p.lastErrorHint!!.contains("bot", ignoreCase = true))
+        val summary = parsePonifyFetcherLine("""{"level":"INFO","msg":"проход завершён","processed":1,"done":0,"needs_manual":0,"failed":0,"retry_scheduled":1}""")
+        assertEquals(PonifyFetcherEventKind.SUMMARY, summary?.kind)
+        p = reducePonifyDownloadProgress(p, summary!!, lookup, 300L)
+        assertEquals(1, p.failed)
+        assertEquals(0, p.done)
+        val exit = parsePonifyFetcherLine("fetcher_exit code=0")
+        assertEquals(PonifyFetcherEventKind.EXIT, exit?.kind)
+        p = reducePonifyDownloadProgress(p, exit!!, lookup, 400L)
+        assertFalse(p.running)
+        assertEquals(400L, p.finishedAt)
+        assertEquals(1f, p.progress)
+
+        // Успешное завершение: done=1, progress=1, running=false.
+        var ok = PonifyDownloadProgress(running = true, total = 1, startedAt = 1L)
+        ok = reducePonifyDownloadProgress(ok, trackStart, lookup, 2L)
+        val imported = parsePonifyFetcherLine("""{"msg":"трек импортирован","isrc":"AEA2L2275478"}""")!!
+        ok = reducePonifyDownloadProgress(ok, imported, lookup, 3L)
+        ok = reducePonifyDownloadProgress(
+            ok,
+            parsePonifyFetcherLine("""{"msg":"проход завершён","processed":1,"done":1,"needs_manual":0,"failed":0,"retry_scheduled":0}""")!!,
+            lookup, 4L,
+        )
+        ok = reducePonifyDownloadProgress(ok, exit, lookup, 5L)
+        assertEquals(1, ok.done)
+        assertEquals(0, ok.failed)
+        assertEquals(1f, ok.progress)
+        assertFalse(ok.running)
+    }
+
+    @Test
+    fun downloadErrorMappingAndRedaction() {
+        assertEquals(PonifyDownloadErrorKind.YOUTUBE_BOT, classifyPonifyDownloadError("Sign in to confirm you're not a bot"))
+        assertEquals(PonifyDownloadErrorKind.QBIT_NOT_CONFIGURED, classifyPonifyDownloadError("qBittorrent не настроен (qbt.url)"))
+        assertEquals(PonifyDownloadErrorKind.SOULSEEK_NOT_CONFIGURED, classifyPonifyDownloadError("soulseek: slskd не настроен"))
+        assertEquals(PonifyDownloadErrorKind.MANUAL_REQUIRED, classifyPonifyDownloadError("unsupported recipe"))
+        assertEquals(PonifyDownloadErrorKind.MANUAL_REQUIRED, classifyPonifyDownloadError("manual_required"))
+        assertEquals(PonifyDownloadErrorKind.UNKNOWN, classifyPonifyDownloadError("something odd"))
+        assertEquals(PonifyDownloadErrorKind.UNKNOWN, classifyPonifyDownloadError(null))
+
+        val raw = "GET https://cdn.example/a?token=SECRET123&x=1 failed; Authorization: Bearer TOPSECRET"
+        val clean = sanitizePonifyDownloadError(raw)!!
+        assertFalse("SECRET123" in clean)
+        assertFalse("TOPSECRET" in clean)
+        assertTrue("?<скрыто>" in clean)
+        assertTrue(clean.length <= 320)
+        assertEquals(null, sanitizePonifyDownloadError("  "))
     }
 }

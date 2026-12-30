@@ -14,7 +14,16 @@ import com.varuna.rustify.spotik.core.TokenStore
 import com.varuna.rustify.spotik.core.defaultRuntimePaths
 import com.varuna.rustify.spotik.core.newSpotikHttpClient
 import com.varuna.rustify.spotik.core.RuntimeOptions
+import com.varuna.rustify.spotik.core.RuntimePaths
+import com.varuna.rustify.spotik.core.RunOutcome
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -23,6 +32,24 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/** Expand `~/` (via SpotikConfigLoader) or resolve a bare executable name in [pathEnv]. */
+internal fun resolveFetcherExecutable(rawPath: String?, pathEnv: String = System.getenv("PATH").orEmpty()): File? {
+    val raw = rawPath?.trim()?.takeIf { it.isNotEmpty() } ?: "ponify-fetcher"
+    val name = SpotikConfigLoader.expandFetcherPath(raw)
+    val direct = File(name)
+    if (direct.isFile && direct.canExecute()) return direct
+    if (!name.contains('/') && !name.contains('\\')) {
+        for (dir in pathEnv.split(File.pathSeparator)) {
+            if (dir.isBlank()) continue
+            val candidate = File(dir, name)
+            if (candidate.isFile && candidate.canExecute()) return candidate
+        }
+    }
+    return null
+}
 
 /** Desktop implementation of the Ponify sync bridge (spotik-core SQLite/config/token/runner). */
 class DesktopPonifyBridge(
@@ -31,7 +58,16 @@ class DesktopPonifyBridge(
     private val tokenPath: java.nio.file.Path = SpotikPaths.tokenFile,
     private val dbPath: java.nio.file.Path = SpotikPaths.database,
     private val defaultLibraryRoot: java.nio.file.Path = SpotikConfigLoader.defaultLibraryRoot(),
+    private val syncRunner: (SpotikConfig, RuntimePaths, String, RuntimeOptions, (String) -> Unit) -> RunOutcome =
+        { config, paths, token, options, logLine -> SpotikSyncRunner(config, paths, token, options, log = logLine).run() },
 ) : PonifyBridge {
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val downloadLock = Any()
+    private var downloadJob: Job? = null
+    private val fetcherProcess = AtomicReference<Process?>(null)
+    private val downloadCancelRequested = AtomicBoolean(false)
+    private val _downloadProgress = MutableStateFlow(PonifyDownloadProgress())
+    override val downloadProgress: StateFlow<PonifyDownloadProgress> get() = _downloadProgress
 
     private companion object {
         const val UNKNOWN_ALBUM_KEY = "__unknown_album__"
@@ -81,6 +117,7 @@ class DesktopPonifyBridge(
                             onDevice = onDevice,
                             isLiked = "liked" in t.contexts,
                             artworkUrl = t.artworkUrl,
+                            isrc = t.isrc,
                         )
                     }
                     val byAlbum = active.groupBy { t ->
@@ -206,22 +243,36 @@ class DesktopPonifyBridge(
         Unit
     }
 
-    override suspend fun lyricsForPath(localPath: String?): String? = withContext(Dispatchers.IO) {
-        if (localPath.isNullOrBlank() || !Files.isRegularFile(dbPath)) return@withContext null
-        val raw = runCatching { SpotikConfigLoader.readFile(configPath) }.getOrNull()
-        val config = raw?.let { runCatching { SpotikConfigLoader.resolve(it, configPath) }.getOrNull() }
-        val root = (config?.libraryRoot ?: defaultLibraryRoot).toAbsolutePath().normalize()
-        val abs = runCatching { java.nio.file.Path.of(localPath).toAbsolutePath().normalize() }.getOrNull()
-            ?: return@withContext null
-        if (!abs.startsWith(root)) return@withContext null
-        val rel = root.relativize(abs).toString().replace('\\', '/')
+    override suspend fun lyricsForTrack(trackId: String?, localPath: String?): PonifyLyrics = withContext(Dispatchers.IO) {
+        if (!Files.isRegularFile(dbPath)) return@withContext PonifyLyrics()
+        var rel: String? = null
+        if (!localPath.isNullOrBlank()) {
+            val raw = runCatching { SpotikConfigLoader.readFile(configPath) }.getOrNull()
+            val config = raw?.let { runCatching { SpotikConfigLoader.resolve(it, configPath) }.getOrNull() }
+            val root = (config?.libraryRoot ?: defaultLibraryRoot).toAbsolutePath().normalize()
+            val abs = runCatching { java.nio.file.Path.of(localPath).toAbsolutePath().normalize() }.getOrNull()
+            if (abs != null && abs.startsWith(root)) {
+                rel = root.relativize(abs).toString().replace('\\', '/')
+            }
+        }
         runCatching {
             SqliteSpotikStore(dbPath).use { store ->
-                store.loadTracks().firstOrNull { !it.deleted && it.path == rel }
-                    ?.lyrics?.takeIf { it.isNotBlank() }
+                val tracks = store.loadTracks().filter { !it.deleted }
+                val byId = if (!trackId.isNullOrBlank()) tracks.firstOrNull {
+                    it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
+                        it.id.equals("trk_$trackId", ignoreCase = true)
+                } else null
+                val byPath = if (byId == null && rel != null) tracks.firstOrNull { it.path == rel } else null
+                val track = byId ?: byPath
+                PonifyLyrics(
+                    plain = track?.lyrics?.takeIf { it.isNotBlank() },
+                    synced = track?.syncedLyrics?.takeIf { it.isNotBlank() },
+                )
             }
-        }.getOrNull()
+        }.getOrElse { PonifyLyrics() }
     }
+
+    override suspend fun lyricsForPath(localPath: String?): PonifyLyrics = lyricsForTrack(null, localPath)
 
     private fun loadedConfig(): SpotikConfig? = runCatching {
         SpotikConfigLoader.resolve(SpotikConfigLoader.readFile(configPath), configPath)
@@ -264,11 +315,11 @@ class DesktopPonifyBridge(
         val paths = defaultRuntimePaths(config, options)
         val lines = ArrayList<String>()
         val outcome = try {
-            SpotikSyncRunner(config, paths, token, options, log = { msg ->
+            syncRunner(config, paths, token, options) { msg ->
                 val safe = msg.replace(token, "<скрыто>")
                 lines += safe
                 log(safe)
-            }).run()
+            }
         } catch (e: Exception) {
             log("sync failed ${e.javaClass.simpleName}: ${e.message}")
             return PonifyMessage(PonifyMessageCode.SYNC_ERROR, e.message ?: e.javaClass.simpleName)
@@ -283,17 +334,199 @@ class DesktopPonifyBridge(
     override suspend fun syncNow(runFetcher: Boolean, writeM3u: Boolean): PonifyMessage =
         withContext(Dispatchers.IO) { runSync(runFetcher, writeM3u) }
 
-    override suspend fun downloadMissing(writeM3u: Boolean): PonifyMessage = withContext(Dispatchers.IO) {
-        val config = loadedConfig() ?: return@withContext PonifyMessage(PonifyMessageCode.SYNC_NOT_CONFIGURED)
-        val fetcher = config.fetcherPath?.let { File(it) }
-        if (fetcher == null || !fetcher.isFile) {
-            log("fetcher_missing path=${fetcher?.path ?: "-"}")
-            return@withContext PonifyMessage(PonifyMessageCode.FETCHER_MISSING)
+    private data class DownloadTarget(
+        val only: String?,
+        val total: Int,
+        val tracks: List<PonifyTrackInfo>,
+        val first: PonifyTrackInfo?,
+    )
+
+    /** Resolve `~/` path or look up a bare program name in PATH (new-profile default "ponify-fetcher"). */
+    private fun resolveFetcher(config: SpotikConfig): File? =
+        resolveFetcherExecutable(config.fetcherPath)
+
+    private suspend fun startDownload(
+        writeM3u: Boolean,
+        prepare: suspend (PonifySyncStatus) -> DownloadTarget?,
+    ): PonifyMessage {
+        val config = loadedConfig() ?: return PonifyMessage(PonifyMessageCode.SYNC_NOT_CONFIGURED)
+        val token = runCatching { TokenStore.readTokenFile(tokenPath) }.getOrNull()
+            ?: return PonifyMessage(PonifyMessageCode.TOKEN_NOT_SAVED, tokenPath.toString())
+        val fetcher = resolveFetcher(config)
+        if (fetcher == null) {
+            log("fetcher_missing path=${config.fetcherPath ?: "-"}")
+            return PonifyMessage(PonifyMessageCode.FETCHER_MISSING)
         }
-        runSync(runFetcher = true, writeM3u = writeM3u)
+        val status = load()
+        val target = prepare(status) ?: return PonifyMessage(PonifyMessageCode.WANTED_NOT_FOUND)
+        synchronized(downloadLock) {
+            if (_downloadProgress.value.running) {
+                return PonifyMessage(PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING)
+            }
+            val now = System.currentTimeMillis()
+            downloadCancelRequested.set(false)
+            _downloadProgress.value = PonifyDownloadProgress(
+                running = true,
+                total = target.total.coerceAtLeast(0),
+                startedAt = now,
+                currentTrackId = target.first?.id,
+                currentTitle = target.first?.title,
+                currentArtist = target.first?.artists?.joinToString(", "),
+                cancelled = false,
+            )
+            val lookup = ponifyTrackLookup(target.tracks)
+            downloadJob = downloadScope.launch {
+                var failure: Throwable? = null
+                var outcome: RunOutcome? = null
+                try {
+                    val options = RuntimeOptions(
+                        runFetcher = true,
+                        writeM3u = writeM3u,
+                        only = target.only,
+                        fetcherPath = fetcher.absolutePath,
+                        onFetcherLine = { line ->
+                            parsePonifyFetcherLine(line)?.let { event ->
+                                _downloadProgress.update { cur ->
+                                    // Late lines from the reader thread must not flip a finished job
+                                    // back to running after finalization.
+                                    if (!cur.running) cur
+                                    else reducePonifyDownloadProgress(cur, event, lookup, System.currentTimeMillis())
+                                }
+                            }
+                        },
+                        onFetcherProcess = { proc -> fetcherProcess.set(proc) },
+                        cancelRequested = { downloadCancelRequested.get() },
+                    )
+                    val paths = defaultRuntimePaths(config, options)
+                    val lines = ArrayList<String>()
+                    outcome = syncRunner(config, paths, token, options) { msg ->
+                        val safe = msg.replace(token, "<скрыто>")
+                        lines += safe
+                        log(safe)
+                    }
+                    if (outcome.exitCode != 0 && !downloadCancelRequested.get() && _downloadProgress.value.lastError == null) {
+                        val raw = lines.lastOrNull { it.contains("failed", ignoreCase = true) || it.contains("error", ignoreCase = true) }
+                            ?: "fetcher/sync exit code ${outcome.exitCode}"
+                        val detail = sanitizePonifyDownloadError(raw)
+                        val kind = classifyPonifyDownloadError(raw)
+                        _downloadProgress.update { cur ->
+                            cur.copy(
+                                lastError = cur.lastError ?: detail,
+                                lastErrorCode = cur.lastErrorCode ?: kind.name,
+                                lastErrorHint = cur.lastErrorHint ?: detail,
+                            )
+                        }
+                    }
+                } catch (e: Throwable) {
+                    failure = e
+                    log("download failed ${e.javaClass.simpleName}: ${e.message}")
+                    val raw = e.message ?: e.javaClass.simpleName
+                    val detail = sanitizePonifyDownloadError(raw)
+                    val kind = classifyPonifyDownloadError(raw)
+                    _downloadProgress.update { cur ->
+                        cur.copy(
+                            lastError = cur.lastError ?: detail,
+                            lastErrorCode = cur.lastErrorCode ?: kind.name,
+                            lastErrorHint = cur.lastErrorHint ?: detail,
+                        )
+                    }
+                } finally {
+                    fetcherProcess.set(null)
+                    val code = outcome?.exitCode
+                    val cancelled = downloadCancelRequested.get()
+                    if (cancelled) {
+                        log("download_cancelled total=${_downloadProgress.value.total} done=${_downloadProgress.value.done} " +
+                            "failed=${_downloadProgress.value.failed} needs_manual=${_downloadProgress.value.needsManual}")
+                    } else if (failure == null && code == 0) {
+                        log("download_done total=${_downloadProgress.value.total} done=${_downloadProgress.value.done} " +
+                            "failed=${_downloadProgress.value.failed} needs_manual=${_downloadProgress.value.needsManual}")
+                    }
+                    _downloadProgress.update { cur ->
+                        if (cancelled) {
+                            cur.copy(
+                                running = false,
+                                cancelled = true,
+                                finishedAt = cur.finishedAt ?: System.currentTimeMillis(),
+                                lastError = cur.lastError ?: "cancelled",
+                                lastErrorCode = PonifyDownloadErrorKind.CANCELLED.name,
+                                lastErrorHint = cur.lastErrorHint ?: "cancelled",
+                            )
+                        } else {
+                            cur.copy(running = false, finishedAt = cur.finishedAt ?: System.currentTimeMillis())
+                        }
+                    }
+                    downloadJob = null
+                }
+            }
+        }
+        return PonifyMessage(PonifyMessageCode.DOWNLOAD_STARTED)
     }
 
-    override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean): PonifyMessage = downloadMissing(writeM3u)
+    override suspend fun downloadMissing(writeM3u: Boolean): PonifyMessage = startDownload(writeM3u) { status ->
+        val wantedIds = status.wanted.map { it.trackId }.toSet()
+        val missing = status.tracks.filter { !it.onDevice }
+        val selected = if (wantedIds.isNotEmpty()) status.tracks.filter { it.id in wantedIds } else missing
+        DownloadTarget(
+            only = null,
+            total = if (wantedIds.isNotEmpty()) wantedIds.size else missing.size,
+            tracks = status.tracks,
+            first = selected.firstOrNull() ?: missing.firstOrNull(),
+        )
+    }
+
+    override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean): PonifyMessage = startDownload(writeM3u) { status ->
+        val albumTracks = status.tracks.filter { it.albumKey == albumKey }
+        val selected = albumTracks.filter { !it.onDevice }.ifEmpty { albumTracks }
+        if (selected.isEmpty()) null
+        else DownloadTarget(
+            only = selected.joinToString(",") { it.id },
+            total = selected.size,
+            tracks = status.tracks,
+            first = selected.firstOrNull(),
+        )
+    }
+
+    override suspend fun downloadTrack(trackId: String, writeM3u: Boolean): PonifyMessage = startDownload(writeM3u) { status ->
+        val t = status.tracks.firstOrNull {
+            it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
+                it.id.equals("trk_$trackId", ignoreCase = true)
+        }
+        DownloadTarget(
+            only = t?.id ?: trackId,
+            total = 1,
+            tracks = status.tracks,
+            first = t,
+        )
+    }
+
+    override fun cancelDownload(): Boolean {
+        if (!_downloadProgress.value.running) return false
+        downloadCancelRequested.set(true)
+        _downloadProgress.update { it.copy(cancelled = true) }
+        val proc = fetcherProcess.get()
+        if (proc != null) {
+            // Never block the UI coroutine: graceful signal first, bounded wait, then force-kill
+            // the process and all spawned children (yt-dlp/ffmpeg/etc.) on a daemon thread.
+            Thread {
+                val handle = runCatching { proc.toHandle() }.getOrNull()
+                val descendants = runCatching { handle?.descendants()?.toList() }.getOrNull().orEmpty()
+                runCatching { proc.destroy() }
+                runCatching { descendants.forEach { it.destroy() } }
+                val deadline = System.currentTimeMillis() + 2500L
+                while (proc.isAlive && System.currentTimeMillis() < deadline) {
+                    runCatching { Thread.sleep(100) }
+                }
+                if (proc.isAlive) {
+                    runCatching { descendants.forEach { if (it.isAlive) it.destroyForcibly() } }
+                    runCatching { proc.destroyForcibly() }
+                    runCatching { proc.waitFor(1, java.util.concurrent.TimeUnit.SECONDS) }
+                } else {
+                    runCatching { descendants.forEach { if (it.isAlive) it.destroyForcibly() } }
+                }
+            }.apply { isDaemon = true; name = "ponify-fetcher-cancel"; start() }
+        }
+        return true
+    }
 
     override suspend fun updateWanted(trackId: String, action: String): PonifyMessage = withContext(Dispatchers.IO) {
         if (!Files.isRegularFile(dbPath)) return@withContext PonifyMessage(PonifyMessageCode.DB_NOT_CREATED)

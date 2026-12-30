@@ -1,0 +1,241 @@
+package com.varuna.rustify.ui.spotik
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+
+/** Fetcher stdout event categories we parse for the download banner. */
+enum class PonifyFetcherEventKind {
+    RUN_START,
+    TRACK_START,
+    HTTP_DOWNLOADED,
+    TAGS_WRITTEN,
+    TRACK_IMPORTED,
+    ATTEMPT_FAILED,
+    MANUAL_REQUIRED,
+    SUMMARY,
+    EXIT,
+}
+
+data class PonifyFetcherEvent(
+    val kind: PonifyFetcherEventKind,
+    val trackKey: String? = null,
+    val recipeType: String? = null,
+    val message: String? = null,
+    val error: String? = null,
+    val processed: Int? = null,
+    val done: Int? = null,
+    val needsManual: Int? = null,
+    val failed: Int? = null,
+    val retryScheduled: Int? = null,
+    val exitCode: Int? = null,
+)
+
+enum class PonifyDownloadErrorKind {
+    YOUTUBE_BOT,
+    QBIT_NOT_CONFIGURED,
+    SOULSEEK_NOT_CONFIGURED,
+    MANUAL_REQUIRED,
+    CANCELLED,
+    UNKNOWN,
+}
+
+private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+private val urlQueryRegex = Regex("""(https?://[^\s?]+)\?[^\s]*""")
+private val bearerRegex = Regex("""(?i)\bbearer\s+\S+""")
+private val secretRegex = Regex("""(?i)\b(?:token|access_token|refresh_token|password|secret|authorization)\s*[=:]\s*[^\s,;]+""")
+
+/** Sanitize arbitrary fetcher/UI error text: strip URL queries and secret-looking values, cap length. */
+fun sanitizePonifyDownloadError(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    var s = raw.replace('\r', ' ').replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+    s = s.replace(urlQueryRegex, "$1?<скрыто>")
+    s = s.replace(bearerRegex, "<скрыто>")
+    s = s.replace(secretRegex, "<скрыто>")
+    if (s.length > 320) s = s.take(317).trimEnd() + "..."
+    return s.takeIf { it.isNotBlank() }
+}
+
+/** Classify a raw fetcher/error string into a human-actionable error kind. */
+fun classifyPonifyDownloadError(raw: String?): PonifyDownloadErrorKind {
+    val s = raw.orEmpty().lowercase()
+    if (s.isBlank()) return PonifyDownloadErrorKind.UNKNOWN
+    return when {
+        "cancelled" in s || "canceled" in s || "отмен" in s -> PonifyDownloadErrorKind.CANCELLED
+        "sign in to confirm" in s || "not a bot" in s || "cookies" in s || "bot check" in s -> PonifyDownloadErrorKind.YOUTUBE_BOT
+        "qbittorrent" in s || "qbt." in s || "qbt_" in s || "qbit" in s -> PonifyDownloadErrorKind.QBIT_NOT_CONFIGURED
+        "slskd" in s || "soulseek" in s || "peer" in s && "не настроен" in s -> PonifyDownloadErrorKind.SOULSEEK_NOT_CONFIGURED
+        "manual_required" in s || "needs_manual" in s || "требует ручного разбора" in s ||
+            "нет рецептов" in s || "unsupported" in s || "recipe \"local\"" in s -> PonifyDownloadErrorKind.MANUAL_REQUIRED
+        else -> PonifyDownloadErrorKind.UNKNOWN
+    }
+}
+
+/** `[00:01.00] text` etc. parser for fetcher JSON log line into a typed progress event. */
+fun parsePonifyFetcherLine(rawLine: String): PonifyFetcherEvent? {
+    val line = rawLine.trim().removePrefix("fetcher ").trim()
+    if (line.isEmpty()) return null
+    if (line.startsWith("fetcher_exit")) {
+        val code = Regex("""code=(-?\d+)""").find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return PonifyFetcherEvent(PonifyFetcherEventKind.EXIT, exitCode = code)
+    }
+    if (line.startsWith("fetcher_run")) return PonifyFetcherEvent(PonifyFetcherEventKind.RUN_START)
+    val start = line.indexOf('{')
+    if (start < 0) return null
+    val obj = runCatching { json.parseToJsonElement(line.substring(start)) as? JsonObject }.getOrNull() ?: return null
+    fun str(key: String): String? = (obj[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    fun int(key: String): Int? = (obj[key] as? JsonPrimitive)?.intOrNull
+    val msg = str("msg") ?: return null
+    val key = str("isrc") ?: str("id")
+    val recipe = str("recipe_type")
+    return when {
+        msg == "ponify-fetcher запуск" -> PonifyFetcherEvent(PonifyFetcherEventKind.RUN_START, message = msg)
+        msg == "старт загрузки" -> PonifyFetcherEvent(
+            PonifyFetcherEventKind.TRACK_START, trackKey = key, recipeType = recipe, message = msg,
+        )
+        msg.contains("http") && msg.contains("скачан") -> PonifyFetcherEvent(
+            PonifyFetcherEventKind.HTTP_DOWNLOADED, trackKey = key, recipeType = recipe, message = msg,
+        )
+        msg == "теги записаны" -> PonifyFetcherEvent(
+            PonifyFetcherEventKind.TAGS_WRITTEN, trackKey = key, recipeType = recipe, message = msg,
+        )
+        msg == "трек импортирован" -> PonifyFetcherEvent(
+            PonifyFetcherEventKind.TRACK_IMPORTED,
+            trackKey = key,
+            recipeType = recipe,
+            message = msg,
+            error = str("error"),
+        )
+        msg == "ошибка попытки, возврат в очередь с backoff" || msg == "рецепт исчерпал попытки" ->
+            PonifyFetcherEvent(
+                PonifyFetcherEventKind.ATTEMPT_FAILED,
+                trackKey = key,
+                recipeType = recipe,
+                message = msg,
+                error = str("error") ?: str("last_error"),
+            )
+        msg == "трек требует ручного разбора" || msg.startsWith("трек помечен needs_manual") ->
+            PonifyFetcherEvent(
+                PonifyFetcherEventKind.MANUAL_REQUIRED,
+                trackKey = key,
+                recipeType = recipe,
+                message = msg,
+                error = str("reason") ?: str("error") ?: msg,
+            )
+        msg == "проход завершён" -> PonifyFetcherEvent(
+            PonifyFetcherEventKind.SUMMARY,
+            message = msg,
+            processed = int("processed"),
+            done = int("done"),
+            needsManual = int("needs_manual"),
+            failed = int("failed"),
+            retryScheduled = int("retry_scheduled"),
+        )
+        else -> null
+    }
+}
+
+/** Lookup map for matching fetcher log ids/ISRCs to manifest track metadata. */
+fun ponifyTrackLookup(tracks: List<PonifyTrackInfo>): Map<String, PonifyTrackInfo> {
+    val out = HashMap<String, PonifyTrackInfo>()
+    for (t in tracks) {
+        fun put(key: String?) {
+            key?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                out.putIfAbsent(it.lowercase(), t)
+                out.putIfAbsent(it.uppercase(), t)
+            }
+        }
+        put(t.id)
+        put(t.isrc)
+        t.isrc?.let { put("trk_$it") }
+    }
+    return out
+}
+
+private fun lookupTrack(lookup: Map<String, PonifyTrackInfo>, key: String?): PonifyTrackInfo? {
+    if (key.isNullOrBlank()) return null
+    return lookup[key] ?: lookup[key.lowercase()] ?: lookup[key.uppercase()]
+}
+
+/** Pure reducer for fetcher events -> live download progress. */
+fun reducePonifyDownloadProgress(
+    current: PonifyDownloadProgress,
+    event: PonifyFetcherEvent,
+    lookup: Map<String, PonifyTrackInfo> = emptyMap(),
+    nowMs: Long = 0L,
+): PonifyDownloadProgress {
+    fun withError(base: PonifyDownloadProgress, raw: String?): PonifyDownloadProgress {
+        if (base.lastError != null) return base
+        val detail = sanitizePonifyDownloadError(raw) ?: return base
+        val kind = classifyPonifyDownloadError(raw)
+        return base.copy(
+            lastError = detail,
+            lastErrorCode = kind.name,
+            lastErrorHint = detail,
+        )
+    }
+    return when (event.kind) {
+        PonifyFetcherEventKind.RUN_START -> current
+        PonifyFetcherEventKind.TRACK_START, PonifyFetcherEventKind.HTTP_DOWNLOADED, PonifyFetcherEventKind.TAGS_WRITTEN -> {
+            val t = lookupTrack(lookup, event.trackKey)
+            if (t != null || event.trackKey != null) {
+                current.copy(
+                    currentTrackId = t?.id ?: event.trackKey ?: current.currentTrackId,
+                    currentTitle = t?.title ?: current.currentTitle,
+                    currentArtist = t?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: current.currentArtist,
+                )
+            } else current
+        }
+        PonifyFetcherEventKind.TRACK_IMPORTED -> {
+            val t = lookupTrack(lookup, event.trackKey)
+            val next = current.copy(
+                running = true,
+                total = current.total.coerceAtLeast(1),
+                done = current.done + 1,
+                processed = current.processed + 1,
+                currentTrackId = t?.id ?: current.currentTrackId,
+                currentTitle = t?.title ?: current.currentTitle,
+                currentArtist = t?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: current.currentArtist,
+            )
+            next
+        }
+        PonifyFetcherEventKind.ATTEMPT_FAILED -> {
+            val next = current.copy(
+                running = true,
+                total = current.total.coerceAtLeast(1),
+                failed = current.failed + 1,
+                processed = current.processed + 1,
+            )
+            withError(next, event.error ?: event.message)
+        }
+        PonifyFetcherEventKind.MANUAL_REQUIRED -> {
+            val next = current.copy(
+                running = true,
+                total = current.total.coerceAtLeast(1),
+                needsManual = current.needsManual + 1,
+                processed = current.processed + 1,
+            )
+            withError(next, event.error ?: event.message)
+        }
+        PonifyFetcherEventKind.SUMMARY -> {
+            val done = event.done ?: current.done
+            val manual = event.needsManual ?: current.needsManual
+            val failed = (event.failed ?: 0) + (event.retryScheduled ?: 0)
+            val processed = event.processed ?: (done + manual + failed)
+            val total = if (current.total > 0) current.total else processed
+            current.copy(
+                total = total,
+                processed = processed,
+                done = done,
+                failed = failed,
+                needsManual = manual,
+            )
+        }
+        PonifyFetcherEventKind.EXIT -> current.copy(
+            running = false,
+            finishedAt = current.finishedAt ?: nowMs.takeIf { it > 0L } ?: com.varuna.rustify.platform.currentTimeMillis(),
+        )
+    }
+}

@@ -20,6 +20,8 @@ import com.varuna.rustify.ui.resources.ponify_bridge_sync_not_configured
 import com.varuna.rustify.ui.resources.ponify_bridge_sync_offline
 import com.varuna.rustify.ui.resources.ponify_bridge_token_not_saved
 import com.varuna.rustify.ui.resources.ponify_bridge_token_saved
+import com.varuna.rustify.ui.resources.ponify_bridge_download_already_running
+import com.varuna.rustify.ui.resources.ponify_bridge_download_started
 import com.varuna.rustify.ui.resources.ponify_bridge_unavailable
 import com.varuna.rustify.ui.resources.ponify_bridge_wanted_cancel
 import com.varuna.rustify.ui.resources.ponify_bridge_wanted_manual
@@ -60,6 +62,8 @@ enum class PonifyMessageCode(val key: String) {
     WANTED_MANUAL("ponify_bridge_wanted_manual"),
     WANTED_CANCEL("ponify_bridge_wanted_cancel"),
     WANTED_UPDATE_FAILED("ponify_bridge_wanted_update_failed"),
+    DOWNLOAD_STARTED("ponify_bridge_download_started"),
+    DOWNLOAD_ALREADY_RUNNING("ponify_bridge_download_already_running"),
 }
 
 data class PonifyMessage(
@@ -101,4 +105,6 @@ suspend fun PonifyMessage.localized(): String = when (code) {
     PonifyMessageCode.WANTED_MANUAL -> getString(Res.string.ponify_bridge_wanted_manual)
     PonifyMessageCode.WANTED_CANCEL -> getString(Res.string.ponify_bridge_wanted_cancel)
     PonifyMessageCode.WANTED_UPDATE_FAILED -> getString(Res.string.ponify_bridge_wanted_update_failed, arg1.orEmpty())
+    PonifyMessageCode.DOWNLOAD_STARTED -> getString(Res.string.ponify_bridge_download_started)
+    PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING -> getString(Res.string.ponify_bridge_download_already_running)
 }

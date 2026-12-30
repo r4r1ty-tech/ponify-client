@@ -195,4 +195,17 @@
     <string name="ponify_bridge_wanted_cancel">Трек убран из очереди</string>
     <string name="ponify_bridge_wanted_update_failed">Не удалось обновить очередь: %1$s</string>
     <string name="ponify_album_v1_notice">v1: без album_completion</string>
+    <string name="ponify_bridge_download_started">Загрузка началась</string>
+    <string name="ponify_bridge_download_already_running">Загрузка уже идёт</string>
+    <string name="ponify_download_progress_title">Скачивается: %1$s</string>
+    <string name="ponify_download_progress_count">%1$d из %2$d</string>
+    <string name="ponify_download_progress_stats">Готово %1$d · ошибок %2$d · вручную %3$d</string>
+    <string name="ponify_download_summary">Скачано: %1$d, ошибок: %2$d, вручную: %3$d</string>
+    <string name="ponify_download_cancel">Отменить</string>
+    <string name="ponify_download_err_youtube">YouTube требует подтвердить вход: нужны cookies или прокси в настройках YouTube</string>
+    <string name="ponify_download_err_qbit">qBittorrent не настроен (qbt.url)</string>
+    <string name="ponify_download_err_soulseek">Soulseek (slskd) не настроен — требуется ручной разбор</string>
+    <string name="ponify_download_err_manual">Требует ручного разбора</string>
+    <string name="ponify_download_err_cancelled">Загрузка отменена</string>
+    <string name="ponify_download_err_unknown">Ошибка загрузки: %1$s</string>
 </resources>

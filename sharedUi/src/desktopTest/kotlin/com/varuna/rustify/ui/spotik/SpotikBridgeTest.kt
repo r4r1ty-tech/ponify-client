@@ -1,8 +1,12 @@
 package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.spotik.core.AlbumCompletion
+import com.varuna.rustify.spotik.core.RunOutcome
 import com.varuna.rustify.spotik.core.RuntimeOptions
+import com.varuna.rustify.spotik.core.RuntimePaths
 import com.varuna.rustify.spotik.core.SpotikConfig
+import com.varuna.rustify.spotik.core.SpotikConfigFile
+import com.varuna.rustify.spotik.core.SpotikConfigLoader
 import com.varuna.rustify.spotik.core.SpotikSyncRunner
 import com.varuna.rustify.spotik.core.SqliteSpotikStore
 import com.varuna.rustify.spotik.core.Track
@@ -11,6 +15,11 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -270,16 +279,277 @@ class SpotikBridgeTest {
             Files.writeString(abs, "audio")
             val track = Track(
                 id = "trk_A", title = "Track", artists = listOf("Artist"), path = rel,
-                lyrics = "[00:01.00]Строка 1\nСтрока 2",
+                lyrics = "Строка 1\nСтрока 2",
+                syncedLyrics = "[00:01.00]Строка 1\n[00:05.00]Строка 2",
                 artworkUrl = "https://cdn.example/cover.jpg",
             )
             SqliteSpotikStore(db).use { store -> store.saveMaterialized(listOf(track), emptyList(), cursor = 1L) }
-            assertEquals(track.lyrics, bridge.lyricsForPath(abs.toString()))
-            assertNull(bridge.lyricsForPath(lib.resolve("other.flac").toString()))
-            assertNull(bridge.lyricsForPath(tmp.resolve("outside.flac").toString()))
-            assertNull(bridge.lyricsForPath(null))
+            assertEquals(PonifyLyrics(plain = track.lyrics, synced = track.syncedLyrics), bridge.lyricsForPath(abs.toString()))
+            assertEquals(PonifyLyrics(plain = track.lyrics, synced = track.syncedLyrics), bridge.lyricsForTrack("trk_A"))
+            assertTrue(bridge.lyricsForPath(lib.resolve("other.flac").toString()).isEmpty)
+            assertTrue(bridge.lyricsForPath(tmp.resolve("outside.flac").toString()).isEmpty)
+            assertTrue(bridge.lyricsForPath(null).isEmpty)
+            assertTrue(bridge.lyricsForTrack("trk_missing").isEmpty)
         } finally {
             tmp.toFile().deleteRecursively()
         }
     }
+    @Test
+    fun downloadTrackAndAlbumUseOnlyListAndSingleFlight() = runBlocking {
+        val tmp = Files.createTempDirectory("ponify-bridge-download")
+        try {
+            val configDir = tmp.resolve("config/ponify")
+            Files.createDirectories(configDir)
+            val lib = tmp.resolve("lib")
+            Files.createDirectories(lib)
+            val db = tmp.resolve("data/ponify/ponify/ponify.sqlite")
+            Files.createDirectories(db.parent)
+            val fetcher = tmp.resolve("ponify-fetcher")
+            Files.writeString(fetcher, "#!/bin/sh\nexit 0\n")
+            fetcher.toFile().setExecutable(true)
+            Files.writeString(
+                configDir.resolve("config.json"),
+                """{"server_url":"http://127.0.0.1:8787","device_id":"linux-test","library_root":"$lib","token_file":"${configDir.resolve("token")}","fetcher_path":"$fetcher"}""",
+            )
+            val t1 = Track(id = "trk_A", isrc = "AAA111111111", title = "One", artists = listOf("Artist"), album = "Album", albumArtist = "Artist", durationMs = 1000)
+            val t2 = Track(id = "trk_B", isrc = "BBB111111111", title = "Two", artists = listOf("Artist"), album = "Album", albumArtist = "Artist", durationMs = 1000)
+            SqliteSpotikStore(db).use { store -> store.saveMaterialized(listOf(t1, t2), emptyList(), cursor = 1L) }
+
+            val calls = AtomicInteger()
+            val onlys = ConcurrentLinkedQueue<String?>()
+            val firstStarted = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val runner: (SpotikConfig, RuntimePaths, String, RuntimeOptions, (String) -> Unit) -> RunOutcome =
+                { _, _, _, options, _ ->
+                    val n = calls.incrementAndGet()
+                    onlys += options.only
+                    if (n == 1) {
+                        firstStarted.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                        options.onFetcherLine?.invoke("""{"msg":"старт загрузки","isrc":"trk_A"}""")
+                        options.onFetcherLine?.invoke("""{"msg":"трек импортирован","isrc":"trk_A"}""")
+                        options.onFetcherLine?.invoke("""{"msg":"проход завершён","processed":1,"done":1,"needs_manual":0,"failed":0,"retry_scheduled":0}""")
+                        options.onFetcherLine?.invoke("fetcher_exit code=0")
+                    }
+                    RunOutcome(0)
+                }
+            val bridge = DesktopPonifyBridge(
+                log = {},
+                configPath = configDir.resolve("config.json"),
+                tokenPath = configDir.resolve("token"),
+                dbPath = db,
+                defaultLibraryRoot = lib,
+                syncRunner = runner,
+            )
+            assertNull(bridge.saveToken("test-token"))
+            val first = bridge.downloadTrack("trk_A")
+            assertEquals(PonifyMessageCode.DOWNLOAD_STARTED, first.code)
+            val second = bridge.downloadTrack("trk_B")
+            assertEquals(PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING, second.code)
+            assertTrue(firstStarted.await(2, TimeUnit.SECONDS))
+            assertEquals(1, calls.get(), "second click must not start a second fetcher")
+            release.countDown()
+            val deadline = System.currentTimeMillis() + 3000
+            while (bridge.downloadProgress.value.running && System.currentTimeMillis() < deadline) Thread.sleep(20)
+            val p1 = bridge.downloadProgress.value
+            assertFalse(p1.running)
+            assertEquals("trk_A", onlys.poll())
+            assertEquals(1, p1.done)
+            assertEquals(0, p1.failed)
+            assertEquals(1, p1.total)
+            assertTrue(p1.finishedAt != null)
+
+            val album = bridge.downloadAlbum("Artist|Album")
+            assertEquals(PonifyMessageCode.DOWNLOAD_STARTED, album.code)
+            val deadline2 = System.currentTimeMillis() + 3000
+            while (bridge.downloadProgress.value.running && System.currentTimeMillis() < deadline2) Thread.sleep(20)
+            assertEquals("trk_A,trk_B", onlys.poll())
+            assertEquals(2, bridge.downloadProgress.value.total)
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newProfileOnboardingSavesConfigTokenAndRunsFirstSync() = runBlocking {
+        val tmp = Files.createTempDirectory("ponify-bridge-newprofile")
+        try {
+            val configDir = tmp.resolve("config/ponify")
+            val lib = tmp.resolve("lib")
+            Files.createDirectories(lib)
+            var syncCalls = 0
+            val runner: (SpotikConfig, RuntimePaths, String, RuntimeOptions, (String) -> Unit) -> RunOutcome =
+                { _, _, _, options, _ ->
+                    syncCalls += 1
+                    if (options.runFetcher) options.onFetcherLine?.invoke("""{"msg":"проход завершён","processed":0,"done":0,"needs_manual":0,"failed":0,"retry_scheduled":0}""")
+                    RunOutcome(0)
+                }
+            val bridge = DesktopPonifyBridge(
+                log = {},
+                configPath = configDir.resolve("config.json"),
+                tokenPath = configDir.resolve("token"),
+                dbPath = tmp.resolve("data/ponify/ponify/ponify.sqlite"),
+                defaultLibraryRoot = lib,
+                syncRunner = runner,
+            )
+            assertFalse(bridge.load().configured)
+            assertNull(bridge.saveConfig("http://127.0.0.1:8787", "linux-new"))
+            assertNull(bridge.saveToken("new-profile-token"))
+            val status = bridge.load()
+            assertTrue(status.configured)
+            assertTrue(status.hasToken)
+            assertEquals("http://127.0.0.1:8787", status.serverUrl)
+            // Онбординг после сохранения запускает первый синк; без фетчера это обычный syncNow.
+            assertEquals(PonifyMessageCode.SYNC_DONE, bridge.syncNow(runFetcher = false).code)
+            assertEquals(1, syncCalls)
+            // Докачка после синка использует рецепты манифеста через --only, без ручных метаданных.
+            assertTrue(Files.readString(configDir.resolve("config.json")).contains("linux-new"))
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resolveFetcherExecutableExpandsTildeAndFindsBareName() {
+        val tmp = Files.createTempDirectory("ponify-fetcher-resolve")
+        val oldHome = System.getProperty("user.home")
+        try {
+            val home = tmp.resolve("home")
+            val tildeExe = home.resolve(".local/bin/ponify-fetcher")
+            Files.createDirectories(tildeExe.parent)
+            Files.writeString(tildeExe, "#!/bin/sh\nexit 0\n")
+            tildeExe.toFile().setExecutable(true)
+            System.setProperty("user.home", home.toString())
+
+            assertEquals(tildeExe.toFile().canonicalFile, resolveFetcherExecutable("~/.local/bin/ponify-fetcher")?.canonicalFile)
+            assertNull(resolveFetcherExecutable("~/.local/bin/missing-fetcher"))
+
+            val pathDir = tmp.resolve("bin-on-path")
+            Files.createDirectories(pathDir)
+            val bareExe = pathDir.resolve("ponify-fetcher")
+            Files.writeString(bareExe, "#!/bin/sh\nexit 0\n")
+            bareExe.toFile().setExecutable(true)
+            assertEquals(bareExe.toFile().canonicalFile, resolveFetcherExecutable("ponify-fetcher", pathDir.toString())?.canonicalFile)
+            assertNull(resolveFetcherExecutable("ponify-fetcher", tmp.resolve("empty-bin").toString()))
+
+            val tildeCfg = SpotikConfigLoader.resolve(
+                SpotikConfigFile(
+                    serverUrl = "http://127.0.0.1:8787", deviceId = "linux-test",
+                    libraryRoot = tmp.resolve("lib").toString(), fetcherPath = "~/.local/bin/ponify-fetcher",
+                ),
+                tmp.resolve("config/ponify/config.json"),
+            )
+            assertEquals(tildeExe.toString(), tildeCfg.fetcherPath)
+            val bareCfg = SpotikConfigLoader.resolve(
+                SpotikConfigFile(
+                    serverUrl = "http://127.0.0.1:8787", deviceId = "linux-test",
+                    libraryRoot = tmp.resolve("lib").toString(), fetcherPath = "ponify-fetcher",
+                ),
+                tmp.resolve("config/ponify/config.json"),
+            )
+            assertEquals("ponify-fetcher", bareCfg.fetcherPath)
+        } finally {
+            if (oldHome != null) System.setProperty("user.home", oldHome) else System.clearProperty("user.home")
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    private fun downloadFixture(tmp: Path, runner: (SpotikConfig, RuntimePaths, String, RuntimeOptions, (String) -> Unit) -> RunOutcome): DesktopPonifyBridge {
+        val configDir = tmp.resolve("config/ponify")
+        Files.createDirectories(configDir)
+        val lib = tmp.resolve("lib")
+        Files.createDirectories(lib)
+        val db = tmp.resolve("data/ponify/ponify/ponify.sqlite")
+        Files.createDirectories(db.parent)
+        val fetcher = tmp.resolve("ponify-fetcher")
+        Files.writeString(fetcher, "#!/bin/sh\nexit 0\n")
+        fetcher.toFile().setExecutable(true)
+        Files.writeString(
+            configDir.resolve("config.json"),
+            """{"server_url":"http://127.0.0.1:8787","device_id":"linux-test","library_root":"$lib","token_file":"${configDir.resolve("token")}","fetcher_path":"$fetcher"}""",
+        )
+        val t1 = Track(id = "trk_A", isrc = "AAA111111111", title = "One", artists = listOf("Artist"), album = "Album", albumArtist = "Artist", durationMs = 1000)
+        SqliteSpotikStore(db).use { store -> store.saveMaterialized(listOf(t1), emptyList(), cursor = 1L) }
+        val bridge = DesktopPonifyBridge(
+            log = {},
+            configPath = configDir.resolve("config.json"),
+            tokenPath = configDir.resolve("token"),
+            dbPath = db,
+            defaultLibraryRoot = lib,
+            syncRunner = runner,
+        )
+        runBlocking { assertNull(bridge.saveToken("test-token")) }
+        return bridge
+    }
+
+    @Test
+    fun cancelDownloadBeforeFetcherStartsMarksCancelledAndFinishes() = runBlocking {
+        val tmp = Files.createTempDirectory("ponify-cancel-pre")
+        try {
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val bridge = downloadFixture(tmp) { _, _, _, options, _ ->
+                started.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                if (options.cancelRequested()) RunOutcome(130) else RunOutcome(0)
+            }
+            assertEquals(PonifyMessageCode.DOWNLOAD_STARTED, bridge.downloadTrack("trk_A").code)
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            assertTrue(bridge.cancelDownload())
+            assertTrue(bridge.downloadProgress.value.cancelled)
+            release.countDown()
+            val deadline = System.currentTimeMillis() + 3000
+            while (bridge.downloadProgress.value.running && System.currentTimeMillis() < deadline) Thread.sleep(20)
+            val p = bridge.downloadProgress.value
+            assertFalse(p.running)
+            assertTrue(p.cancelled)
+            assertEquals(PonifyDownloadErrorKind.CANCELLED.name, p.lastErrorCode)
+            assertTrue(p.finishedAt != null)
+            assertFalse(bridge.cancelDownload())
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cancelDownloadForceKillsProcessIgnoringTerm() = runBlocking {
+        val tmp = Files.createTempDirectory("ponify-cancel-kill")
+        var procRef: Process? = null
+        try {
+            val started = CountDownLatch(1)
+            val bridge = downloadFixture(tmp) { _, _, _, options, _ ->
+                // Python ignores SIGTERM, so only destroyForcibly after the bounded wait stops it.
+                val proc = ProcessBuilder(
+                    "python3", "-c",
+                    "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)",
+                ).start()
+                procRef = proc
+                options.onFetcherProcess?.invoke(proc)
+                started.countDown()
+                runCatching { proc.waitFor(10, TimeUnit.SECONDS) }
+                options.onFetcherProcess?.invoke(null)
+                RunOutcome(1)
+            }
+            assertEquals(PonifyMessageCode.DOWNLOAD_STARTED, bridge.downloadTrack("trk_A").code)
+            assertTrue(started.await(3, TimeUnit.SECONDS))
+            val proc = procRef ?: error("process not started")
+            assertTrue(proc.isAlive)
+            val t0 = System.currentTimeMillis()
+            assertTrue(bridge.cancelDownload())
+            val deadline = System.currentTimeMillis() + 6000
+            while (bridge.downloadProgress.value.running && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            while (proc.isAlive && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertFalse(proc.isAlive, "process ignoring SIGTERM must be force-killed")
+            assertTrue(System.currentTimeMillis() - t0 >= 2000, "graceful wait before destroyForcibly")
+            val p = bridge.downloadProgress.value
+            assertFalse(p.running)
+            assertTrue(p.cancelled)
+            assertEquals(PonifyDownloadErrorKind.CANCELLED.name, p.lastErrorCode)
+            assertTrue(p.finishedAt != null)
+        } finally {
+            runCatching { procRef?.destroyForcibly() }
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
 }

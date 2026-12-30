@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.spotik
 
+import kotlinx.coroutines.flow.StateFlow
+
 /** Track row model for the Ponify screens (from spotik-core SQLite + local presence). */
 data class PonifyTrackInfo(
     val id: String,
@@ -17,6 +19,8 @@ data class PonifyTrackInfo(
     val isLiked: Boolean,
     /** Public CDN cover URL from the synced manifest (`artwork_url`), if any. */
     val artworkUrl: String? = null,
+    /** Manifest ISRC (also used to match fetcher logs/lyrics). */
+    val isrc: String? = null,
 )
 
 data class PonifyAlbumInfo(
@@ -65,6 +69,38 @@ data class PonifySyncStatus(
 /** Result of a connection test; [ok] controls the UI tone without parsing localized text. */
 data class PonifyTestResult(val ok: Boolean, val message: PonifyMessage)
 
+/** Lyrics from SQLite/embedded tags: plain text and/or raw LRC (synced). */
+data class PonifyLyrics(
+    val plain: String? = null,
+    val synced: String? = null,
+) {
+    val isEmpty: Boolean get() = plain.isNullOrBlank() && synced.isNullOrBlank()
+}
+
+/** Live state of the background fetcher/download (one job at a time). */
+data class PonifyDownloadProgress(
+    val running: Boolean = false,
+    val total: Int = 0,
+    val processed: Int = 0,
+    val done: Int = 0,
+    val failed: Int = 0,
+    val needsManual: Int = 0,
+    val currentTrackId: String? = null,
+    val currentTitle: String? = null,
+    val currentArtist: String? = null,
+    val lastError: String? = null,
+    val lastErrorCode: String? = null,
+    val lastErrorHint: String? = null,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+    val cancelled: Boolean = false,
+) {
+    val progress: Float get() = when {
+        total <= 0 -> if (finishedAt != null) 1f else 0f
+        else -> ((done + failed + needsManual).toFloat() / total).coerceIn(0f, 1f)
+    }
+}
+
 /** Desktop sync bridge over spotik-core; Android/iOS/web have no Linux core bridge. */
 interface PonifyBridge {
     suspend fun load(): PonifySyncStatus
@@ -75,11 +111,21 @@ interface PonifyBridge {
     suspend fun clearToken()
     suspend fun testConnection(): PonifyTestResult
     suspend fun syncNow(runFetcher: Boolean = false, writeM3u: Boolean = true): PonifyMessage
+    /** Starts background download of all missing tracks (wanted); returns immediately. */
     suspend fun downloadMissing(writeM3u: Boolean = true): PonifyMessage
+    /** Starts background download of only the tracks of [albumKey]; returns immediately. */
     suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean = true): PonifyMessage
+    /** Starts background download of one manifest track; returns immediately. */
+    suspend fun downloadTrack(trackId: String, writeM3u: Boolean = true): PonifyMessage
     suspend fun updateWanted(trackId: String, action: String): PonifyMessage
-    /** Манифестный текст песни из SQLite для локального файла (fallback, если в файле нет lyrics). */
-    suspend fun lyricsForPath(localPath: String?): String? = null
+    /** Live fetcher progress/result; collect in Compose for the download banner. */
+    val downloadProgress: StateFlow<PonifyDownloadProgress>
+    /** Stops the running fetcher process (best effort); true when something was running. */
+    fun cancelDownload(): Boolean = false
+    /** Manifest/embedded lyrics (plain + raw LRC synced) for a local file inside libraryRoot. */
+    suspend fun lyricsForPath(localPath: String?): PonifyLyrics = PonifyLyrics()
+    /** Lyrics by manifest track id and/or local path (works for manifest tracks without a file). */
+    suspend fun lyricsForTrack(trackId: String?, localPath: String? = null): PonifyLyrics = lyricsForPath(localPath)
 }
 
 object EmptyPonifyBridge : PonifyBridge {
@@ -93,5 +139,11 @@ object EmptyPonifyBridge : PonifyBridge {
     override suspend fun syncNow(runFetcher: Boolean, writeM3u: Boolean): PonifyMessage = unavailable
     override suspend fun downloadMissing(writeM3u: Boolean): PonifyMessage = unavailable
     override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean): PonifyMessage = unavailable
+    override suspend fun downloadTrack(trackId: String, writeM3u: Boolean): PonifyMessage = unavailable
     override suspend fun updateWanted(trackId: String, action: String): PonifyMessage = unavailable
+    override val downloadProgress: StateFlow<PonifyDownloadProgress> =
+        kotlinx.coroutines.flow.MutableStateFlow(PonifyDownloadProgress())
+    override fun cancelDownload(): Boolean = false
+    override suspend fun lyricsForPath(localPath: String?): PonifyLyrics = PonifyLyrics()
+    override suspend fun lyricsForTrack(trackId: String?, localPath: String?): PonifyLyrics = PonifyLyrics()
 }
