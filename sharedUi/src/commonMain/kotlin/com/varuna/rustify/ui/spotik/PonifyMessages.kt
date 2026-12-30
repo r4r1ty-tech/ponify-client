@@ -21,6 +21,7 @@ import com.varuna.rustify.ui.resources.ponify_bridge_sync_offline
 import com.varuna.rustify.ui.resources.ponify_bridge_token_not_saved
 import com.varuna.rustify.ui.resources.ponify_bridge_token_saved
 import com.varuna.rustify.ui.resources.ponify_bridge_download_already_running
+import com.varuna.rustify.ui.resources.ponify_bridge_download_queued
 import com.varuna.rustify.ui.resources.ponify_bridge_download_started
 import com.varuna.rustify.ui.resources.ponify_bridge_unavailable
 import com.varuna.rustify.ui.resources.ponify_bridge_wanted_cancel
@@ -63,6 +64,7 @@ enum class PonifyMessageCode(val key: String) {
     WANTED_CANCEL("ponify_bridge_wanted_cancel"),
     WANTED_UPDATE_FAILED("ponify_bridge_wanted_update_failed"),
     DOWNLOAD_STARTED("ponify_bridge_download_started"),
+    DOWNLOAD_QUEUED("ponify_bridge_download_queued"),
     DOWNLOAD_ALREADY_RUNNING("ponify_bridge_download_already_running"),
 }
 
@@ -106,5 +108,6 @@ suspend fun PonifyMessage.localized(): String = when (code) {
     PonifyMessageCode.WANTED_CANCEL -> getString(Res.string.ponify_bridge_wanted_cancel)
     PonifyMessageCode.WANTED_UPDATE_FAILED -> getString(Res.string.ponify_bridge_wanted_update_failed, arg1.orEmpty())
     PonifyMessageCode.DOWNLOAD_STARTED -> getString(Res.string.ponify_bridge_download_started)
+    PonifyMessageCode.DOWNLOAD_QUEUED -> getString(Res.string.ponify_bridge_download_queued, arg1 ?: "1")
     PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING -> getString(Res.string.ponify_bridge_download_already_running)
 }

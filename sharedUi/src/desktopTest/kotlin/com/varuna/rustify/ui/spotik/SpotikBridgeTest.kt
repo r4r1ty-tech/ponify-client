@@ -342,29 +342,36 @@ class SpotikBridgeTest {
                 syncRunner = runner,
             )
             assertNull(bridge.saveToken("test-token"))
-            val first = bridge.downloadTrack("trk_A")
+            val first = bridge.downloadTrack("trk_A", quality = PonifyDownloadQuality.LOSSLESS_ONLY)
             assertEquals(PonifyMessageCode.DOWNLOAD_STARTED, first.code)
-            val second = bridge.downloadTrack("trk_B")
-            assertEquals(PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING, second.code)
+            val second = bridge.downloadTrack("trk_B", quality = PonifyDownloadQuality.LOSSY_HIGH)
+            assertEquals(PonifyMessageCode.DOWNLOAD_QUEUED, second.code)
+            // Дубликат trk_B с тем же качеством не увеличивает total повторно.
+            val dup = bridge.downloadTrack("trk_B", quality = PonifyDownloadQuality.LOSSY_HIGH)
+            assertEquals(PonifyMessageCode.DOWNLOAD_QUEUED, dup.code)
             assertTrue(firstStarted.await(2, TimeUnit.SECONDS))
-            assertEquals(1, calls.get(), "second click must not start a second fetcher")
+            assertEquals(1, calls.get(), "second click must be queued, not run concurrently")
+            assertEquals(2, bridge.downloadProgress.value.total)
             release.countDown()
             val deadline = System.currentTimeMillis() + 3000
             while (bridge.downloadProgress.value.running && System.currentTimeMillis() < deadline) Thread.sleep(20)
             val p1 = bridge.downloadProgress.value
             assertFalse(p1.running)
+            assertEquals(2, calls.get(), "queued trk_B should run after trk_A")
             assertEquals("trk_A", onlys.poll())
-            assertEquals(1, p1.done)
-            assertEquals(0, p1.failed)
-            assertEquals(1, p1.total)
+            assertEquals("trk_B", onlys.poll())
+            assertEquals(2, p1.total)
             assertTrue(p1.finishedAt != null)
 
-            val album = bridge.downloadAlbum("Artist|Album")
+            val album = bridge.downloadAlbum("Artist|Album", quality = PonifyDownloadQuality.BEST_AVAILABLE)
             assertEquals(PonifyMessageCode.DOWNLOAD_STARTED, album.code)
             val deadline2 = System.currentTimeMillis() + 3000
             while (bridge.downloadProgress.value.running && System.currentTimeMillis() < deadline2) Thread.sleep(20)
             assertEquals("trk_A,trk_B", onlys.poll())
             assertEquals(2, bridge.downloadProgress.value.total)
+            assertEquals(PonifyDownloadQuality.ASK_EVERY_TIME, PonifyDownloadQuality.fromPref(null))
+            assertEquals(PonifyDownloadQuality.LOSSLESS_ONLY, PonifyDownloadQuality.fromPref("lossless"))
+            assertEquals("lossy", PonifyDownloadQuality.LOSSY_HIGH.cliValue)
         } finally {
             tmp.toFile().deleteRecursively()
         }

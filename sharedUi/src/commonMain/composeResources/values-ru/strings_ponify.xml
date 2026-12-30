@@ -208,4 +208,18 @@
     <string name="ponify_download_err_manual">Требует ручного разбора</string>
     <string name="ponify_download_err_cancelled">Загрузка отменена</string>
     <string name="ponify_download_err_unknown">Ошибка загрузки: %1$s</string>
+    <string name="ponify_bridge_download_queued">Добавлено в очередь загрузки (%1$s)</string>
+    <string name="ponify_quality_setting_title">Качество загрузки по умолчанию</string>
+    <string name="ponify_quality_setting_desc">Спрашивать каждый раз или использовать выбранную политику</string>
+    <string name="ponify_quality_ask">Спрашивать каждый раз</string>
+    <string name="ponify_quality_best">Лучшее доступное</string>
+    <string name="ponify_quality_best_desc">Сначала lossless, при отсутствии — fallback на lossy</string>
+    <string name="ponify_quality_lossless">Только Lossless</string>
+    <string name="ponify_quality_lossless_desc">Только FLAC / lossless-источники</string>
+    <string name="ponify_quality_lossy">Высокое Lossy</string>
+    <string name="ponify_quality_lossy_desc">Быстрее и меньше места (YouTube / lossy HTTP)</string>
+    <string name="ponify_quality_dialog_title">Выбор качества загрузки</string>
+    <string name="ponify_quality_available_sources">Доступные источники:</string>
+    <string name="ponify_quality_remember">Запомнить выбор по умолчанию</string>
+    <string name="ponify_quality_start_download">Скачать</string>
 </resources>

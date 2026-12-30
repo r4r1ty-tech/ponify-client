@@ -197,6 +197,7 @@
     <string name="ponify_album_v1_notice">v1: no album_completion</string>
     <string name="ponify_bridge_download_started">Download started</string>
     <string name="ponify_bridge_download_already_running">Download is already running</string>
+    <string name="ponify_bridge_download_queued">Añadido a la cola de descarga (%1$s)</string>
     <string name="ponify_download_progress_title">Downloading: %1$s</string>
     <string name="ponify_download_progress_count">%1$d of %2$d</string>
     <string name="ponify_download_progress_stats">Done %1$d · errors %2$d · manual %3$d</string>

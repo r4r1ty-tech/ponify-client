@@ -11,6 +11,7 @@ import java.io.InputStreamReader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 data class RuntimePaths(
     val database: Path,
@@ -41,6 +42,11 @@ data class RuntimeOptions(
     val restoreTrack: String? = null,
     val deleteTrack: String? = null,
     val allowInsecureHttp: Boolean = false,
+    val quality: String? = null,
+    val force: Boolean = false,
+    val waitForLockMs: Long = 0L,
+    val fetcherIdleTimeoutMs: Long = 120_000L,
+    val fetcherMaxTimeoutMs: Long = 30 * 60_000L,
     val stateDir: Path? = null,
     val databasePath: Path? = null,
     val trashDir: Path? = null,
@@ -114,12 +120,7 @@ class SpotikSyncRunner(
                 RunOutcome(0, scan = summary)
             }
         }
-        val lock = try {
-            SyncLock.acquire(paths.lockFile)
-        } catch (e: SyncLockBusyException) {
-            log("locked ${e.message}")
-            return RunOutcome(1)
-        }
+        val lock = acquireSyncLockWithWait() ?: return RunOutcome(1)
         return lock.use {
             SqliteSpotikStore(paths.database).use { store ->
                 val hlc = restoreClock(store)
@@ -129,6 +130,25 @@ class SpotikSyncRunner(
                 } finally {
                     runCatching { client.close() }
                 }
+            }
+        }
+    }
+
+    private fun acquireSyncLockWithWait(): SyncLock? {
+        val deadline = nowMs() + options.waitForLockMs.coerceAtLeast(0L)
+        while (true) {
+            if (options.cancelRequested()) {
+                log("fetcher_cancelled while waiting for sync lock")
+                return null
+            }
+            try {
+                return SyncLock.acquire(paths.lockFile)
+            } catch (e: SyncLockBusyException) {
+                if (nowMs() >= deadline) {
+                    log("locked ${e.message}")
+                    return null
+                }
+                runCatching { Thread.sleep(250) }
             }
         }
     }
@@ -518,7 +538,9 @@ class SpotikSyncRunner(
                 "--state", paths.stateDir.resolve("fetcher-state.json").toString(),
             )
             options.only?.let { command += listOf("--only", it) }
-            log("fetcher_run only=${options.only ?: "-"}")
+            options.quality?.takeIf { it.isNotBlank() }?.let { command += listOf("--quality", it) }
+            if (options.force) command += "--force"
+            log("fetcher_run only=${options.only ?: "-"} quality=${options.quality ?: "-"} force=${options.force}")
             if (options.cancelRequested()) {
                 log("fetcher_cancelled before start")
                 return 130
@@ -535,26 +557,54 @@ class SpotikSyncRunner(
             }
             options.onFetcherProcess?.invoke(process)
             if (options.cancelRequested()) {
-                runCatching { process.destroy() }
+                killProcessTree(process)
             }
             try {
                 process.outputStream.close()
-                Thread {
+                val startedAt = nowMs()
+                val lastOutputAt = AtomicLong(startedAt)
+                val readerThread = Thread {
                     runCatching {
                         BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { reader ->
                             while (true) {
                                 val line = reader.readLine() ?: break
+                                lastOutputAt.set(nowMs())
                                 runCatching { options.onFetcherLine?.invoke(line) }
                                 log("fetcher ${line.take(1000)}")
                             }
                         }
                     }
                 }.apply { isDaemon = true; start() }
-                val finished = process.waitFor(300, TimeUnit.SECONDS)
-                if (!finished) {
-                    process.destroyForcibly()
-                    log("warn fetcher_timeout")
-                    return 1
+
+                val idleLimitMs = options.fetcherIdleTimeoutMs.coerceAtLeast(100L)
+                val maxLimitMs = options.fetcherMaxTimeoutMs.coerceAtLeast(idleLimitMs)
+                while (process.isAlive) {
+                    if (options.cancelRequested()) {
+                        killProcessTree(process)
+                        readerThread.join(2000)
+                        log("fetcher_cancelled")
+                        return 130
+                    }
+                    val now = nowMs()
+                    val idleMs = now - lastOutputAt.get()
+                    if (idleMs > idleLimitMs) {
+                        killProcessTree(process)
+                        readerThread.join(2000)
+                        log("warn fetcher_timeout idle_ms=$idleMs")
+                        return 1
+                    }
+                    if (now - startedAt > maxLimitMs) {
+                        killProcessTree(process)
+                        readerThread.join(2000)
+                        log("warn fetcher_timeout max_ms=${now - startedAt}")
+                        return 1
+                    }
+                    process.waitFor(250, TimeUnit.MILLISECONDS)
+                }
+                readerThread.join(2000)
+                if (options.cancelRequested()) {
+                    log("fetcher_cancelled")
+                    return 130
                 }
                 val code = process.exitValue()
                 log("fetcher_exit code=$code")
@@ -567,5 +617,11 @@ class SpotikSyncRunner(
             log("warn fetcher_failed ${e.javaClass.simpleName}: ${e.message}")
             1
         }
+    }
+
+    private fun killProcessTree(process: Process) {
+        val descendants = runCatching { process.toHandle().descendants().toList() }.getOrDefault(emptyList())
+        descendants.forEach { runCatching { it.destroyForcibly() } }
+        runCatching { process.destroyForcibly() }
     }
 }

@@ -78,8 +78,6 @@ import com.varuna.rustify.ui.resources.ponify_listen
 import com.varuna.rustify.ui.resources.ponify_local_albums
 import com.varuna.rustify.ui.resources.ponify_local_tracks
 import com.varuna.rustify.ui.resources.ponify_lyrics_short
-import com.varuna.rustify.ui.resources.ponify_lyrics_title
-import com.varuna.rustify.ui.resources.ponify_lyrics_unavailable
 import com.varuna.rustify.ui.resources.ponify_m3u_folder
 import com.varuna.rustify.ui.resources.ponify_manifest_albums
 import com.varuna.rustify.ui.resources.ponify_manifest_albums_count
@@ -181,7 +179,21 @@ import com.varuna.rustify.ui.resources.ponify_preset_lavender
 import com.varuna.rustify.ui.resources.ponify_preset_graphite
 import com.varuna.rustify.ui.resources.ponify_pending_ops
 import com.varuna.rustify.ui.resources.ponify_wanted
+import com.varuna.rustify.ui.resources.ponify_quality_ask
+import com.varuna.rustify.ui.resources.ponify_quality_available_sources
+import com.varuna.rustify.ui.resources.ponify_quality_best
+import com.varuna.rustify.ui.resources.ponify_quality_best_desc
+import com.varuna.rustify.ui.resources.ponify_quality_dialog_title
+import com.varuna.rustify.ui.resources.ponify_quality_lossless
+import com.varuna.rustify.ui.resources.ponify_quality_lossless_desc
+import com.varuna.rustify.ui.resources.ponify_quality_lossy
+import com.varuna.rustify.ui.resources.ponify_quality_lossy_desc
+import com.varuna.rustify.ui.resources.ponify_quality_remember
+import com.varuna.rustify.ui.resources.ponify_quality_setting_desc
+import com.varuna.rustify.ui.resources.ponify_quality_setting_title
+import com.varuna.rustify.ui.resources.ponify_quality_start_download
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -190,6 +202,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -216,11 +230,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.varuna.rustify.bridge.LocalFileLyrics
-import com.varuna.rustify.bridge.TrackRef
-import com.varuna.rustify.ui.appFileOfUri
-import com.varuna.rustify.ui.fullPath
 import com.varuna.rustify.ui.screens.SettingsScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -254,8 +263,10 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -267,6 +278,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -522,14 +534,31 @@ fun PonifyShell(
         fun startDownload(action: suspend () -> PonifyMessage) {
             scope.launch {
                 val msg = runCatching { action() }.getOrNull()
-                if (msg != null && msg.code != PonifyMessageCode.DOWNLOAD_STARTED &&
-                    msg.code != PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING
-                ) {
+                if (msg != null && msg.code != PonifyMessageCode.DOWNLOAD_STARTED) {
                     actionNotice = msg.localized()
                 }
             }
         }
         val writeM3uNow: () -> Boolean = { platform.prefs().getBoolean("ponify_write_m3u", true) }
+        var pendingQualitySources by remember { mutableStateOf<List<PonifyTrackSource>>(emptyList()) }
+        var pendingQualityAction by remember { mutableStateOf<((PonifyDownloadQuality) -> Unit)?>(null) }
+        fun requestDownload(
+            sources: List<PonifyTrackSource> = emptyList(),
+            invoke: suspend (PonifyDownloadQuality) -> PonifyMessage,
+        ) {
+            val pref = PonifyDownloadQuality.fromPref(platform.prefs().getString(PonifyDownloadQuality.PREF_KEY))
+            if (pref != PonifyDownloadQuality.ASK_EVERY_TIME) {
+                startDownload { invoke(pref) }
+            } else {
+                pendingQualitySources = sources
+                pendingQualityAction = { chosen -> startDownload { invoke(chosen) } }
+            }
+        }
+        fun trackSourcesFor(trackId: String): List<PonifyTrackSource> =
+            status.tracks.firstOrNull {
+                it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
+                    it.id.equals("trk_$trackId", ignoreCase = true)
+            }?.sources.orEmpty()
         val content: @Composable () -> Unit = {
             when (val r = route) {
                 PonifyRoute.Home -> PonifyHomeScreen(
@@ -546,7 +575,7 @@ fun PonifyShell(
                     player = player,
                     onOpenLocalAlbum = { route = PonifyRoute.LocalAlbumDetail(it) },
                     onOpenManifestAlbum = { route = PonifyRoute.AlbumDetail(it) },
-                    onDownloadTrack = { trackId -> startDownload { bridge.downloadTrack(trackId, writeM3uNow()) } },
+                    onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
                 )
                 PonifyRoute.Library -> PonifyLibraryScreen(
                     spotifyRepo = spotifyRepo,
@@ -562,14 +591,14 @@ fun PonifyShell(
                     localTracks = localTracks,
                     player = player,
                     onBack = { route = PonifyRoute.Home },
-                    onDownload = { trackId -> startDownload { bridge.downloadTrack(trackId, writeM3uNow()) } },
+                    onDownload = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
                 )
                 PonifyRoute.Albums -> PonifyAlbumsScreen(
                     status = status,
                     localTracks = localTracks,
                     onBack = { route = PonifyRoute.Home },
                     onOpenAlbum = { route = PonifyRoute.AlbumDetail(it) },
-                    onDownloadAlbum = { key -> startDownload { bridge.downloadAlbum(key, writeM3uNow()) } },
+                    onDownloadAlbum = { key -> requestDownload { q -> bridge.downloadAlbum(key, writeM3uNow(), q) } },
                 )
                 is PonifyRoute.AlbumDetail -> PonifyAlbumDetailScreen(
                     status = status,
@@ -577,8 +606,8 @@ fun PonifyShell(
                     localTracks = localTracks,
                     player = player,
                     onBack = { route = PonifyRoute.Albums },
-                    onDownloadAlbum = { key -> startDownload { bridge.downloadAlbum(key, writeM3uNow()) } },
-                    onDownloadTrack = { trackId -> startDownload { bridge.downloadTrack(trackId, writeM3uNow()) } },
+                    onDownloadAlbum = { key -> requestDownload { q -> bridge.downloadAlbum(key, writeM3uNow(), q) } },
+                    onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
                 )
                 is PonifyRoute.LocalAlbumDetail -> {
                     val album = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks).firstOrNull { it.key == r.key }
@@ -593,6 +622,7 @@ fun PonifyShell(
                     onLiked = { route = PonifyRoute.Liked },
                     onAlbums = { route = PonifyRoute.Albums },
                     onReload = { scope.launch { reload() } },
+                    onDownloadMissing = { requestDownload { q -> bridge.downloadMissing(writeM3uNow(), q) } },
                 )
                 PonifyRoute.Settings -> PonifySettingsScreen(
                     status = status,
@@ -678,6 +708,20 @@ fun PonifyShell(
             }
         }
         com.varuna.rustify.ui.screens.AppOverlays(shell, host)
+        val qualityAction = pendingQualityAction
+        if (qualityAction != null) {
+            PonifyQualityDialog(
+                sources = pendingQualitySources,
+                onDismiss = { pendingQualityAction = null },
+                onConfirm = { chosen, rememberChoice ->
+                    if (rememberChoice) {
+                        platform.prefs().putString(PonifyDownloadQuality.PREF_KEY, chosen.prefValue)
+                    }
+                    pendingQualityAction = null
+                    qualityAction(chosen)
+                },
+            )
+        }
     }
 }
 
@@ -701,12 +745,27 @@ private fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, on
 
 @Composable
 private fun PonifyBottomBar(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, onSettings: () -> Unit) {
+    val settingsSelected = route == PonifyRoute.Settings ||
+        route == PonifyRoute.Appearance ||
+        route == PonifyRoute.LogViewer ||
+        route is PonifyRoute.LegacySettings
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             PonifyNavItem(Icons.Rounded.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) })
             PonifyNavItem(Icons.Rounded.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) })
             PonifyNavItem(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) })
-            IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings)) }
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = if (settingsSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                contentColor = if (settingsSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Box(
+                    modifier = Modifier.size(48.dp).clickable(onClick = onSettings),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings), modifier = Modifier.size(24.dp))
+                }
+            }
         }
     }
 }
@@ -1398,6 +1457,97 @@ private fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController,
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PonifyQualityDialog(
+    sources: List<PonifyTrackSource>,
+    onDismiss: () -> Unit,
+    onConfirm: (PonifyDownloadQuality, Boolean) -> Unit,
+) {
+    var selected by remember { mutableStateOf(PonifyDownloadQuality.BEST_AVAILABLE) }
+    var rememberChoice by remember { mutableStateOf(false) }
+    val options = listOf(
+        Triple(PonifyDownloadQuality.BEST_AVAILABLE, stringResource(Res.string.ponify_quality_best), stringResource(Res.string.ponify_quality_best_desc)),
+        Triple(PonifyDownloadQuality.LOSSLESS_ONLY, stringResource(Res.string.ponify_quality_lossless), stringResource(Res.string.ponify_quality_lossless_desc)),
+        Triple(PonifyDownloadQuality.LOSSY_HIGH, stringResource(Res.string.ponify_quality_lossy), stringResource(Res.string.ponify_quality_lossy_desc)),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.ponify_quality_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (sources.isNotEmpty()) {
+                    Text(
+                        stringResource(Res.string.ponify_quality_available_sources),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        sources.forEach { src ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Text(
+                                    src.displayLabel(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                options.forEach { (quality, title, desc) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { selected = quality }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected == quality, onClick = { selected = quality })
+                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                            Text(title, style = MaterialTheme.typography.bodyLarge)
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { rememberChoice = !rememberChoice }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = rememberChoice, onCheckedChange = { rememberChoice = it })
+                    Text(
+                        stringResource(Res.string.ponify_quality_remember),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(selected, rememberChoice) }) {
+                Text(stringResource(Res.string.ponify_quality_start_download))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.ponify_download_cancel))
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PonifySyncScreen(
     status: PonifySyncStatus,
@@ -1408,6 +1558,7 @@ private fun PonifySyncScreen(
     onLiked: () -> Unit,
     onAlbums: () -> Unit,
     onReload: () -> Unit,
+    onDownloadMissing: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var server by remember(status.serverUrl) { mutableStateOf(status.serverUrl.ifBlank { "https://player.r4r1ty.fun" }) }
@@ -1423,6 +1574,7 @@ private fun PonifySyncScreen(
     var autoSync by remember { mutableStateOf(prefs.getBoolean("ponify_auto_sync", false)) }
     var autoDownload by remember { mutableStateOf(prefs.getBoolean("ponify_auto_download", false)) }
     var writeM3u by remember { mutableStateOf(prefs.getBoolean("ponify_write_m3u", true)) }
+    var qualityPref by remember { mutableStateOf(PonifyDownloadQuality.fromPref(prefs.getString(PonifyDownloadQuality.PREF_KEY))) }
     var showOnboarding by remember { mutableStateOf(!status.configured) }
     LaunchedEffect(status.configured) { if (status.configured) showOnboarding = false }
     if (!status.configured && showOnboarding) {
@@ -1615,7 +1767,7 @@ private fun PonifySyncScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Icon(Icons.Rounded.Sync, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_sync_now), fontWeight = FontWeight.Bold) }
                         FilledTonalButton(
-                            onClick = { scope.launch { busy = true; notice = bridge.downloadMissing(writeM3u = writeM3u).localized(); busy = false; onReload() } },
+                            onClick = onDownloadMissing,
                             enabled = !busy && status.wanted.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth(),
                         ) { Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.ponify_download_missing_fmt, status.wanted.size)) }
@@ -1671,6 +1823,31 @@ private fun PonifySyncScreen(
                                 Text(stringResource(Res.string.ponify_auto_download_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(checked = autoDownload, onCheckedChange = { autoDownload = it; prefs.putBoolean("ponify_auto_download", it) }, colors = RustifySwitch.colors())
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(stringResource(Res.string.ponify_quality_setting_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(Res.string.ponify_quality_setting_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(top = 6.dp),
+                        ) {
+                            val qualityChoices = listOf(
+                                PonifyDownloadQuality.ASK_EVERY_TIME to stringResource(Res.string.ponify_quality_ask),
+                                PonifyDownloadQuality.BEST_AVAILABLE to stringResource(Res.string.ponify_quality_best),
+                                PonifyDownloadQuality.LOSSLESS_ONLY to stringResource(Res.string.ponify_quality_lossless),
+                                PonifyDownloadQuality.LOSSY_HIGH to stringResource(Res.string.ponify_quality_lossy),
+                            )
+                            qualityChoices.forEach { (q, label) ->
+                                FilterChip(
+                                    selected = qualityPref == q,
+                                    onClick = {
+                                        qualityPref = q
+                                        prefs.putString(PonifyDownloadQuality.PREF_KEY, q.prefValue)
+                                    },
+                                    label = { Text(label) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1800,8 +1977,8 @@ private fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Strin
         PonifyTopBar(title = stringResource(Res.string.ponify_appearance_and_language), onBack = onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))) {
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(6.dp).fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(6.dp).fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
@@ -1872,12 +2049,16 @@ private fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Strin
                                 val index = rowIndex * 3 + col
                                 val label = names.getOrElse(index) { "" }
                                 val chosen = if (index == 0) Look.choice.isEmpty() else Look.named(colour) == Look.choice
+                                val cardShape = RoundedCornerShape(20.dp)
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.weight(1f).border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).clickable {
-                                        Look.choose(prefs, if (index == 0) "" else Look.named(colour), null, Look.matugen)
-                                    },
+                                    shape = cardShape,
+                                    color = if (chosen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.weight(1f)
+                                        .then(if (chosen) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, cardShape) else Modifier)
+                                        .clip(cardShape)
+                                        .clickable {
+                                            Look.choose(prefs, if (index == 0) "" else Look.named(colour), null, Look.matugen)
+                                        },
                                 ) {
                                     Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Box(Modifier.size(48.dp).clip(CircleShape).background(colour), contentAlignment = Alignment.Center) {
@@ -1954,6 +2135,7 @@ private fun PonifyNowPlayingScreen(
         }
         return
     }
+    Box(Modifier.fillMaxSize()) {
     Surface(modifier = Modifier.fillMaxSize(), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
         val duration = if (state.durationMs > 0) state.durationMs else (track.durationMs.toLong().coerceAtLeast(1))
         val position = state.positionMs.coerceIn(0L, duration)
@@ -1975,19 +2157,12 @@ private fun PonifyNowPlayingScreen(
                 }
             }
             val info: @Composable () -> Unit = {
+                val playCorner by animateDpAsState(
+                    targetValue = if (state.isPlaying) 28.dp else 44.dp,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "nowPlayingPlayCorner",
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        FilledIconButton(onClick = onBack, colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.surfaceContainerHigh, contentColor = colors.onSurface)) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.ponify_collapse))
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(Res.string.ponify_now_playing), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer.copy(alpha = 0.85f))
-                            Text("Ponify", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = { showQueue = true }) {
-                            Icon(Icons.Rounded.QueueMusic, stringResource(Res.string.ponify_queue), tint = colors.onPrimaryContainer)
-                        }
-                    }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(track.name, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(track.artists.joinToString(", ") { it.name }.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2004,8 +2179,8 @@ private fun PonifyNowPlayingScreen(
                             drawStopIndicator = {},
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(formatPonifyDuration(position), style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer.copy(alpha = 0.85f))
-                            Text(formatPonifyDuration(duration), style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer.copy(alpha = 0.85f))
+                            Text(formatPonifyDuration(position), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = colors.onPrimaryContainer.copy(alpha = 0.85f))
+                            Text(formatPonifyDuration(duration), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = colors.onPrimaryContainer.copy(alpha = 0.85f))
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -2029,7 +2204,7 @@ private fun PonifyNowPlayingScreen(
                         FilledIconButton(
                             onClick = { player.togglePlayPause() },
                             modifier = Modifier.size(88.dp),
-                            shape = RoundedCornerShape(if (state.isPlaying) 28.dp else 44.dp),
+                            shape = RoundedCornerShape(playCorner),
                         ) {
                             Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(44.dp))
                         }
@@ -2062,7 +2237,7 @@ private fun PonifyNowPlayingScreen(
                         ) {
                             Icon(if (isFav) Icons.Rounded.Favorite else Icons.Default.FavoriteBorder, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (isFav) stringResource(Res.string.ponify_in_liked) else stringResource(Res.string.ponify_liked_short), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                            Text(if (isFav) stringResource(Res.string.ponify_in_liked) else stringResource(Res.string.ponify_liked_short), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                         }
                         FilledTonalButton(
                             onClick = { showQueue = true },
@@ -2071,7 +2246,7 @@ private fun PonifyNowPlayingScreen(
                         ) {
                             Icon(Icons.Rounded.QueueMusic, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(Res.string.ponify_queue), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                            Text(stringResource(Res.string.ponify_queue), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                         }
                         FilledTonalButton(
                             onClick = { showLyrics = true },
@@ -2080,22 +2255,49 @@ private fun PonifyNowPlayingScreen(
                         ) {
                             Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(Res.string.ponify_lyrics_short), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                            Text(stringResource(Res.string.ponify_lyrics_short), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
             }
-            if (wide) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        cover(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1f))
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FilledIconButton(
+                        onClick = onBack,
+                        colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                            containerColor = colors.surfaceContainerHigh,
+                            contentColor = colors.onSurface,
+                        ),
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.ponify_collapse))
                     }
-                    Box(Modifier.weight(1f)) { info() }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(Res.string.ponify_now_playing), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer.copy(alpha = 0.85f))
+                        Text("Ponify", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = { showQueue = true }) {
+                        Icon(Icons.Rounded.QueueMusic, stringResource(Res.string.ponify_queue), tint = colors.onPrimaryContainer)
+                    }
                 }
-            } else {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    cover(Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f))
-                    info()
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (wide) {
+                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                cover(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1f))
+                            }
+                            Box(Modifier.weight(1f)) { info() }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            cover(Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f))
+                            info()
+                        }
+                    }
                 }
             }
         }
@@ -2142,84 +2344,14 @@ private fun PonifyNowPlayingScreen(
             }
         }
     }
-    if (showLyrics) {
-        val local = remember(track.id, showLyrics) { track.id?.let { LocalFileLyrics.read(it) } ?: player.preloadedLyrics.value }
-        val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
-        val manifestTrack = remember(track.name, track.artists, manifestTracks) {
-            ponifyManifestTrackForLocal(track.name, track.artists.map { it.name }, manifestTracks)
-        }
-        var dbLyrics by remember(track.id, manifestTrack?.id, showLyrics) { mutableStateOf(PonifyLyrics()) }
-        var lyricsPositionMs by remember { mutableStateOf(player.state.value.positionMs) }
-        LaunchedEffect(showLyrics, track.id, manifestTrack?.id) {
-            if (!showLyrics) {
-                dbLyrics = PonifyLyrics()
-                return@LaunchedEffect
-            }
-            val path = track.id?.let { TrackRef.localUriOf(it) }?.let { appFileOfUri(it)?.fullPath }
-            dbLyrics = runCatching { bridge.lyricsForTrack(manifestTrack?.id, path) }.getOrElse { PonifyLyrics() }
-        }
-        LaunchedEffect(showLyrics) {
-            if (!showLyrics) return@LaunchedEffect
-            while (true) {
-                lyricsPositionMs = player.state.value.positionMs
-                delay(250)
-            }
-        }
-        val display = ponifyLyricsFor(local, dbLyrics)
-        val currentIndex = ponifyCurrentLrcLine(display.synced, lyricsPositionMs)
-        val listState = rememberLazyListState()
-        LaunchedEffect(currentIndex, display.synced) {
-            if (display.synced.isNotEmpty() && currentIndex >= 0) {
-                listState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
-            }
-        }
-        Dialog(
-            onDismissRequest = { showLyrics = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceContainerHigh,
-                contentColor = colors.onSurface,
-                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.ponify_lyrics_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { showLyrics = false }) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
-                    }
-                    if (display.isEmpty) {
-                        Text(stringResource(Res.string.ponify_lyrics_unavailable), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    } else if (display.synced.isNotEmpty()) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
-                            contentPadding = PaddingValues(vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            itemsIndexed(display.synced) { index, line ->
-                                val active = index == currentIndex
-                                Text(
-                                    line.text,
-                                    style = if (active) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (active) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.72f),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    } else {
-                        val plain = display.plain.orEmpty()
-                        Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            plain.lines().forEach { line -> Text(line, style = MaterialTheme.typography.bodyLarge) }
-                        }
-                    }
-                }
-            }
-        }
+    PonifyLyricsOverlay(
+        visible = showLyrics,
+        track = track,
+        state = state,
+        player = player,
+        manifestTracks = manifestTracks,
+        onDismiss = { showLyrics = false },
+    )
     }
 }
 

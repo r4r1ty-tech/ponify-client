@@ -160,7 +160,7 @@ object SpotikPalette {
 
 /** Roboto Flex (OFL, Cyrillic) with variable weights 300..800 and optical size/width axes. */
 @Composable
-fun spotikFontFamily(): FontFamily = FontFamily(
+fun spotikFontFamily(opsz: Float = 16f): FontFamily = FontFamily(
     *listOf(300, 400, 500, 600, 700, 800).map { w ->
         Font(
             Res.font.roboto_flex,
@@ -168,7 +168,7 @@ fun spotikFontFamily(): FontFamily = FontFamily(
             style = FontStyle.Normal,
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(w),
-                FontVariation.Setting("opsz", if (w >= 700) 32f else 16f),
+                FontVariation.Setting("opsz", opsz),
                 FontVariation.Setting("wdth", 100f),
                 FontVariation.Setting("GRAD", 0f),
             ),
@@ -185,42 +185,46 @@ private fun TextStyle.withToken(token: TypographyToken, family: FontFamily, weig
 )
 
 /** PixelPlayer full 15-style typography with M3 Expressive Emphasized weights. */
-fun spotikTypography(family: FontFamily): Typography {
+fun spotikTypography(
+    family: FontFamily,
+    displayFamily: FontFamily = family,
+    labelFamily: FontFamily = family,
+): Typography {
     val tokens = SpotikDesignTokens.typography
-    fun style(name: String, weight: Int? = null): TextStyle =
-        TextStyle.Default.withToken(tokens.getValue(name), family, weight ?: tokens.getValue(name).weight)
-    fun emph(name: String, weight: Int): TextStyle = style(name, weight)
+    fun style(name: String, fontFamily: FontFamily = family, weight: Int? = null): TextStyle =
+        TextStyle.Default.withToken(tokens.getValue(name), fontFamily, weight ?: tokens.getValue(name).weight)
+    fun emph(name: String, weight: Int, fontFamily: FontFamily = family): TextStyle = style(name, fontFamily, weight)
     return Typography(
-        displayLarge = style("displayLarge"),
-        displayMedium = style("displayMedium"),
-        displaySmall = style("displaySmall"),
-        headlineLarge = style("headlineLarge"),
-        headlineMedium = style("headlineMedium"),
-        headlineSmall = style("headlineSmall"),
-        titleLarge = style("titleLarge"),
-        titleMedium = style("titleMedium"),
-        titleSmall = style("titleSmall"),
-        bodyLarge = style("bodyLarge"),
-        bodyMedium = style("bodyMedium"),
-        bodySmall = style("bodySmall"),
-        labelLarge = style("labelLarge"),
-        labelMedium = style("labelMedium"),
-        labelSmall = style("labelSmall"),
-        displayLargeEmphasized = emph("displayLarge", 800),
-        displayMediumEmphasized = emph("displayMedium", 800),
-        displaySmallEmphasized = emph("displaySmall", 600),
-        headlineLargeEmphasized = emph("headlineLarge", 700),
-        headlineMediumEmphasized = emph("headlineMedium", 700),
-        headlineSmallEmphasized = emph("headlineSmall", 700),
-        titleLargeEmphasized = emph("titleLarge", 600),
-        titleMediumEmphasized = emph("titleMedium", 700),
-        titleSmallEmphasized = emph("titleSmall", 700),
-        bodyLargeEmphasized = emph("bodyLarge", 500),
-        bodyMediumEmphasized = emph("bodyMedium", 500),
-        bodySmallEmphasized = emph("bodySmall", 500),
-        labelLargeEmphasized = emph("labelLarge", 700),
-        labelMediumEmphasized = emph("labelMedium", 700),
-        labelSmallEmphasized = emph("labelSmall", 700),
+        displayLarge = style("displayLarge", displayFamily),
+        displayMedium = style("displayMedium", displayFamily),
+        displaySmall = style("displaySmall", displayFamily),
+        headlineLarge = style("headlineLarge", displayFamily),
+        headlineMedium = style("headlineMedium", displayFamily),
+        headlineSmall = style("headlineSmall", displayFamily),
+        titleLarge = style("titleLarge", family),
+        titleMedium = style("titleMedium", family),
+        titleSmall = style("titleSmall", family),
+        bodyLarge = style("bodyLarge", family),
+        bodyMedium = style("bodyMedium", family),
+        bodySmall = style("bodySmall", family),
+        labelLarge = style("labelLarge", labelFamily),
+        labelMedium = style("labelMedium", labelFamily),
+        labelSmall = style("labelSmall", labelFamily),
+        displayLargeEmphasized = emph("displayLarge", 800, displayFamily),
+        displayMediumEmphasized = emph("displayMedium", 800, displayFamily),
+        displaySmallEmphasized = emph("displaySmall", 700, displayFamily),
+        headlineLargeEmphasized = emph("headlineLarge", 700, displayFamily),
+        headlineMediumEmphasized = emph("headlineMedium", 700, displayFamily),
+        headlineSmallEmphasized = emph("headlineSmall", 700, displayFamily),
+        titleLargeEmphasized = emph("titleLarge", 700, family),
+        titleMediumEmphasized = emph("titleMedium", 700, family),
+        titleSmallEmphasized = emph("titleSmall", 700, family),
+        bodyLargeEmphasized = emph("bodyLarge", 500, family),
+        bodyMediumEmphasized = emph("bodyMedium", 500, family),
+        bodySmallEmphasized = emph("bodySmall", 500, family),
+        labelLargeEmphasized = emph("labelLarge", 700, labelFamily),
+        labelMediumEmphasized = emph("labelMedium", 700, labelFamily),
+        labelSmallEmphasized = emph("labelSmall", 700, labelFamily),
     )
 }
 
@@ -360,8 +364,12 @@ fun SpotikTheme(
 ) {
     val colors = scheme ?: remember(seed, darkTheme, amoled) { spotikColorScheme(seed, darkTheme, amoled) }
     SideEffect { SpotikPalette.current = colors }
-    val family = spotikFontFamily()
-    val typography = remember(family) { spotikTypography(family) }
+    val family = spotikFontFamily(opsz = 16f)
+    val displayFamily = spotikFontFamily(opsz = 36f)
+    val labelFamily = spotikFontFamily(opsz = 12f)
+    val typography = remember(family, displayFamily, labelFamily) {
+        spotikTypography(family = family, displayFamily = displayFamily, labelFamily = labelFamily)
+    }
     val densityOverride = LocalSpotikUiScale.current
     val parentDensity = LocalDensity.current
     val appliedDensity = remember(densityOverride, parentDensity) {

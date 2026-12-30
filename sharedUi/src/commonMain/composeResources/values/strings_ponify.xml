@@ -208,4 +208,18 @@
     <string name="ponify_download_err_manual">Needs manual handling</string>
     <string name="ponify_download_err_cancelled">Download cancelled</string>
     <string name="ponify_download_err_unknown">Download error: %1$s</string>
+    <string name="ponify_bridge_download_queued">Added to download queue (%1$s)</string>
+    <string name="ponify_quality_setting_title">Default download quality</string>
+    <string name="ponify_quality_setting_desc">Ask every time or use a fixed quality policy</string>
+    <string name="ponify_quality_ask">Ask every time</string>
+    <string name="ponify_quality_best">Best available</string>
+    <string name="ponify_quality_best_desc">Lossless first, fallback to lossy if unavailable</string>
+    <string name="ponify_quality_lossless">Lossless only</string>
+    <string name="ponify_quality_lossless_desc">Only FLAC / lossless sources; skip lossy</string>
+    <string name="ponify_quality_lossy">High quality lossy</string>
+    <string name="ponify_quality_lossy_desc">Faster download and smaller size (YouTube / lossy HTTP)</string>
+    <string name="ponify_quality_dialog_title">Download quality</string>
+    <string name="ponify_quality_available_sources">Available sources:</string>
+    <string name="ponify_quality_remember">Remember choice as default</string>
+    <string name="ponify_quality_start_download">Download</string>
 </resources>

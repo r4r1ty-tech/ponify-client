@@ -155,6 +155,7 @@ import com.varuna.rustify.ui.resources.ponify_write_m3u
 import com.varuna.rustify.ui.resources.ponify_write_m3u_desc
 import com.varuna.rustify.ui.resources.ponify_your_mix
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -196,6 +197,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -221,6 +223,7 @@ import org.jetbrains.compose.resources.stringResource
 import com.varuna.rustify.ui.resources.Res
 
 /** Large PixelPlayer-style screen title with optional round back button. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyTopBar(
     title: String,
@@ -244,8 +247,7 @@ fun PonifyTopBar(
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             modifier = Modifier.weight(1f),
@@ -304,6 +306,7 @@ fun PonifyInfoRow(label: String, value: String, modifier: Modifier = Modifier) {
 }
 
 /** Cookie4Sided empty state, 112 dp hero with 47 dp icon (PixelPlayer ExpressiveEmptyState). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyEmptyState(
     icon: ImageVector,
@@ -326,7 +329,7 @@ fun PonifyEmptyState(
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(47.dp))
         }
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         action?.invoke()
     }
@@ -340,12 +343,12 @@ fun PonifyPlayShuffleButtons(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Button(
             onClick = onPlay,
             enabled = enabled,
             modifier = Modifier.weight(1f).height(56.dp),
-            shape = RoundedCornerShape(topStart = 60.dp, bottomStart = 60.dp, topEnd = 14.dp, bottomEnd = 14.dp),
+            shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 10.dp, bottomEnd = 10.dp),
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -355,7 +358,7 @@ fun PonifyPlayShuffleButtons(
             onClick = onShuffle,
             enabled = enabled,
             modifier = Modifier.weight(1f).height(56.dp),
-            shape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 60.dp, bottomEnd = 60.dp),
+            shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp),
         ) {
             Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -399,7 +402,7 @@ fun PonifyTrackRow(
     val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
     Surface(
         modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(20.dp),
+        shape = shape,
         color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -470,6 +473,7 @@ fun PonifySettingsRow(
 }
 
 /** Mini-player matching PixelPlayer (64 dp, primaryContainer, round 44 dp cover, 36 dp controls). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyMiniPlayer(
     state: AudioPlayerState,
@@ -480,6 +484,12 @@ fun PonifyMiniPlayer(
 ) {
     val track = state.currentTrack ?: return
     val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
+    val hasProgress = state.durationMs > 0
+    val playCorner by animateDpAsState(
+        targetValue = if (state.isPlaying) 12.dp else 20.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "miniPlayCorner",
+    )
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = RoundedCornerShape(32.dp),
@@ -488,7 +498,7 @@ fun PonifyMiniPlayer(
         shadowElevation = 3.dp,
     ) {
         Column {
-            if (state.durationMs > 0) {
+            if (hasProgress) {
                 LinearProgressIndicator(
                     progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 14.dp),
@@ -498,7 +508,10 @@ fun PonifyMiniPlayer(
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(start = 10.dp, end = 10.dp, top = if (hasProgress) 6.dp else 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(44.dp)) {
@@ -522,7 +535,7 @@ fun PonifyMiniPlayer(
                 FilledIconButton(
                     onClick = { player.togglePlayPause() },
                     modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(if (state.isPlaying) 12.dp else 20.dp),
+                    shape = RoundedCornerShape(playCorner),
                 ) {
                     Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(24.dp))
                 }

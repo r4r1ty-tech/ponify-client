@@ -2,6 +2,53 @@ package com.varuna.rustify.ui.spotik
 
 import kotlinx.coroutines.flow.StateFlow
 
+/** User preference for download quality policy. */
+enum class PonifyDownloadQuality(val prefValue: String, val cliValue: String?) {
+    ASK_EVERY_TIME("ask", null),
+    BEST_AVAILABLE("best", "best"),
+    LOSSLESS_ONLY("lossless", "lossless"),
+    LOSSY_HIGH("lossy", "lossy");
+
+    companion object {
+        const val PREF_KEY = "ponify_quality_preference"
+
+        fun fromPref(raw: String?): PonifyDownloadQuality =
+            entries.firstOrNull { it.prefValue.equals(raw?.trim(), ignoreCase = true) }
+                ?: ASK_EVERY_TIME
+    }
+}
+
+/** Source/format entry extracted from a manifest track's `source`/`alt_sources`. */
+data class PonifyTrackSource(
+    val type: String,
+    val quality: String? = null,
+) {
+    fun displayLabel(): String {
+        val typeName = when (type.lowercase()) {
+            "torrent" -> "Torrent"
+            "http" -> "HTTP"
+            "youtube" -> "YouTube"
+            "soundcloud" -> "SoundCloud"
+            "soulseek" -> "Soulseek"
+            else -> type.replaceFirstChar { it.uppercase() }
+        }
+        val q = quality?.trim().orEmpty()
+        val formatName = when {
+            q.startsWith("flac", ignoreCase = true) -> "FLAC"
+            q.startsWith("alac", ignoreCase = true) -> "ALAC"
+            q.startsWith("wav", ignoreCase = true) -> "WAV"
+            q.startsWith("opus", ignoreCase = true) -> "Opus"
+            q.startsWith("mp3", ignoreCase = true) -> "MP3"
+            q.startsWith("aac", ignoreCase = true) || q.startsWith("m4a", ignoreCase = true) -> "AAC"
+            type.equals("youtube", ignoreCase = true) -> "Opus/AAC"
+            type.equals("soundcloud", ignoreCase = true) -> "Opus/MP3"
+            q.isNotEmpty() -> q.uppercase()
+            else -> ""
+        }
+        return if (formatName.isNotEmpty()) "$formatName ($typeName)" else typeName
+    }
+}
+
 /** Track row model for the Ponify screens (from spotik-core SQLite + local presence). */
 data class PonifyTrackInfo(
     val id: String,
@@ -21,6 +68,8 @@ data class PonifyTrackInfo(
     val artworkUrl: String? = null,
     /** Manifest ISRC (also used to match fetcher logs/lyrics). */
     val isrc: String? = null,
+    /** Available manifest sources/formats (`source` + `alt_sources`). */
+    val sources: List<PonifyTrackSource> = emptyList(),
 )
 
 data class PonifyAlbumInfo(
@@ -112,11 +161,22 @@ interface PonifyBridge {
     suspend fun testConnection(): PonifyTestResult
     suspend fun syncNow(runFetcher: Boolean = false, writeM3u: Boolean = true): PonifyMessage
     /** Starts background download of all missing tracks (wanted); returns immediately. */
-    suspend fun downloadMissing(writeM3u: Boolean = true): PonifyMessage
+    suspend fun downloadMissing(
+        writeM3u: Boolean = true,
+        quality: PonifyDownloadQuality = PonifyDownloadQuality.BEST_AVAILABLE,
+    ): PonifyMessage
     /** Starts background download of only the tracks of [albumKey]; returns immediately. */
-    suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean = true): PonifyMessage
+    suspend fun downloadAlbum(
+        albumKey: String,
+        writeM3u: Boolean = true,
+        quality: PonifyDownloadQuality = PonifyDownloadQuality.BEST_AVAILABLE,
+    ): PonifyMessage
     /** Starts background download of one manifest track; returns immediately. */
-    suspend fun downloadTrack(trackId: String, writeM3u: Boolean = true): PonifyMessage
+    suspend fun downloadTrack(
+        trackId: String,
+        writeM3u: Boolean = true,
+        quality: PonifyDownloadQuality = PonifyDownloadQuality.BEST_AVAILABLE,
+    ): PonifyMessage
     suspend fun updateWanted(trackId: String, action: String): PonifyMessage
     /** Live fetcher progress/result; collect in Compose for the download banner. */
     val downloadProgress: StateFlow<PonifyDownloadProgress>
@@ -137,9 +197,9 @@ object EmptyPonifyBridge : PonifyBridge {
     override suspend fun clearToken() = Unit
     override suspend fun testConnection(): PonifyTestResult = PonifyTestResult(false, unavailable)
     override suspend fun syncNow(runFetcher: Boolean, writeM3u: Boolean): PonifyMessage = unavailable
-    override suspend fun downloadMissing(writeM3u: Boolean): PonifyMessage = unavailable
-    override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean): PonifyMessage = unavailable
-    override suspend fun downloadTrack(trackId: String, writeM3u: Boolean): PonifyMessage = unavailable
+    override suspend fun downloadMissing(writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage = unavailable
+    override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage = unavailable
+    override suspend fun downloadTrack(trackId: String, writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage = unavailable
     override suspend fun updateWanted(trackId: String, action: String): PonifyMessage = unavailable
     override val downloadProgress: StateFlow<PonifyDownloadProgress> =
         kotlinx.coroutines.flow.MutableStateFlow(PonifyDownloadProgress())

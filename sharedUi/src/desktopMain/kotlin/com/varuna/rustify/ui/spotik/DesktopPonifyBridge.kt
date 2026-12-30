@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -64,6 +66,9 @@ class DesktopPonifyBridge(
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val downloadLock = Any()
     private var downloadJob: Job? = null
+    private val pendingQueue = ArrayDeque<QueuedDownload>()
+    private var activeOnly: String? = null
+    private var activeQuality: PonifyDownloadQuality? = null
     private val fetcherProcess = AtomicReference<Process?>(null)
     private val downloadCancelRequested = AtomicBoolean(false)
     private val _downloadProgress = MutableStateFlow(PonifyDownloadProgress())
@@ -102,6 +107,18 @@ class DesktopPonifyBridge(
                         val albumKey = t.album?.takeIf { it.isNotBlank() }?.let { album ->
                             (t.albumArtist?.takeIf { it.isNotBlank() } ?: t.artists.firstOrNull() ?: "") + "|" + album
                         }
+                        val trackSources = buildList<PonifyTrackSource> {
+                            fun addSource(obj: JsonObject?) {
+                                val type = obj?.get("type")?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() } ?: return
+                                val quality = runCatching { obj["quality"]?.jsonPrimitive?.content?.trim() }.getOrNull()
+                                val item = PonifyTrackSource(type = type, quality = quality)
+                                if (this.none { it.type.equals(item.type, ignoreCase = true) && it.quality == item.quality }) {
+                                    add(item)
+                                }
+                            }
+                            addSource(t.source)
+                            t.altSources.forEach(::addSource)
+                        }
                         tracks += PonifyTrackInfo(
                             id = t.id,
                             title = t.title.orEmpty(),
@@ -118,6 +135,7 @@ class DesktopPonifyBridge(
                             isLiked = "liked" in t.contexts,
                             artworkUrl = t.artworkUrl,
                             isrc = t.isrc,
+                            sources = trackSources,
                         )
                     }
                     val byAlbum = active.groupBy { t ->
@@ -341,12 +359,22 @@ class DesktopPonifyBridge(
         val first: PonifyTrackInfo?,
     )
 
+    private data class QueuedDownload(
+        val only: String?,
+        val total: Int,
+        val tracks: List<PonifyTrackInfo>,
+        val first: PonifyTrackInfo?,
+        val writeM3u: Boolean,
+        val quality: PonifyDownloadQuality,
+    )
+
     /** Resolve `~/` path or look up a bare program name in PATH (new-profile default "ponify-fetcher"). */
     private fun resolveFetcher(config: SpotikConfig): File? =
         resolveFetcherExecutable(config.fetcherPath)
 
     private suspend fun startDownload(
         writeM3u: Boolean,
+        quality: PonifyDownloadQuality,
         prepare: suspend (PonifySyncStatus) -> DownloadTarget?,
     ): PonifyMessage {
         val config = loadedConfig() ?: return PonifyMessage(PonifyMessageCode.SYNC_NOT_CONFIGURED)
@@ -359,62 +387,129 @@ class DesktopPonifyBridge(
         }
         val status = load()
         val target = prepare(status) ?: return PonifyMessage(PonifyMessageCode.WANTED_NOT_FOUND)
+        val item = QueuedDownload(
+            only = target.only,
+            total = target.total.coerceAtLeast(0),
+            tracks = target.tracks,
+            first = target.first,
+            writeM3u = writeM3u,
+            quality = quality,
+        )
         synchronized(downloadLock) {
             if (_downloadProgress.value.running) {
-                return PonifyMessage(PonifyMessageCode.DOWNLOAD_ALREADY_RUNNING)
+                val duplicateActive = activeOnly == item.only && activeQuality == item.quality && downloadJob?.isActive == true
+                val duplicateQueued = pendingQueue.any { it.only == item.only && it.quality == item.quality }
+                if (!duplicateActive && !duplicateQueued) {
+                    pendingQueue.addLast(item)
+                    _downloadProgress.update { cur -> cur.copy(total = cur.total + item.total) }
+                    log("download_queued only=${item.only ?: "-"} total=${item.total} queue_size=${pendingQueue.size}")
+                }
+                return PonifyMessage(PonifyMessageCode.DOWNLOAD_QUEUED, item.total.coerceAtLeast(1).toString())
             }
             val now = System.currentTimeMillis()
             downloadCancelRequested.set(false)
+            activeOnly = item.only
+            activeQuality = item.quality
             _downloadProgress.value = PonifyDownloadProgress(
                 running = true,
-                total = target.total.coerceAtLeast(0),
+                total = item.total,
                 startedAt = now,
-                currentTrackId = target.first?.id,
-                currentTitle = target.first?.title,
-                currentArtist = target.first?.artists?.joinToString(", "),
+                currentTrackId = item.first?.id,
+                currentTitle = item.first?.title,
+                currentArtist = item.first?.artists?.joinToString(", "),
                 cancelled = false,
             )
-            val lookup = ponifyTrackLookup(target.tracks)
             downloadJob = downloadScope.launch {
+                val thisJob = coroutineContext[Job]
                 var failure: Throwable? = null
-                var outcome: RunOutcome? = null
+                var lastOutcome: RunOutcome? = null
                 try {
-                    val options = RuntimeOptions(
-                        runFetcher = true,
-                        writeM3u = writeM3u,
-                        only = target.only,
-                        fetcherPath = fetcher.absolutePath,
-                        onFetcherLine = { line ->
-                            parsePonifyFetcherLine(line)?.let { event ->
-                                _downloadProgress.update { cur ->
-                                    // Late lines from the reader thread must not flip a finished job
-                                    // back to running after finalization.
-                                    if (!cur.running) cur
-                                    else reducePonifyDownloadProgress(cur, event, lookup, System.currentTimeMillis())
-                                }
-                            }
-                        },
-                        onFetcherProcess = { proc -> fetcherProcess.set(proc) },
-                        cancelRequested = { downloadCancelRequested.get() },
-                    )
-                    val paths = defaultRuntimePaths(config, options)
-                    val lines = ArrayList<String>()
-                    outcome = syncRunner(config, paths, token, options) { msg ->
-                        val safe = msg.replace(token, "<скрыто>")
-                        lines += safe
-                        log(safe)
-                    }
-                    if (outcome.exitCode != 0 && !downloadCancelRequested.get() && _downloadProgress.value.lastError == null) {
-                        val raw = lines.lastOrNull { it.contains("failed", ignoreCase = true) || it.contains("error", ignoreCase = true) }
-                            ?: "fetcher/sync exit code ${outcome.exitCode}"
-                        val detail = sanitizePonifyDownloadError(raw)
-                        val kind = classifyPonifyDownloadError(raw)
+                    var current: QueuedDownload? = item
+                    while (current != null && !downloadCancelRequested.get()) {
+                        val curItem = current
+                        synchronized(downloadLock) {
+                            activeOnly = curItem.only
+                            activeQuality = curItem.quality
+                        }
                         _downloadProgress.update { cur ->
                             cur.copy(
-                                lastError = cur.lastError ?: detail,
-                                lastErrorCode = cur.lastErrorCode ?: kind.name,
-                                lastErrorHint = cur.lastErrorHint ?: detail,
+                                currentTrackId = curItem.first?.id ?: cur.currentTrackId,
+                                currentTitle = curItem.first?.title ?: cur.currentTitle,
+                                currentArtist = curItem.first?.artists?.joinToString(", ") ?: cur.currentArtist,
                             )
+                        }
+                        val lookup = ponifyTrackLookup(curItem.tracks)
+                        val options = RuntimeOptions(
+                            runFetcher = true,
+                            writeM3u = curItem.writeM3u,
+                            only = curItem.only,
+                            quality = curItem.quality.cliValue,
+                            force = true,
+                            waitForLockMs = 30_000L,
+                            fetcherPath = fetcher.absolutePath,
+                            onFetcherLine = { line ->
+                                parsePonifyFetcherLine(line)?.let { event ->
+                                    _downloadProgress.update { cur ->
+                                        // Late lines from the reader thread must not flip a finished job
+                                        // back to running after finalization.
+                                        if (!cur.running) cur
+                                        else reducePonifyDownloadProgress(cur, event, lookup, System.currentTimeMillis())
+                                    }
+                                }
+                            },
+                            onFetcherProcess = { proc -> fetcherProcess.set(proc) },
+                            cancelRequested = { downloadCancelRequested.get() },
+                        )
+                        val paths = defaultRuntimePaths(config, options)
+                        val lines = ArrayList<String>()
+                        val outcome = syncRunner(config, paths, token, options) { msg ->
+                            val safe = msg.replace(token, "<скрыто>")
+                            lines += safe
+                            log(safe)
+                        }
+                        lastOutcome = outcome
+                        if (outcome.exitCode != 0 && !downloadCancelRequested.get() && _downloadProgress.value.lastError == null) {
+                            val raw = lines.lastOrNull { it.contains("failed", ignoreCase = true) || it.contains("error", ignoreCase = true) }
+                                ?: "fetcher/sync exit code ${outcome.exitCode}"
+                            val detail = sanitizePonifyDownloadError(raw)
+                            val kind = classifyPonifyDownloadError(raw)
+                            _downloadProgress.update { cur ->
+                                cur.copy(
+                                    lastError = cur.lastError ?: detail,
+                                    lastErrorCode = cur.lastErrorCode ?: kind.name,
+                                    lastErrorHint = cur.lastErrorHint ?: detail,
+                                )
+                            }
+                        }
+                        current = synchronized(downloadLock) {
+                            if (downloadCancelRequested.get()) {
+                                pendingQueue.clear()
+                                activeOnly = null
+                                activeQuality = null
+                                downloadJob = null
+                                _downloadProgress.update { cur ->
+                                    cur.copy(
+                                        running = false,
+                                        cancelled = true,
+                                        finishedAt = cur.finishedAt ?: System.currentTimeMillis(),
+                                        lastError = cur.lastError ?: "cancelled",
+                                        lastErrorCode = PonifyDownloadErrorKind.CANCELLED.name,
+                                        lastErrorHint = cur.lastErrorHint ?: "cancelled",
+                                    )
+                                }
+                                null
+                            } else {
+                                val next = pendingQueue.removeFirstOrNull()
+                                if (next == null) {
+                                    activeOnly = null
+                                    activeQuality = null
+                                    downloadJob = null
+                                    _downloadProgress.update { cur ->
+                                        cur.copy(running = false, finishedAt = cur.finishedAt ?: System.currentTimeMillis())
+                                    }
+                                }
+                                next
+                            }
                         }
                     }
                 } catch (e: Throwable) {
@@ -431,8 +526,7 @@ class DesktopPonifyBridge(
                         )
                     }
                 } finally {
-                    fetcherProcess.set(null)
-                    val code = outcome?.exitCode
+                    val code = lastOutcome?.exitCode
                     val cancelled = downloadCancelRequested.get()
                     if (cancelled) {
                         log("download_cancelled total=${_downloadProgress.value.total} done=${_downloadProgress.value.done} " +
@@ -441,67 +535,85 @@ class DesktopPonifyBridge(
                         log("download_done total=${_downloadProgress.value.total} done=${_downloadProgress.value.done} " +
                             "failed=${_downloadProgress.value.failed} needs_manual=${_downloadProgress.value.needsManual}")
                     }
-                    _downloadProgress.update { cur ->
-                        if (cancelled) {
-                            cur.copy(
-                                running = false,
-                                cancelled = true,
-                                finishedAt = cur.finishedAt ?: System.currentTimeMillis(),
-                                lastError = cur.lastError ?: "cancelled",
-                                lastErrorCode = PonifyDownloadErrorKind.CANCELLED.name,
-                                lastErrorHint = cur.lastErrorHint ?: "cancelled",
-                            )
-                        } else {
-                            cur.copy(running = false, finishedAt = cur.finishedAt ?: System.currentTimeMillis())
+                    synchronized(downloadLock) {
+                        if (downloadJob === thisJob) {
+                            fetcherProcess.set(null)
+                            pendingQueue.clear()
+                            activeOnly = null
+                            activeQuality = null
+                            downloadJob = null
+                            _downloadProgress.update { cur ->
+                                if (cancelled) {
+                                    cur.copy(
+                                        running = false,
+                                        cancelled = true,
+                                        finishedAt = cur.finishedAt ?: System.currentTimeMillis(),
+                                        lastError = cur.lastError ?: "cancelled",
+                                        lastErrorCode = PonifyDownloadErrorKind.CANCELLED.name,
+                                        lastErrorHint = cur.lastErrorHint ?: "cancelled",
+                                    )
+                                } else if (cur.running) {
+                                    cur.copy(running = false, finishedAt = cur.finishedAt ?: System.currentTimeMillis())
+                                } else {
+                                    cur
+                                }
+                            }
                         }
                     }
-                    downloadJob = null
                 }
             }
         }
         return PonifyMessage(PonifyMessageCode.DOWNLOAD_STARTED)
     }
 
-    override suspend fun downloadMissing(writeM3u: Boolean): PonifyMessage = startDownload(writeM3u) { status ->
-        val wantedIds = status.wanted.map { it.trackId }.toSet()
-        val missing = status.tracks.filter { !it.onDevice }
-        val selected = if (wantedIds.isNotEmpty()) status.tracks.filter { it.id in wantedIds } else missing
-        DownloadTarget(
-            only = null,
-            total = if (wantedIds.isNotEmpty()) wantedIds.size else missing.size,
-            tracks = status.tracks,
-            first = selected.firstOrNull() ?: missing.firstOrNull(),
-        )
-    }
-
-    override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean): PonifyMessage = startDownload(writeM3u) { status ->
-        val albumTracks = status.tracks.filter { it.albumKey == albumKey }
-        val selected = albumTracks.filter { !it.onDevice }.ifEmpty { albumTracks }
-        if (selected.isEmpty()) null
-        else DownloadTarget(
-            only = selected.joinToString(",") { it.id },
-            total = selected.size,
-            tracks = status.tracks,
-            first = selected.firstOrNull(),
-        )
-    }
-
-    override suspend fun downloadTrack(trackId: String, writeM3u: Boolean): PonifyMessage = startDownload(writeM3u) { status ->
-        val t = status.tracks.firstOrNull {
-            it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
-                it.id.equals("trk_$trackId", ignoreCase = true)
+    override suspend fun downloadMissing(writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage =
+        startDownload(writeM3u, quality) { status ->
+            val wantedIds = status.wanted.map { it.trackId }.toSet()
+            val missing = status.tracks.filter { !it.onDevice }
+            val selected = if (wantedIds.isNotEmpty()) status.tracks.filter { it.id in wantedIds } else missing
+            DownloadTarget(
+                only = null,
+                total = if (wantedIds.isNotEmpty()) wantedIds.size else missing.size,
+                tracks = status.tracks,
+                first = selected.firstOrNull() ?: missing.firstOrNull(),
+            )
         }
-        DownloadTarget(
-            only = t?.id ?: trackId,
-            total = 1,
-            tracks = status.tracks,
-            first = t,
-        )
-    }
+
+    override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage =
+        startDownload(writeM3u, quality) { status ->
+            val albumTracks = status.tracks.filter { it.albumKey == albumKey }
+            val selected = albumTracks.filter { !it.onDevice }.ifEmpty { albumTracks }
+            if (selected.isEmpty()) null
+            else DownloadTarget(
+                only = selected.joinToString(",") { it.id },
+                total = selected.size,
+                tracks = status.tracks,
+                first = selected.firstOrNull(),
+            )
+        }
+
+    override suspend fun downloadTrack(trackId: String, writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage =
+        startDownload(writeM3u, quality) { status ->
+            val t = status.tracks.firstOrNull {
+                it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
+                    it.id.equals("trk_$trackId", ignoreCase = true)
+            }
+            DownloadTarget(
+                only = t?.id ?: trackId,
+                total = 1,
+                tracks = status.tracks,
+                first = t,
+            )
+        }
 
     override fun cancelDownload(): Boolean {
         if (!_downloadProgress.value.running) return false
         downloadCancelRequested.set(true)
+        val jobToCancel = synchronized(downloadLock) {
+            pendingQueue.clear()
+            downloadJob
+        }
+        jobToCancel?.cancel()
         _downloadProgress.update { it.copy(cancelled = true) }
         val proc = fetcherProcess.get()
         if (proc != null) {
