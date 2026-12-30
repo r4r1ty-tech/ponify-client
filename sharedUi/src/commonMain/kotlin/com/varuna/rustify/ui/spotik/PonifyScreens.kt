@@ -317,7 +317,13 @@ private sealed interface PonifyRoute {
     data object Settings : PonifyRoute
     data object Appearance : PonifyRoute
     data object NowPlaying : PonifyRoute
+    data object LogViewer : PonifyRoute
     data class LegacySettings(val slot: String, val setting: String? = null) : PonifyRoute
+}
+
+/** Survives the language-change recomposition (`key(language)`): stay on the screen the user was on. */
+private object PonifyRouteMemory {
+    var route: PonifyRoute? = null
 }
 
 private data class LocalAlbum(
@@ -378,7 +384,7 @@ fun PonifyShell(
     val scope = rememberCoroutineScope()
     var route by remember {
         mutableStateOf(
-            when (ponifyDebugEnv("PONIFY_UI_START")) {
+            PonifyRouteMemory.route ?: when (ponifyDebugEnv("PONIFY_UI_START")) {
                 "search" -> PonifyRoute.Search
                 "library" -> PonifyRoute.Library
                 "liked" -> PonifyRoute.Liked
@@ -391,6 +397,7 @@ fun PonifyShell(
             },
         )
     }
+    LaunchedEffect(route) { PonifyRouteMemory.route = route }
     val pendingNavigation = PonifyNavigation.pending
     LaunchedEffect(pendingNavigation) {
         val target = pendingNavigation ?: return@LaunchedEffect
@@ -470,7 +477,7 @@ fun PonifyShell(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        val wide = maxWidth >= 860.dp
+        val wide = ponifyShellUsesRail(maxWidth.value)
         val content: @Composable () -> Unit = {
             when (val r = route) {
                 PonifyRoute.Home -> PonifyHomeScreen(
@@ -567,6 +574,10 @@ fun PonifyShell(
                     shell = shell,
                     host = host,
                     onBack = { route = PonifyRoute.Settings },
+                    onOpenLogViewer = { route = PonifyRoute.LogViewer },
+                )
+                PonifyRoute.LogViewer -> com.varuna.rustify.ui.screens.LogViewerScreen(
+                    onBack = { route = PonifyRoute.LegacySettings("ADVANCED") },
                 )
                 PonifyRoute.Appearance -> PonifyAppearanceScreen(
                     onBack = { route = PonifyRoute.Settings },
@@ -593,7 +604,7 @@ fun PonifyShell(
                         content()
                         ActionNoticeBanner(actionNotice) { actionNotice = null }
                     }
-                    if (currentTrack != null && route != PonifyRoute.NowPlaying && route !is PonifyRoute.LegacySettings) {
+                    if (currentTrack != null && route != PonifyRoute.NowPlaying && route != PonifyRoute.LogViewer && route !is PonifyRoute.LegacySettings) {
                         PonifyMiniPlayer(state = state, player = player, onClick = { route = PonifyRoute.NowPlaying })
                     }
                 }
@@ -604,7 +615,7 @@ fun PonifyShell(
                     content()
                     ActionNoticeBanner(actionNotice) { actionNotice = null }
                 }
-                if (currentTrack != null && route != PonifyRoute.NowPlaying && route !is PonifyRoute.LegacySettings) PonifyMiniPlayer(state = state, player = player, onClick = { route = PonifyRoute.NowPlaying })
+                if (currentTrack != null && route != PonifyRoute.NowPlaying && route != PonifyRoute.LogViewer && route !is PonifyRoute.LegacySettings) PonifyMiniPlayer(state = state, player = player, onClick = { route = PonifyRoute.NowPlaying })
                 PonifyBottomBar(route = route, onNavigate = { route = it }, onSettings = { route = PonifyRoute.Settings })
             }
         }
@@ -625,7 +636,7 @@ private fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, on
             PonifyNavItem(Icons.Rounded.Album, stringResource(Res.string.ponify_albums), route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail, { onNavigate(PonifyRoute.Albums) })
             PonifyNavItem(Icons.Rounded.Sync, stringResource(Res.string.ponify_sync), route == PonifyRoute.Sync, { onNavigate(PonifyRoute.Sync) })
             Spacer(Modifier.weight(1f))
-            PonifyNavItem(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings), route == PonifyRoute.Settings || route == PonifyRoute.Appearance || route is PonifyRoute.LegacySettings, onSettings)
+            PonifyNavItem(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings), route == PonifyRoute.Settings || route == PonifyRoute.Appearance || route == PonifyRoute.LogViewer || route is PonifyRoute.LegacySettings, onSettings)
         }
     }
 }
@@ -1312,7 +1323,8 @@ private fun PonifySyncScreen(
     var autoSync by remember { mutableStateOf(prefs.getBoolean("ponify_auto_sync", false)) }
     var autoDownload by remember { mutableStateOf(prefs.getBoolean("ponify_auto_download", false)) }
     var writeM3u by remember { mutableStateOf(prefs.getBoolean("ponify_write_m3u", true)) }
-    var showOnboarding by remember(status.configured) { mutableStateOf(!status.configured) }
+    var showOnboarding by remember { mutableStateOf(!status.configured) }
+    LaunchedEffect(status.configured) { if (status.configured) showOnboarding = false }
     if (!status.configured && showOnboarding) {
         Column(Modifier.fillMaxSize()) {
             PonifyTopBar(title = stringResource(Res.string.ponify_connect_ponify), onBack = onBack)
@@ -1335,18 +1347,22 @@ private fun PonifySyncScreen(
                                             val cfgErr = bridge.saveConfig(server, deviceId)
                                             if (cfgErr != null) {
                                                 notice = cfgErr.localized()
-                                            } else if (token.isNotBlank()) {
+                                            } else if (token.isBlank()) {
+                                                // Do not reload status here: a saved config without a token must keep
+                                                // the onboarding open and show "Enter a server token".
+                                                notice = provideTokenText
+                                            } else {
                                                 val tokErr = bridge.saveToken(token)
-                                                if (tokErr != null) notice = tokErr.localized() else {
+                                                if (tokErr != null) {
+                                                    notice = tokErr.localized()
+                                                } else {
                                                     token = ""
                                                     notice = runCatching { bridge.testConnection().message }.getOrNull()?.localized()
                                                     showOnboarding = false
+                                                    onReload()
                                                 }
-                                            } else {
-                                                notice = provideTokenText
                                             }
                                             busy = false
-                                            onReload()
                                         }
                                     },
                                     enabled = !busy,
@@ -1595,16 +1611,17 @@ private fun PonifySettingsScreen(
             items(filtered, key = { it.title }) { row ->
                 val idx = rows.indexOfFirst { it.title == row.title }
                 val tones = listOf(
-                    MaterialTheme.colorScheme.primaryContainer,
-                    MaterialTheme.colorScheme.secondaryContainer,
-                    MaterialTheme.colorScheme.tertiaryContainer,
-                    MaterialTheme.colorScheme.primaryFixed,
-                    MaterialTheme.colorScheme.secondaryFixed,
-                    MaterialTheme.colorScheme.tertiaryFixed,
-                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                    MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+                    MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+                    MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+                    MaterialTheme.colorScheme.primaryFixed to MaterialTheme.colorScheme.onPrimaryFixed,
+                    MaterialTheme.colorScheme.secondaryFixed to MaterialTheme.colorScheme.onSecondaryFixed,
+                    MaterialTheme.colorScheme.tertiaryFixed to MaterialTheme.colorScheme.onTertiaryFixed,
+                    MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val (tone, onTone) = tones[idx.coerceIn(0, tones.lastIndex)]
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(onClick = row.action)) {
-                    PonifySettingsRow(title = row.title, subtitle = row.subtitle, icon = row.icon, iconTone = tones[idx.coerceIn(0, tones.lastIndex)])
+                    PonifySettingsRow(title = row.title, subtitle = row.subtitle, icon = row.icon, iconTone = tone, iconTint = onTone)
                 }
             }
             item {
@@ -1621,17 +1638,23 @@ private fun PonifyLegacySettingsScreen(
     shell: AppShell,
     host: ShellHost,
     onBack: () -> Unit,
+    onOpenLogViewer: () -> Unit,
 ) {
     var current by remember(slot) { mutableStateOf<String?>(slot) }
     LaunchedEffect(setting) {
         if (setting != null) com.varuna.rustify.ui.screens.Overlays.setting = setting
     }
-    val localHost = remember(slot, host) {
+    val localHost = remember(slot, host, onOpenLogViewer) {
         ShellHost(
             spotifyRepo = host.spotifyRepo,
             ytmRepo = host.ytmRepo,
             player = host.player,
-            navigate = { onBack() },
+            navigate = { screen ->
+                when (ponifyLegacyNavigation(screen)) {
+                    PonifyLegacyNav.LOG_VIEWER -> onOpenLogViewer()
+                    PonifyLegacyNav.BACK -> onBack()
+                }
+            },
             back = onBack,
             isSignedInNow = { true },
             signIn = {},
@@ -1811,7 +1834,7 @@ private fun PonifyNowPlayingScreen(
         val isFav = track.id?.let { spotifyRepo.isLocalFavorite(it) } == true
         val isLocal = track.id?.let { id -> spotifyRepo.localTracks.any { it.id == id } } == true
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
-            val wide = maxWidth >= 820.dp && maxHeight >= 520.dp
+            val wide = ponifyNowPlayingWide(maxWidth.value, maxHeight.value)
             val cover: @Composable (Modifier) -> Unit = { mod ->
                 Surface(modifier = mod, shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh) {
                     val url = track.effectiveCoverUrl()
@@ -1927,7 +1950,7 @@ private fun PonifyNowPlayingScreen(
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    cover(Modifier.fillMaxWidth().aspectRatio(1f).widthIn(max = 320.dp))
+                    cover(Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f))
                     info()
                 }
             }

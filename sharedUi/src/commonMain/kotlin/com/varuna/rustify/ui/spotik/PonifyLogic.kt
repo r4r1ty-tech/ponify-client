@@ -1,10 +1,24 @@
 package com.varuna.rustify.ui.spotik
 
+import com.varuna.rustify.Screen
+
 /** Pure Ponify screen logic shared by UI and tests (liked filters/sorts, wanted actions, token mask). */
 enum class PonifyLikedSort { NEWEST, OLDEST, TOP, TITLE }
 
 /** Stable screen filter/tab ids; labels are resolved from resources so a language switch keeps the tab. */
 enum class PonifyFilter { ALL, TRACKS, ALBUMS, ARTISTS, PLAYLISTS, FAVORITES }
+
+/** Navigation requested by a legacy settings screen inside the Ponify shell. */
+enum class PonifyLegacyNav { BACK, LOG_VIEWER }
+
+fun ponifyLegacyNavigation(screen: Screen): PonifyLegacyNav =
+    if (screen == Screen.LogViewer) PonifyLegacyNav.LOG_VIEWER else PonifyLegacyNav.BACK
+
+/** Rail on wide windows, bottom bar on half/narrow ones. */
+fun ponifyShellUsesRail(widthDp: Float): Boolean = widthDp >= 860f
+
+/** Now Playing: stacked column below ~820 dp of content, two-pane with a large cover above it. */
+fun ponifyNowPlayingWide(widthDp: Float, heightDp: Float): Boolean = widthDp >= 820f && heightDp >= 520f
 
 fun filterAndSortLiked(items: List<PonifyTrackInfo>, query: String, sort: PonifyLikedSort): List<PonifyTrackInfo> {
     val q = query.trim().lowercase()

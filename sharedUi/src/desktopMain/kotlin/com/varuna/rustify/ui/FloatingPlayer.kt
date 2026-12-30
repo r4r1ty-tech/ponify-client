@@ -107,6 +107,7 @@ object FloatingPlayer {
         val ratio = (density / awt).takeIf { it.isFinite() && it > 0f } ?: 1f
         val logicalSize = remember(ratio) { DpSize((SIZE.width.value * ratio).dp, (SIZE.height.value * ratio).dp) }
         val window = rememberWindowState(size = logicalSize, position = remember { place(prefs) })
+        LaunchedEffect(ratio) { window.size = logicalSize }
         LaunchedEffect(window) {
             snapshotFlow { window.position }.collectLatest { at ->
                 delay(500)

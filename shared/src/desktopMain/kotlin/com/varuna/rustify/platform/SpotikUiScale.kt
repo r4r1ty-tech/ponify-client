@@ -33,6 +33,7 @@ data class SpotikDisplayScale(
     val awtScale: Float = 1f,
     val envScale: Float? = null,
     val configScale: Float? = null,
+    val niriScale: Float? = null,
 ) {
     val isNiri: Boolean get() = niriOutput != null
     /** WindowState units per logical dp (Compose window multiplies dp by the AWT density). */
@@ -83,6 +84,38 @@ object SpotikUiScaleResolver {
         }.getOrNull()
     }
 
+    /**
+     * Output of the window with [title], not the focused workspace: workspaces carry `output`, and
+     * a window keeps its `workspace_id` even when another monitor is focused.
+     */
+    fun parseNiriWindowDisplay(
+        outputsJson: String,
+        workspacesJson: String,
+        windowsJson: String,
+        title: String,
+    ): NiriDisplayInfo? = runCatching {
+        val outputs = json.parseToJsonElement(outputsJson).jsonObject
+        val windows = json.parseToJsonElement(windowsJson).jsonArray
+            .mapNotNull { it as? JsonObject }
+        val window = windows.firstOrNull { it["title"]?.jsonPrimitive?.contentOrNull == title }
+            ?: return@runCatching null
+        val workspaceId = window["workspace_id"]?.jsonPrimitive?.intOrNull ?: return@runCatching null
+        val workspaces = json.parseToJsonElement(workspacesJson).jsonArray
+            .mapNotNull { it as? JsonObject }
+        val workspace = workspaces.firstOrNull { it["id"]?.jsonPrimitive?.intOrNull == workspaceId }
+            ?: return@runCatching null
+        val outputName = workspace["output"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+        val logical = outputs[outputName]?.jsonObject?.get("logical")?.jsonObject ?: return@runCatching null
+        val scale = logical["scale"]?.jsonPrimitive?.floatOrNull ?: return@runCatching null
+        if (!scale.isFinite() || scale <= 0f) return@runCatching null
+        NiriDisplayInfo(
+            output = outputName,
+            scale = scale,
+            logicalWidth = logical["width"]?.jsonPrimitive?.intOrNull ?: 0,
+            logicalHeight = logical["height"]?.jsonPrimitive?.intOrNull ?: 0,
+        )
+    }.getOrNull()
+
     fun awtScale(): Float = runCatching {
         if (GraphicsEnvironment.isHeadless()) return@runCatching 1f
         val transform = GraphicsEnvironment.getLocalGraphicsEnvironment()
@@ -123,17 +156,30 @@ object SpotikUiScaleResolver {
         return null
     }
 
-    fun niriDisplayFromIpc(): NiriDisplayInfo? {
+    /**
+     * The niri display for the app window when [windowTitle] is given (so a window on a non-focused
+     * output gets its own output's scale), falling back to the focused workspace at startup before
+     * the window exists.
+     */
+    fun niriDisplayForIpc(windowTitle: String? = null): NiriDisplayInfo? {
         val env = System.getenv()
         val looksNiri = !env["NIRI_SOCKET"].isNullOrBlank() ||
             env["XDG_CURRENT_DESKTOP"].orEmpty().contains("niri", ignoreCase = true)
         if (!looksNiri) return null
         val outputs = runCommand(listOf("niri", "msg", "--json", "outputs")) ?: return null
         val workspaces = runCommand(listOf("niri", "msg", "--json", "workspaces")) ?: return null
+        if (windowTitle != null) {
+            val windows = runCommand(listOf("niri", "msg", "--json", "windows"))
+            if (windows != null) {
+                parseNiriWindowDisplay(outputs, workspaces, windows, windowTitle)?.let { return it }
+            }
+        }
         return parseNiriDisplay(outputs, workspaces)
     }
 
-    /** Precedence: env override > config override > niri focused output > AWT > GDK > 1.0. */
+    fun niriDisplayFromIpc(): NiriDisplayInfo? = niriDisplayForIpc(null)
+
+    /** Precedence: env override > config override > niri output of the window > AWT > GDK > 1.0. */
     fun chooseScale(
         envScale: Float?,
         configScale: Float?,
@@ -150,12 +196,19 @@ object SpotikUiScaleResolver {
         else -> 1f to "default"
     }
 
-    fun resolve(log: (String) -> Unit = { println(it) }): SpotikDisplayScale {
+    fun describe(info: SpotikDisplayScale): String =
+        "[PonifyUi] ui_scale=${"%.4f".format(info.scale)} source=${info.source} " +
+            "output=${info.niriOutput ?: "-"} niri_output=${info.niriOutput ?: "-"} " +
+            "niri_scale=${info.niriScale ?: "-"} " +
+            "niri_logical=${info.niriLogicalWidth ?: 0}x${info.niriLogicalHeight ?: 0} " +
+            "awt_scale=${info.awtScale} env_override=${info.envScale != null} " +
+            "config_override=${info.configScale != null}"
+
+    private fun resolveFromNiri(niri: NiriDisplayInfo?, log: (String) -> Unit): SpotikDisplayScale {
         val envRaw = System.getenv(ENV)
         val envScale = parseScale(envRaw)
         val cfgScale = configScale()
         val awt = awtScale()
-        val niri = niriDisplayFromIpc()
         val gdk = parseScale(System.getenv("GDK_SCALE"))
         val (scale, source) = chooseScale(envScale, cfgScale, niri?.scale, awt, gdk)
         val result = SpotikDisplayScale(
@@ -167,18 +220,21 @@ object SpotikUiScaleResolver {
             awtScale = awt,
             envScale = envScale,
             configScale = cfgScale,
+            niriScale = niri?.scale,
         )
-        log(
-            "[PonifyUi] ui_scale=${"%.4f".format(scale)} source=${source} niri_output=${niri?.output ?: "-"} " +
-                "niri_scale=${niri?.scale ?: "-"} niri_logical=${niri?.logicalWidth ?: 0}x${niri?.logicalHeight ?: 0} " +
-                "awt_scale=$awt env_override=${envScale != null} config_override=${cfgScale != null} " +
-                "env_raw_present=${!envRaw.isNullOrBlank()}",
-        )
+        log(describe(result))
         if (envRaw != null && envScale == null) {
             log("[PonifyUi] warn: ignoring invalid $ENV (expected ${allowedRange.start}..${allowedRange.endInclusive})")
         }
         return result
     }
+
+    fun resolve(log: (String) -> Unit = { println(it) }): SpotikDisplayScale =
+        resolveFromNiri(niriDisplayForIpc(SpotikMode.APP_NAME), log)
+
+    /** Re-resolve without logging (used by the monitor watcher; it logs only actual changes). */
+    fun resolveCurrent(windowTitle: String = SpotikMode.APP_NAME): SpotikDisplayScale =
+        resolveFromNiri(niriDisplayForIpc(windowTitle), {})
 
     /** Parse window ids from `niri msg --json windows` (title match). */
     fun findWindowId(windowsJson: String, title: String): Long? = runCatching {
@@ -201,8 +257,13 @@ object SpotikUiScaleResolver {
      * width keeps the desktop layout readable and fills the output; maximize the column via IPC once
      * the window appears. No-op on X11/Xvfb/1x monitors or when already full-width.
      */
-    fun maximizeNiriWindowIfNeeded(info: SpotikDisplayScale, log: (String) -> Unit = { println(it) }) {
-        if (!info.isNiri || info.scale <= 1.05f) return
+    fun maximizeNiriWindowIfNeeded(
+        info: SpotikDisplayScale,
+        log: (String) -> Unit = { println(it) },
+        force: Boolean = false,
+    ) {
+        if (!info.isNiri) return
+        if (!force && info.scale <= 1.05f) return
         val title = SpotikMode.APP_NAME
         val deadline = System.currentTimeMillis() + 5000L
         var windowsJson: String? = null

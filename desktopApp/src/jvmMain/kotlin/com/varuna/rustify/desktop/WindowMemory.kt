@@ -21,10 +21,10 @@ import java.awt.Rectangle
  */
 object WindowMemory {
     /**
-     * The smallest window that keeps the tablet layout: Material's "expanded" width (840 dp), where a
-     * tablet in landscape starts, and a height that leaves it landscape at that width.
+     * The smallest window that still fits the narrow Ponify shell (bottom bar, stacked cards) and
+     * the legacy settings screens; low enough for a half-width window on a 1440–1472 logical output.
      */
-    val MIN_SIZE = DpSize(840.dp, 560.dp)
+    val MIN_SIZE = DpSize(640.dp, 480.dp)
     private val DEFAULT_SIZE = DpSize(1100.dp, 760.dp)
 
     private val store by lazy { DesktopStores.named("desktop_window") }

@@ -114,4 +114,34 @@ class SpotikUiLogicTest {
         assertTrue(toggledShuffle(false))
         assertFalse(toggledShuffle(true))
     }
+
+    @Test
+    fun layoutBreakpointsSwitchRailAndNowPlayingTwoPane() {
+        // Half-width window on 1440–1472 logical output uses the bottom bar.
+        assertFalse(ponifyShellUsesRail(640f))
+        assertFalse(ponifyShellUsesRail(720f))
+        assertFalse(ponifyShellUsesRail(820f))
+        assertFalse(ponifyShellUsesRail(859f))
+        // Normal/full windows use the rail.
+        assertTrue(ponifyShellUsesRail(860f))
+        assertTrue(ponifyShellUsesRail(1100f))
+        assertTrue(ponifyShellUsesRail(1472f))
+        assertTrue(ponifyShellUsesRail(1645f))
+        // Now Playing stacks below 820 content width or 520 height; two-pane above.
+        assertFalse(ponifyNowPlayingWide(672f, 760f))
+        assertFalse(ponifyNowPlayingWide(720f, 840f))
+        assertFalse(ponifyNowPlayingWide(819f, 600f))
+        assertFalse(ponifyNowPlayingWide(900f, 500f))
+        assertTrue(ponifyNowPlayingWide(820f, 520f))
+        assertTrue(ponifyNowPlayingWide(820f, 600f))
+        assertTrue(ponifyNowPlayingWide(1100f, 760f))
+        assertTrue(ponifyNowPlayingWide(1413f, 980f))
+    }
+
+    @Test
+    fun legacySettingsViewLogsOpensLogViewerInsteadOfBack() {
+        assertEquals(PonifyLegacyNav.LOG_VIEWER, ponifyLegacyNavigation(Screen.LogViewer))
+        assertEquals(PonifyLegacyNav.BACK, ponifyLegacyNavigation(Screen.Home))
+        assertEquals(PonifyLegacyNav.BACK, ponifyLegacyNavigation(Screen.Settings))
+    }
 }

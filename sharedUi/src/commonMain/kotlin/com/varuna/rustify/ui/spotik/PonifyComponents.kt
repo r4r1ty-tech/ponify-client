@@ -446,6 +446,7 @@ fun PonifySettingsRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     iconTone: Color = MaterialTheme.colorScheme.secondaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -455,7 +456,7 @@ fun PonifySettingsRow(
     ) {
         if (icon != null) {
             Box(Modifier.size(46.dp).clip(CircleShape).background(iconTone), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(16.dp))
         }

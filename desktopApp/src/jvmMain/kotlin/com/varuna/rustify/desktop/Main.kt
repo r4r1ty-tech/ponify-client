@@ -2,6 +2,7 @@
 package com.varuna.rustify.desktop
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -160,8 +161,9 @@ fun main(args: Array<String>) {
     val niriHiDpi = display.isNiri && display.scale > 1.05f
 
     application {
+        var currentDisplay by remember { mutableStateOf(display) }
         androidx.compose.runtime.CompositionLocalProvider(
-            com.varuna.rustify.ui.theme.LocalSpotikUiScale provides display.scale,
+            com.varuna.rustify.ui.theme.LocalSpotikUiScale provides currentDisplay.scale,
         ) {
         val scope = rememberCoroutineScope()
         val player = remember {
@@ -255,7 +257,11 @@ fun main(args: Array<String>) {
         // Closing waits, briefly, for the last listen to be stored and scrobbled and the Jam room to
         // be told: launched and then exited, all three were lost.
         fun quit() {
-            runCatching { WindowMemory.save(windowState, geometryRatio, saveGeometry = !niriHiDpi) }
+            runCatching {
+                val ratio = currentDisplay.windowStateRatio
+                val hiDpi = currentDisplay.isNiri && currentDisplay.scale > 1.05f
+                WindowMemory.save(windowState, ratio, saveGeometry = !hiDpi)
+            }
             // The next launch is the first again.
             instance?.close()
             if (SpotikMode.MCP) com.varuna.rustify.mcp.DesktopMcp.stop()
@@ -304,7 +310,11 @@ fun main(args: Array<String>) {
         // to come back from).
         fun closeRequested() {
             if (traySupported && appPlatform.prefs().getBoolean(DesktopSettings.CLOSE_TO_TRAY, false)) {
-                runCatching { WindowMemory.save(windowState, geometryRatio, saveGeometry = !niriHiDpi) }
+                runCatching {
+                    val ratio = currentDisplay.windowStateRatio
+                    val hiDpi = currentDisplay.isNiri && currentDisplay.scale > 1.05f
+                    WindowMemory.save(windowState, ratio, saveGeometry = !hiDpi)
+                }
                 windowVisible = false
             } else {
                 quit()
@@ -352,12 +362,62 @@ fun main(args: Array<String>) {
                     com.varuna.rustify.platform.SpotikUiScaleResolver.maximizeNiriWindowIfNeeded(display)
                 }
             }
+            // Follow the output the window is on: moving between monitors with different niri scale
+            // re-resolves Density, min/current window sizes, saved geometry and maximize-column.
+            LaunchedEffect(display.isNiri) {
+                if (!display.isNiri) return@LaunchedEffect
+                while (isActive) {
+                    delay(1500)
+                    val next = withContext(Dispatchers.IO) {
+                        runCatching { com.varuna.rustify.platform.SpotikUiScaleResolver.resolveCurrent(SpotikMode.APP_NAME) }.getOrNull()
+                    } ?: continue
+                    val prev = currentDisplay
+                    val changed = next.niriOutput != prev.niriOutput ||
+                        kotlin.math.abs(next.scale - prev.scale) > 0.0001f ||
+                        next.niriLogicalWidth != prev.niriLogicalWidth ||
+                        next.niriLogicalHeight != prev.niriLogicalHeight ||
+                        next.source != prev.source
+                    if (!changed) continue
+                    println(com.varuna.rustify.platform.SpotikUiScaleResolver.describe(next))
+                    println(
+                        "[PonifyUi] monitor change: output=${prev.niriOutput ?: "-"}->${next.niriOutput ?: "-"} " +
+                            "scale=${"%.4f".format(prev.scale)}->${"%.4f".format(next.scale)}",
+                    )
+                    currentDisplay = next
+                    val ratio = next.windowStateRatio
+                    val lw = next.niriLogicalWidth ?: 0
+                    val lh = next.niriLogicalHeight ?: 0
+                    window.minimumSize = java.awt.Dimension(
+                        (WindowMemory.MIN_SIZE.width.value * ratio).toInt(),
+                        (WindowMemory.MIN_SIZE.height.value * ratio).toInt(),
+                    )
+                    if (lw > 0 && lh > 0) {
+                        windowState.size = DpSize((lw * ratio).dp, (lh * ratio).dp)
+                    }
+                    runCatching {
+                        WindowMemory.save(windowState, ratio, saveGeometry = !(next.isNiri && next.scale > 1.05f))
+                    }
+                    if (next.isNiri) {
+                        withContext(Dispatchers.IO) {
+                            com.varuna.rustify.platform.SpotikUiScaleResolver.maximizeNiriWindowIfNeeded(
+                                info = next,
+                                log = { line -> println(line) },
+                                force = true,
+                            )
+                        }
+                    }
+                }
+            }
             // Kept as the user leaves it, a moment after they stop moving it.
             LaunchedEffect(windowState) {
                 snapshotFlow { listOf(windowState.placement, windowState.position, windowState.size, windowState.isMinimized) }
                     .collectLatest {
                         delay(500)
-                        runCatching { WindowMemory.save(windowState, geometryRatio, saveGeometry = !niriHiDpi) }
+                        runCatching {
+                            val ratio = currentDisplay.windowStateRatio
+                            val hiDpi = currentDisplay.isNiri && currentDisplay.scale > 1.05f
+                            WindowMemory.save(windowState, ratio, saveGeometry = !hiDpi)
+                        }
                     }
             }
             // Up and in front: a second launch, a link, the tray, the Dock, the media overlay.

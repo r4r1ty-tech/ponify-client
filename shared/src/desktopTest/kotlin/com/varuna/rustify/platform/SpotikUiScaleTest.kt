@@ -72,4 +72,36 @@ class SpotikUiScaleTest {
         assertEquals(1638, SpotikUiScaleResolver.tileWidth(windows, 42L))
         assertTrue(SpotikUiScaleResolver.tileWidth(windows, 999L) == null)
     }
+
+    @Test
+    fun resolvesScaleFromWindowOutputEvenWhenAnotherOutputIsFocused() {
+        val windowsOnHdmi = """
+            [
+              {"id": 55, "title": "OpenCode", "workspace_id": 2},
+              {"id": 77, "title": "Ponify", "workspace_id": 1}
+            ]
+        """.trimIndent()
+        val hdmi = SpotikUiScaleResolver.parseNiriWindowDisplay(outputs, workspaces, windowsOnHdmi, "Ponify")
+        assertEquals("HDMI-A-1", hdmi?.output)
+        assertEquals(1.0f, hdmi?.scale)
+        assertEquals(1920, hdmi?.logicalWidth)
+        assertEquals(1080, hdmi?.logicalHeight)
+
+        val windowsOnEdp = """
+            [
+              {"id": 55, "title": "OpenCode", "workspace_id": 1},
+              {"id": 77, "title": "Ponify", "workspace_id": 2}
+            ]
+        """.trimIndent()
+        val edp = SpotikUiScaleResolver.parseNiriWindowDisplay(outputs, workspaces, windowsOnEdp, "Ponify")
+        assertEquals("eDP-1", edp?.output)
+        assertEquals(1.75f, edp?.scale)
+        assertEquals(1645, edp?.logicalWidth)
+
+        assertNull(SpotikUiScaleResolver.parseNiriWindowDisplay(outputs, workspaces, windowsOnEdp, "Missing"))
+        assertNull(SpotikUiScaleResolver.parseNiriWindowDisplay(outputs, workspaces, "not json", "Ponify"))
+        val unknownWorkspace = """[{"id": 77, "title": "Ponify", "workspace_id": 99}]"""
+        assertNull(SpotikUiScaleResolver.parseNiriWindowDisplay(outputs, workspaces, unknownWorkspace, "Ponify"))
+        assertTrue(edp != hdmi)
+    }
 }
