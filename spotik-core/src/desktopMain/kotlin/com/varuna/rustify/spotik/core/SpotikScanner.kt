@@ -1,6 +1,7 @@
 package com.varuna.rustify.spotik.core
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -38,6 +39,10 @@ data class ScannedAudio(
     val releaseDateKnown: Boolean,
     val trackNoKnown: Boolean,
     val discNoKnown: Boolean,
+    val label: String? = null,
+    val lyrics: String? = null,
+    val labelKnown: Boolean = false,
+    val lyricsKnown: Boolean = false,
 )
 
 data class TombstoneFile(val trackId: String, val relPath: String, val previous: LocalTrackRow?)
@@ -176,6 +181,8 @@ class SpotikScanner(
                     trackNo = tags.trackNo, discNo = tags.discNo,
                     fromCache = false, titleKnown = true, artistsKnown = true, albumKnown = true,
                     albumArtistKnown = true, releaseDateKnown = true, trackNoKnown = true, discNoKnown = true,
+                    label = tags.label, lyrics = tags.lyrics,
+                    labelKnown = true, lyricsKnown = true,
                 )
                 parsed += abs to audio
             } catch (e: Exception) {
@@ -505,6 +512,8 @@ class SpotikScanner(
             put("duration_ms", (audio.durationMs ?: 0L).coerceIn(0L, 86_400_000L))
             audio.trackNo?.takeIf { it in 0..10000 }?.let { put("track_no", it) }
             audio.discNo?.takeIf { it in 0..10000 }?.let { put("disc_no", it) }
+            if (audio.labelKnown) cleanLabel(audio.label)?.let { put("label", it) }
+            if (audio.lyricsKnown) cleanLyrics(audio.lyrics)?.let { put("lyrics", it) }
             put("path", rel)
             put("format", audio.format)
             put("size_bytes", audio.sizeBytes.coerceAtLeast(0L))
@@ -527,6 +536,18 @@ class SpotikScanner(
             if (known.sizeBytes != audio.sizeBytes) put("size_bytes", audio.sizeBytes)
             if (known.sha256 != audio.sha256) put("sha256", audio.sha256)
             if (audio.durationMs != null && known.durationMs != audio.durationMs) put("duration_ms", audio.durationMs)
+            if (audio.lyricsKnown) {
+                val next = cleanLyrics(audio.lyrics)
+                if (next != known.lyrics) {
+                    if (next == null) put("lyrics", JsonNull) else put("lyrics", next)
+                }
+            }
+            if (audio.labelKnown) {
+                val next = cleanLabel(audio.label)
+                if (next.orEmpty() != known.label.orEmpty()) {
+                    if (next == null) put("label", "") else put("label", next)
+                }
+            }
         }
         if (SpotikValidation.hasSecretKey(fields)) return buildJsonObject { }
         return fields
@@ -606,6 +627,50 @@ class SpotikScanner(
         private fun norm(s: String?): String = (s ?: "").trim().lowercase(Locale.ROOT)
 
         private fun clean(s: String): String = s.replace('\r', ' ').replace('\n', ' ').trim()
+
+        internal fun cleanLyrics(raw: String?): String? {
+            if (raw == null) return null
+            val sb = StringBuilder(raw.length)
+            for (c in raw) {
+                if (c == '\n' || c == '\r' || c == '\t' || !Character.isISOControl(c)) sb.append(c)
+            }
+            val out = sb.toString().trim()
+            if (out.isEmpty()) return null
+            return truncateUtf8(out, 65536).trimEnd().takeIf { it.isNotEmpty() }
+        }
+
+        internal fun cleanLabel(raw: String?): String? {
+            if (raw == null) return null
+            val collapsed = clean(raw)
+            val sb = StringBuilder(collapsed.length)
+            for (c in collapsed) {
+                if (!Character.isISOControl(c)) sb.append(c)
+            }
+            val out = sb.toString().trim()
+            if (out.isEmpty()) return null
+            return truncateUtf8(out, 1000).trimEnd().takeIf { it.isNotEmpty() }
+        }
+
+        /** Обрезка по UTF-8 байтам без разрезания суррогатной пары / code point. */
+        private fun truncateUtf8(s: String, maxBytes: Int): String {
+            if (s.encodeToByteArray().size <= maxBytes) return s
+            var bytes = 0
+            var end = 0
+            while (end < s.length) {
+                val cp = s.codePointAt(end)
+                val chars = Character.charCount(cp)
+                val cpBytes = when {
+                    cp <= 0x7F -> 1
+                    cp <= 0x7FF -> 2
+                    cp <= 0xFFFF -> 3
+                    else -> 4
+                }
+                if (bytes + cpBytes > maxBytes) break
+                bytes += cpBytes
+                end += chars
+            }
+            return s.substring(0, end)
+        }
 
         private fun jsonStrings(list: List<String>) = kotlinx.serialization.json.JsonArray(list.map { JsonPrimitive(it) })
     }

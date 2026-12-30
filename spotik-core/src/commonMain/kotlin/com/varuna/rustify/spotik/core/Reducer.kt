@@ -208,6 +208,8 @@ internal fun seed(track: Track, clocksByKey: Map<Pair<String, String>, FieldCloc
     put("top_rank", track.topRank)
     put("added_at", track.addedAt)
     put("album_completion", track.albumCompletion)
+    put("artwork_url", track.artworkUrl)
+    put("lyrics", track.lyrics)
     put("deleted", track.deleted, false)
     put("deleted_at", track.deletedAt)
 
@@ -319,6 +321,8 @@ private fun buildTrack(state: TrackState): Track {
         addedAt = str("added_at"),
         aliases = aliases,
         albumCompletion = reg("album_completion")?.value as? AlbumCompletion,
+        artworkUrl = str("artwork_url"),
+        lyrics = str("lyrics"),
         deleted = (reg("deleted")?.value as? Boolean) ?: false,
         deletedAt = str("deleted_at"),
         updatedAt = last?.ts ?: "",
@@ -370,6 +374,7 @@ private fun parseFields(obj: JsonObject, isAdd: Boolean): Map<String, Any?> {
 private fun parseField(name: String, element: JsonElement): Any? = when (name) {
     "isrc", "title", "path", "format", "sha256", "added_at" -> requireString(element, name, allowNull = false)
     "album", "album_artist", "label", "release_date" -> if (element is JsonNull) "" else requireString(element, name, allowNull = false)
+    "artwork_url", "lyrics" -> if (element is JsonNull) null else requireString(element, name, allowNull = false)
     "artists" -> parseStringList(element, sortUnique = false)
     "contexts" -> parseStringList(element, sortUnique = true)
     "duration_ms", "track_no", "disc_no", "size_bytes" -> requireLong(element, name, allowNull = false)

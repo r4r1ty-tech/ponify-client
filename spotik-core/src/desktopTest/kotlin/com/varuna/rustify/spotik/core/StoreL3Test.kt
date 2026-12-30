@@ -46,7 +46,7 @@ class StoreL3Test {
             assertEquals("wal", store.pragmaValue("journal_mode")!!.lowercase())
             assertEquals("5000", store.pragmaValue("busy_timeout"))
             assertEquals(SqliteSpotikStore.CURRENT_SCHEMA_VERSION, store.schemaVersion)
-            assertEquals("2", store.getMeta("schema_version"))
+            assertEquals("3", store.getMeta("schema_version"))
             assertFalse(store.initialized)
             assertEquals(0L, store.cursor)
         }
@@ -54,8 +54,9 @@ class StoreL3Test {
         assertTrue(tables.containsAll(setOf("local_tracks", "outbox_ops", "sync_state", "tracks", "field_clocks", "wanted", "trash_index")), "tables=$tables")
         val cols = columns(db, "local_tracks")
         assertTrue(cols.containsAll(setOf("rel_path", "track_id", "abs_path", "size_bytes", "mtime_ms", "sha256", "format", "duration_ms", "isrc", "updated_at", "state", "missing_scans", "missing_since")))
+        assertTrue(columns(db, "tracks").contains("lyrics"), "tracks.lyrics missing")
         // Reopening an already migrated DB is idempotent.
-        SqliteSpotikStore(db).use { store -> assertEquals(2, store.schemaVersion) }
+        SqliteSpotikStore(db).use { store -> assertEquals(3, store.schemaVersion) }
     }
 
     @Test
@@ -71,7 +72,7 @@ class StoreL3Test {
             }
         }
         SqliteSpotikStore(db).use { store ->
-            assertEquals(2, store.schemaVersion)
+            assertEquals(3, store.schemaVersion)
             store.upsertLocalTrack(LocalTrackRow("a.flac", "trk_A", "/lib/a.flac", 1, 2, "00", "flac", 3, null, "2026-01-01T00:00:00.000Z"))
             assertEquals("present", store.loadLocalTracks().getValue("a.flac").state)
         }
@@ -81,7 +82,7 @@ class StoreL3Test {
         assertTrue(outboxCols.containsAll(setOf("state", "attempts", "last_error")))
         assertTrue(tableNames(db).containsAll(setOf("tracks", "field_clocks", "wanted", "trash_index")))
         SqliteSpotikStore(db).use { store -> store.upsertLocalTrack(LocalTrackRow("b.flac", "trk_B", "/lib/b.flac", 1, 2, null, "flac", null, null, "2026-01-01T00:00:00.000Z")) }
-        assertEquals(2, SqliteSpotikStore(db).use { it.schemaVersion })
+        assertEquals(3, SqliteSpotikStore(db).use { it.schemaVersion })
     }
 
     @Test
@@ -120,7 +121,9 @@ class StoreL3Test {
             ids = mapOf("spotify_track_id" to "sp123", "deezer_id" to null),
             contexts = listOf("liked"), topRank = 7, addedAt = "2026-01-01T00:00:00Z",
             aliases = listOf(Alias("spotify:track:x", "sp123", "Alias", listOf("A"), "Al", 100, listOf("liked"), 3)),
-            albumCompletion = ac, deleted = false, deletedAt = null,
+            albumCompletion = ac, artworkUrl = "https://cdn.example/cover.jpg",
+            lyrics = "[00:01.00]Первая строка\nВторая строка",
+            deleted = false, deletedAt = null,
             updatedAt = "2026-01-02T03:04:05.006Z", updatedBy = "dev",
         )
         val clocks = listOf(
@@ -177,6 +180,63 @@ class StoreL3Test {
             assertEquals(0, store.pendingOutboxCount())
             assertEquals("acked", store.allOutbox()[0].state)
             assertTrue(store.allOutbox()[0].lastError == null)
+        }
+    }
+
+    @Test
+    fun migratesV2TracksTableAddsLyricsColumnAndRoundTripsLyrics() {
+        val dir = tempDir("spotik-store-v2-lyrics")
+        val db = dir.resolve("v2.sqlite")
+        val legacyPayload = """{"id":"trk_A","isrc":"USABC1234567","title":"Old","artists":["A"],"album":"","album_artist":"","release_date":"","duration_ms":1000,"track_no":null,"disc_no":null,"label":"","path":"a.mp3","format":"mp3","size_bytes":1,"sha256":"","source":null,"alt_sources":[],"ids":{},"contexts":[],"top_rank":null,"added_at":null,"aliases":[],"album_completion":null,"deleted":false,"deleted_at":null,"updated_at":"2026-01-01T00:00:00.000Z","updated_by":"dev"}"""
+        DriverManager.getConnection("jdbc:sqlite:$db").use { c ->
+            c.createStatement().use { st ->
+                st.executeUpdate("CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                st.executeUpdate("""CREATE TABLE tracks (
+                    track_id TEXT PRIMARY KEY, path TEXT, deleted INTEGER NOT NULL DEFAULT 0,
+                    updated_ts TEXT, updated_by TEXT, isrc TEXT, title TEXT, artists_json TEXT,
+                    album TEXT, duration_ms INTEGER, size_bytes INTEGER, sha256 TEXT, format TEXT,
+                    source_json TEXT, payload TEXT NOT NULL)""")
+                st.executeUpdate("CREATE TABLE field_clocks (track_id TEXT NOT NULL, field TEXT NOT NULL, ts TEXT NOT NULL, device_id TEXT NOT NULL, op_id TEXT NOT NULL, PRIMARY KEY(track_id, field))")
+                st.executeUpdate("CREATE TABLE local_tracks (rel_path TEXT PRIMARY KEY, track_id TEXT, abs_path TEXT NOT NULL, size_bytes INTEGER NOT NULL, mtime_ms INTEGER NOT NULL, sha256 TEXT, format TEXT, duration_ms INTEGER, isrc TEXT, updated_at TEXT NOT NULL)")
+                st.executeUpdate("CREATE TABLE outbox_ops (op_id TEXT PRIMARY KEY, track_id TEXT NOT NULL, ts_hlc TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, sent_at TEXT)")
+                st.executeUpdate("CREATE TABLE wanted (track_id TEXT PRIMARY KEY, rel_path TEXT NOT NULL, state TEXT NOT NULL, recipe_json TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at TEXT, last_error TEXT)")
+                st.executeUpdate("CREATE TABLE trash_index (rel_path TEXT PRIMARY KEY, track_id TEXT NOT NULL, trash_path TEXT, state TEXT NOT NULL DEFAULT 'trashed', trashed_at TEXT NOT NULL, expires_at TEXT NOT NULL, restored_at TEXT)")
+                st.executeUpdate("INSERT INTO sync_state(key,value) VALUES('schema_version','2')")
+                val ps = c.prepareStatement("INSERT INTO tracks(track_id,path,deleted,updated_ts,updated_by,isrc,title,artists_json,album,duration_ms,size_bytes,sha256,format,source_json,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                ps.setString(1, "trk_A"); ps.setString(2, "a.mp3"); ps.setInt(3, 0)
+                ps.setString(4, "2026-01-01T00:00:00.000Z"); ps.setString(5, "dev")
+                ps.setString(6, "USABC1234567"); ps.setString(7, "Old"); ps.setString(8, "[\"A\"]")
+                ps.setString(9, ""); ps.setLong(10, 1000); ps.setLong(11, 1)
+                ps.setString(12, ""); ps.setString(13, "mp3"); ps.setString(14, null)
+                ps.setString(15, legacyPayload)
+                ps.executeUpdate()
+                ps.close()
+            }
+        }
+        SqliteSpotikStore(db).use { store ->
+            assertEquals(3, store.schemaVersion)
+            assertTrue(columns(db, "tracks").contains("lyrics"))
+            val old = store.loadTracks().single()
+            assertEquals("Old", old.title)
+            val withLyrics = old.copy(
+                lyrics = "Строка 1\nСтрока 2",
+                artworkUrl = "https://cdn.example/a.jpg",
+            )
+            store.saveMaterialized(listOf(withLyrics), emptyList(), 5L)
+            assertEquals(withLyrics, store.loadTracks().single())
+            DriverManager.getConnection("jdbc:sqlite:$db").use { c ->
+                c.createStatement().use { st ->
+                    st.executeQuery("SELECT lyrics FROM tracks WHERE track_id='trk_A'").use { rs ->
+                        assertTrue(rs.next())
+                        assertEquals("Строка 1\nСтрока 2", rs.getString(1))
+                    }
+                }
+            }
+        }
+        // Повторное открытие идемпотентно.
+        SqliteSpotikStore(db).use { store ->
+            assertEquals(3, store.schemaVersion)
+            assertEquals("Строка 1\nСтрока 2", store.loadTracks().single().lyrics)
         }
     }
 }

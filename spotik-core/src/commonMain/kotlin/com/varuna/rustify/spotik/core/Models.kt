@@ -83,6 +83,8 @@ data class Track(
     @SerialName("added_at") val addedAt: String? = null,
     val aliases: List<Alias> = emptyList(),
     @SerialName("album_completion") val albumCompletion: AlbumCompletion? = null,
+    @SerialName("artwork_url") val artworkUrl: String? = null,
+    val lyrics: String? = null,
     val deleted: Boolean = false,
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("updated_at") val updatedAt: String = "",

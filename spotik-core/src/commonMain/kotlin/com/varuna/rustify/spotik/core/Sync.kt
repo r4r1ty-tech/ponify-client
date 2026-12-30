@@ -348,7 +348,8 @@ class SpotikSyncEngine(
         val MODEL_FIELDS = listOf(
             "isrc", "title", "artists", "album", "album_artist", "release_date", "duration_ms",
             "track_no", "disc_no", "label", "path", "format", "size_bytes", "sha256", "source",
-            "ids", "contexts", "top_rank", "added_at", "album_completion", "deleted", "deleted_at",
+            "ids", "contexts", "top_rank", "added_at", "album_completion", "artwork_url", "lyrics",
+            "deleted", "deleted_at",
         )
         val ALIAS_FIELDS = listOf(
             "spotify_track_id", "title", "artists", "album", "duration_ms", "top_rank",

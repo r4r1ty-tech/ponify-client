@@ -39,6 +39,8 @@ object TestAudio {
         album: String? = "Test Album",
         durationMs: Long = 2000,
         sampleRate: Int = 44100,
+        label: String? = null,
+        lyrics: String? = null,
     ): Path {
         path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         val comments = ArrayList<Pair<String, String>>()
@@ -46,6 +48,8 @@ object TestAudio {
         if (title != null) comments += "TITLE" to title
         if (artist != null) comments += "ARTIST" to artist
         if (album != null) comments += "ALBUM" to album
+        if (label != null) comments += "LABEL" to label
+        if (lyrics != null) comments += "LYRICS" to lyrics
         comments += "TRACKNUMBER" to "3"
         val totalSamples = durationMs * sampleRate / 1000
         val streamInfo = ByteArray(34)
@@ -97,6 +101,8 @@ object TestAudio {
         album: String? = "Opus Album",
         durationMs: Long = 1500,
         preSkip: Int = 312,
+        label: String? = null,
+        lyrics: String? = null,
     ): Path {
         path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         val serial = 0x1234
@@ -114,6 +120,8 @@ object TestAudio {
         if (title != null) comments += "TITLE" to title
         if (artist != null) comments += "ARTIST" to artist
         if (album != null) comments += "ALBUM" to album
+        if (label != null) comments += "LABEL" to label
+        if (lyrics != null) comments += "LYRICS" to lyrics
         val tagsPayload = ByteArrayOutputStream().apply {
             write("OpusTags".toByteArray(Charsets.US_ASCII))
             write(vorbisComments(comments))
@@ -138,6 +146,10 @@ object TestAudio {
         txxxDescription: String = "ISRC",
         txxxEncoding: Int = 3,
         txxxUtf16BigEndian: Boolean = false,
+        label: String? = null,
+        lyrics: String? = null,
+        lyricsAsTxxx: Boolean = false,
+        lyricsTxxxDescription: String = "USLT",
     ): Path {
         path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         fun frame(id: String, text: String): ByteArray {
@@ -177,6 +189,25 @@ object TestAudio {
             write(frame("TALB", album))
             if (isrc != null) write(frame("TSRC", isrc))
             if (txxxIsrc != null) write(txxx(txxxDescription, txxxIsrc))
+            if (label != null) write(frame("TPUB", label))
+            if (lyrics != null) {
+                if (lyricsAsTxxx) write(txxx(lyricsTxxxDescription, lyrics))
+                else {
+                    val body = ByteArrayOutputStream().apply {
+                        write(3) // UTF-8
+                        write("eng".toByteArray(Charsets.ISO_8859_1))
+                        write(0) // пустое описание
+                        write(lyrics.toByteArray(Charsets.UTF_8))
+                    }.toByteArray()
+                    val out = ByteArrayOutputStream()
+                    out.write("USLT".toByteArray(Charsets.ISO_8859_1))
+                    val sz = body.size
+                    out.write(byteArrayOf(((sz ushr 24) and 0xFF).toByte(), ((sz ushr 16) and 0xFF).toByte(), ((sz ushr 8) and 0xFF).toByte(), (sz and 0xFF).toByte()))
+                    out.write(0); out.write(0)
+                    out.write(body)
+                    write(out.toByteArray())
+                }
+            }
             write(frame("TRCK", "4/10"))
         }.toByteArray()
         val size = frames.size

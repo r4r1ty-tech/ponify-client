@@ -102,7 +102,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
                     track_id TEXT PRIMARY KEY, path TEXT, deleted INTEGER NOT NULL DEFAULT 0,
                     updated_ts TEXT, updated_by TEXT, isrc TEXT, title TEXT, artists_json TEXT,
                     album TEXT, duration_ms INTEGER, size_bytes INTEGER, sha256 TEXT, format TEXT,
-                    source_json TEXT, payload TEXT NOT NULL
+                    source_json TEXT, payload TEXT NOT NULL, lyrics TEXT
                 )""")
                 st.executeUpdate("""CREATE TABLE IF NOT EXISTS field_clocks (
                     track_id TEXT NOT NULL, field TEXT NOT NULL, ts TEXT NOT NULL,
@@ -127,6 +127,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
             ensureColumn("outbox_ops", "attempts", "INTEGER NOT NULL DEFAULT 0")
             ensureColumn("outbox_ops", "last_error", "TEXT")
             ensureColumn("outbox_ops", "state", "TEXT NOT NULL DEFAULT 'pending'")
+            ensureColumn("tracks", "lyrics", "TEXT")
             connection.createStatement().use { st ->
                 st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tracks_deleted ON tracks(deleted)")
                 st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tracks_path ON tracks(path)")
@@ -220,10 +221,12 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
 
     fun loadTracks(): List<Track> {
         val out = ArrayList<Track>()
-        connection.prepareStatement("SELECT payload FROM tracks ORDER BY track_id").use { ps ->
+        connection.prepareStatement("SELECT payload, lyrics FROM tracks ORDER BY track_id").use { ps ->
             ps.executeQuery().use { rs ->
                 while (rs.next()) {
-                    out += SpotikStorageJson.decodeFromString(Track.serializer(), rs.getString(1))
+                    val track = SpotikStorageJson.decodeFromString(Track.serializer(), rs.getString(1))
+                    val lyricsCol = rs.getString(2)
+                    out += if (track.lyrics == null && lyricsCol != null) track.copy(lyrics = lyricsCol) else track
                 }
             }
         }
@@ -244,8 +247,8 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
 
     private fun writeTracksUnsafe(tracks: List<Track>, clocks: List<FieldClock>) {
         connection.createStatement().use { it.executeUpdate("DELETE FROM tracks"); it.executeUpdate("DELETE FROM field_clocks") }
-        connection.prepareStatement("""INSERT INTO tracks(track_id,path,deleted,updated_ts,updated_by,isrc,title,artists_json,album,duration_ms,size_bytes,sha256,format,source_json,payload)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""").use { ps ->
+        connection.prepareStatement("""INSERT INTO tracks(track_id,path,deleted,updated_ts,updated_by,isrc,title,artists_json,album,duration_ms,size_bytes,sha256,format,source_json,payload,lyrics)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""").use { ps ->
             for (t in tracks) {
                 ps.setString(1, t.id); ps.setString(2, t.path); ps.setInt(3, if (t.deleted) 1 else 0)
                 ps.setString(4, t.updatedAt); ps.setString(5, t.updatedBy); ps.setString(6, t.isrc); ps.setString(7, t.title)
@@ -253,6 +256,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
                 ps.setString(9, t.album); ps.setObject(10, t.durationMs); ps.setObject(11, t.sizeBytes)
                 ps.setString(12, t.sha256); ps.setString(13, t.format); ps.setString(14, t.source?.let(CanonicalJson::compact))
                 ps.setString(15, SpotikStorageJson.encodeToString(Track.serializer(), t))
+                ps.setString(16, t.lyrics)
                 ps.executeUpdate()
             }
         }
@@ -538,6 +542,6 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
     }
 }

@@ -27,6 +27,8 @@ data class AudioTags(
     val releaseDate: String?,
     val durationMs: Long?,
     val format: String,
+    val label: String? = null,
+    val lyrics: String? = null,
 )
 
 class AudioParseException(message: String) : Exception(message)
@@ -213,10 +215,12 @@ object AudioMetadataParser {
                 "TPOS", "TPA" -> "discnumber"
                 "TYER", "TDRC", "TYE" -> "date"
                 "TSRC", "TRC" -> "isrc"
+                "TPUB", "TPB" -> "label"
                 else -> null
             }
             val isUserText = upperId == "TXXX" || upperId == "TXX"
-            if ((textFrame != null || isUserText) && frameSize <= 1024 * 1024) {
+            val isLyricsFrame = upperId == "USLT" || upperId == "ULT"
+            if ((textFrame != null || isUserText || isLyricsFrame) && frameSize <= 1024 * 1024) {
                 val data = ByteArray(frameSize)
                 raf.readFully(data)
                 if (isUserText) {
@@ -224,6 +228,20 @@ object AudioMetadataParser {
                     if (description.equals("ISRC", ignoreCase = true) && value.isNotBlank()) {
                         out += "isrc" to value.trim()
                     }
+                    if ((description.equals("LYRICS", ignoreCase = true) ||
+                            description.equals("USLT", ignoreCase = true) ||
+                            description.equals("UNSYNCEDLYRICS", ignoreCase = true)) && value.isNotBlank()
+                    ) {
+                        out += "lyrics" to value
+                    }
+                    if ((description.equals("LABEL", ignoreCase = true) ||
+                            description.equals("ORGANIZATION", ignoreCase = true)) && value.isNotBlank()
+                    ) {
+                        out += "label" to value.trim()
+                    }
+                } else if (isLyricsFrame) {
+                    val value = decodeUslt(data)
+                    if (value.isNotBlank()) out += "lyrics" to value
                 } else if (textFrame != null) {
                     val values = decodeId3Text(data)
                     for (v in values) if (v.isNotEmpty()) out += textFrame to v
@@ -232,6 +250,17 @@ object AudioMetadataParser {
             pos += headerSize + frameSize
         }
         return out
+    }
+
+    /** USLT/ULT: encoding (1), language (3), description, NUL, text — формат как TXXX без языка. */
+    private fun decodeUslt(data: ByteArray): String {
+        if (data.isEmpty()) return ""
+        if (data.size <= 4) return ""
+        val synthetic = ByteArray(1 + data.size - 4)
+        synthetic[0] = data[0]
+        System.arraycopy(data, 4, synthetic, 1, data.size - 4)
+        val (_, value) = decodeTxxx(synthetic)
+        return value
     }
 
     private fun decodeId3Text(data: ByteArray): List<String> =
@@ -411,7 +440,11 @@ object AudioMetadataParser {
         for ((rawKey, value) in rawComments) {
             val key = rawKey.trim().uppercase().replace("-", "").replace("_", "").replace(" ", "")
             if (key.isEmpty()) continue
-            val clean = oneLine(value)
+            val clean = if (key == "LYRICS" || key == "UNSYNCEDLYRICS") {
+                value.trim { it == '\u0000' || it == '\uFEFF' }.trim()
+            } else {
+                oneLine(value)
+            }
             if (clean.isNotEmpty()) map.getOrPut(key) { ArrayList() } += clean
         }
         fun first(vararg keys: String): String? {
@@ -426,6 +459,8 @@ object AudioMetadataParser {
         val trackNo = parseNumber(first("TRACKNUMBER", "TRACK"))
         val discNo = parseNumber(first("DISCNUMBER", "DISC"))
         val date = first("DATE", "YEAR")?.take(32)
+        val label = first("LABEL", "ORGANIZATION", "PUBLISHER")
+        val lyrics = first("LYRICS", "UNSYNCEDLYRICS")
         return AudioTags(
             title = title,
             artists = if (artists.isNotEmpty()) artists else listOfNotNull(albumArtist?.takeIf { it.isNotBlank() }),
@@ -437,6 +472,8 @@ object AudioMetadataParser {
             releaseDate = date,
             durationMs = durationMs,
             format = format,
+            label = label,
+            lyrics = lyrics,
         )
     }
 
