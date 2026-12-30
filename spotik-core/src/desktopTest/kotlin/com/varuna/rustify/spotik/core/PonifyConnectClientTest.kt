@@ -2,6 +2,8 @@ package com.varuna.rustify.spotik.core
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -324,6 +326,115 @@ class PonifyConnectClientTest {
                 assertNull(disc.retryInMs)
                 assertFalse(token in disc.reason.orEmpty())
                 assertTrue(delays.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun downstreamCollectorExceptionPropagatesDirectlyWithoutDisconnected(): Unit = runBlocking {
+        val token = "tok_sse_collector_throw"
+        val serverSocket = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
+        val port = serverSocket.localPort
+        val worker = thread(isDaemon = true, name = "ponify-sse-throw") {
+            val sock = runCatching { serverSocket.accept() }.getOrNull() ?: return@thread
+            try {
+                val reader = sock.getInputStream().bufferedReader()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                }
+                val payload = buildString {
+                    append("HTTP/1.1 200 OK\r\n")
+                    append("Content-Type: text/event-stream\r\n")
+                    append("Connection: close\r\n\r\n")
+                    append("event: command\n")
+                    append("""data: {"cmd_id":"c1","type":"play"}""")
+                    append("\n\n")
+                }
+                sock.getOutputStream().write(payload.toByteArray(Charsets.UTF_8))
+                sock.getOutputStream().flush()
+            } finally {
+                runCatching { sock.close() }
+            }
+        }
+
+        val seen = mutableListOf<ConnectEvent>()
+        try {
+            HttpClient(OkHttp).use { client ->
+                val connect = PonifyConnectClient(client = client, allowInsecureHttp = true)
+                val err = assertFailsWith<IllegalStateException> {
+                    connect.streamEvents("http://127.0.0.1:$port", token).collect { ev ->
+                        seen += ev
+                        throw IllegalStateException("downstream_boom")
+                    }
+                }
+                assertEquals("downstream_boom", err.message)
+                assertEquals(1, seen.size)
+                assertIs<ConnectEvent.CommandReceived>(seen[0])
+            }
+        } finally {
+            serverSocket.close()
+            worker.join(1000)
+        }
+    }
+
+    @Test
+    fun sseDisablesShortReadAndSocketTimeoutsWithAndWithoutHttpTimeoutPlugin() = runBlocking {
+        val token = "tok_sse_no_timeout"
+        for (installPlugin in listOf(true, false)) {
+            val serverSocket = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
+            val port = serverSocket.localPort
+            val worker = thread(isDaemon = true, name = "ponify-sse-slow-$installPlugin") {
+                val sock = runCatching { serverSocket.accept() }.getOrNull() ?: return@thread
+                try {
+                    val reader = sock.getInputStream().bufferedReader()
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                    }
+                    val out = sock.getOutputStream()
+                    out.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+                            .toByteArray(Charsets.UTF_8),
+                    )
+                    out.flush()
+                    Thread.sleep(600L)
+                    out.write(
+                        ("event: command\ndata: {\"cmd_id\":\"after_wait\",\"type\":\"toggle\"}\n\n")
+                            .toByteArray(Charsets.UTF_8),
+                    )
+                    out.flush()
+                } finally {
+                    runCatching { sock.close() }
+                }
+            }
+
+            try {
+                val client = HttpClient(OkHttp) {
+                    if (installPlugin) {
+                        install(HttpTimeout) {
+                            requestTimeoutMillis = 200L
+                            socketTimeoutMillis = 200L
+                        }
+                    }
+                    engine {
+                        config {
+                            readTimeout(200L, TimeUnit.MILLISECONDS)
+                        }
+                    }
+                }
+                client.use { http ->
+                    val connect = PonifyConnectClient(client = http, allowInsecureHttp = true)
+                    val first = connect.streamEvents("http://127.0.0.1:$port", token).take(1).toList().single()
+                    val cmd = assertIs<ConnectEvent.CommandReceived>(
+                        first,
+                        "expected CommandReceived (installPlugin=$installPlugin), got $first",
+                    )
+                    assertEquals("after_wait", cmd.command.cmdId)
+                }
+            } finally {
+                serverSocket.close()
+                worker.join(1500)
             }
         }
     }

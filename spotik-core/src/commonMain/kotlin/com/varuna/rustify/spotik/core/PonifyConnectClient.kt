@@ -1,6 +1,9 @@
 package com.varuna.rustify.spotik.core
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -16,10 +19,12 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.JsonElement
 import kotlin.random.Random
@@ -43,7 +48,7 @@ class PonifyConnectClient(
      * Subscribes to `GET /v1/connect/stream` (Server-Sent Events) with keep-alive handling and
      * exponential backoff reconnect. Stops on `401`/`403` or coroutine cancellation.
      */
-    fun streamEvents(serverUrl: String, token: String): Flow<ConnectEvent> = flow {
+    fun streamEvents(serverUrl: String, token: String): Flow<ConnectEvent> = channelFlow {
         val root = normalizeRoot(serverUrl)
         SpotikLog.registerSecret(token)
         var attempt = 0
@@ -55,16 +60,28 @@ class PonifyConnectClient(
                     header(HttpHeaders.Authorization, "Bearer $token")
                     header(HttpHeaders.Accept, "text/event-stream")
                     header(HttpHeaders.CacheControl, "no-cache")
+                    timeout {
+                        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                        socketTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                    }
+                    // Also set capability directly in case HttpTimeout plugin is not installed on caller's client.
+                    setCapability(
+                        HttpTimeoutCapability,
+                        HttpTimeoutConfig(
+                            requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS,
+                            socketTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS,
+                        ),
+                    )
                 }.execute { response ->
                     val status = response.status.value
                     if (status == 401 || status == 403) {
-                        emit(ConnectEvent.Disconnected(reason = "unauthorized ($status)", retryInMs = null))
+                        send(ConnectEvent.Disconnected(reason = "unauthorized ($status)", retryInMs = null))
                         stop = true
                         return@execute
                     }
                     if (status !in 200..299) {
                         val wait = nextBackoffMs(++attempt)
-                        emit(ConnectEvent.Disconnected(reason = "http_$status", retryInMs = wait))
+                        send(ConnectEvent.Disconnected(reason = "http_$status", retryInMs = wait))
                         sleep(wait)
                         return@execute
                     }
@@ -82,7 +99,7 @@ class PonifyConnectClient(
                         val parsed = parseSseEvent(evName, rawData)
                         if (parsed != null) {
                             receivedAny = true
-                            emit(parsed)
+                            send(parsed)
                         }
                     }
 
@@ -108,16 +125,16 @@ class PonifyConnectClient(
             } catch (e: Exception) {
                 val safeReason = SpotikLog.redact(e.message ?: e::class.simpleName ?: "stream_error")
                 val wait = nextBackoffMs(++attempt)
-                emit(ConnectEvent.Disconnected(reason = safeReason, retryInMs = wait))
+                send(ConnectEvent.Disconnected(reason = safeReason, retryInMs = wait))
                 sleep(wait)
                 continue
             }
             if (stop || !currentCoroutineContext().isActive) break
             val wait = nextBackoffMs(if (receivedAny) 1 else ++attempt)
-            emit(ConnectEvent.Disconnected(reason = "eof", retryInMs = wait))
+            send(ConnectEvent.Disconnected(reason = "eof", retryInMs = wait))
             sleep(wait)
         }
-    }
+    }.buffer(Channel.RENDEZVOUS)
 
     /** `GET /v1/connect/devices` */
     suspend fun fetchDevices(serverUrl: String, token: String): List<ConnectDevice> {
