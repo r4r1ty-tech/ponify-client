@@ -13,6 +13,8 @@ import com.varuna.rustify.ui.resources.ponify_amoled_desc
 import com.varuna.rustify.ui.resources.ponify_appearance_and_language
 import com.varuna.rustify.ui.resources.ponify_appearance_desc
 import com.varuna.rustify.ui.resources.ponify_artists
+import com.varuna.rustify.ui.resources.ponify_auth_tab_qr
+import com.varuna.rustify.ui.resources.ponify_auth_tab_telegram
 import com.varuna.rustify.ui.resources.ponify_auto_download
 import com.varuna.rustify.ui.resources.ponify_auto_download_desc
 import com.varuna.rustify.ui.resources.ponify_auto_sync
@@ -414,28 +416,20 @@ internal fun PonifySyncScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedTextField(
-                                server,
-                                { server = it },
-                                label = { Text(stringResource(Res.string.ponify_server)) },
-                                placeholder = { Text("https://player.r4r1ty.fun") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                deviceId,
-                                { deviceId = it },
-                                label = { Text(stringResource(Res.string.ponify_device_id)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                token,
-                                { token = it },
-                                label = { Text(stringResource(Res.string.ponify_server_token)) },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
+                            PonifyAuthTabsCard(
+                                bridge = bridge,
+                                platform = platform,
+                                serverUrl = server,
+                                onServerUrlChange = { server = it },
+                                deviceId = deviceId,
+                                onDeviceIdChange = { deviceId = it },
+                                autoDownload = autoDownload,
+                                onAuthenticated = { msg ->
+                                    notice = msg
+                                    showOnboarding = false
+                                    onReload()
+                                },
+                                onSkip = { showOnboarding = false },
                             )
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
@@ -473,53 +467,6 @@ internal fun PonifySyncScreen(
                                 notice?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
-                            }
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                TextButton(
-                                    onClick = { showOnboarding = false },
-                                    enabled = !busy,
-                                    shapes = ButtonDefaults.shapes(),
-                                ) { Text(stringResource(Res.string.ponify_later)) }
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            val cfgErr = bridge.saveConfig(server, deviceId)
-                                            if (cfgErr != null) {
-                                                notice = cfgErr.localized()
-                                            } else if (token.isBlank()) {
-                                                // Do not reload status here: a saved config without a token must keep
-                                                // the onboarding open and show "Enter a server token".
-                                                notice = provideTokenText
-                                            } else {
-                                                val tokErr = bridge.saveToken(token)
-                                                if (tokErr != null) {
-                                                    notice = tokErr.localized()
-                                                } else {
-                                                    token = ""
-                                                    // New device: first sync (snapshot + replay) fills SQLite with
-                                                    // manifest tracks, sources/alt_sources and wanted; no manual data.
-                                                    val syncMsg = runCatching {
-                                                        bridge.syncNow(
-                                                            runFetcher = autoDownload,
-                                                            writeM3u = prefs.getBoolean("ponify_write_m3u", true),
-                                                        )
-                                                    }.getOrNull()
-                                                    notice = syncMsg?.localized()
-                                                    showOnboarding = false
-                                                    onReload()
-                                                }
-                                            }
-                                            busy = false
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    shapes = ButtonDefaults.shapes(),
-                                ) { Text(stringResource(Res.string.ponify_save_and_connect)) }
                             }
                         }
                     }
@@ -773,6 +720,56 @@ internal fun PonifySyncScreen(
                             )
                         }
                     }
+                }
+
+                item {
+                    var showAuthCard by remember { mutableStateOf(false) }
+                    Column(
+                        modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = { showAuthCard = !showAuthCard },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(
+                                if (showAuthCard) stringResource(Res.string.ponify_close)
+                                else "${stringResource(Res.string.ponify_auth_tab_telegram)} / ${stringResource(Res.string.ponify_auth_tab_qr)}",
+                            )
+                        }
+                        AnimatedVisibility(visible = showAuthCard) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                PonifyAuthTabsCard(
+                                    bridge = bridge,
+                                    platform = platform,
+                                    serverUrl = server,
+                                    onServerUrlChange = { server = it },
+                                    deviceId = deviceId,
+                                    onDeviceIdChange = { deviceId = it },
+                                    autoDownload = autoDownload,
+                                    onAuthenticated = { msg ->
+                                        notice = msg
+                                        showAuthCard = false
+                                        onReload()
+                                    },
+                                    modifier = Modifier.padding(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    PonifyLinkedDevicesCard(
+                        bridge = bridge,
+                        configured = status.configured,
+                        hasToken = status.hasToken,
+                        modifier = Modifier.widthIn(max = 980.dp),
+                    )
                 }
 
                 item {

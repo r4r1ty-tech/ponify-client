@@ -454,8 +454,10 @@ internal fun PonifySettingsScreen(
     onAppearance: () -> Unit,
     onSync: () -> Unit,
     onLegacy: (String) -> Unit,
+    bridge: PonifyBridge = EmptyPonifyBridge,
 ) {
     var query by remember { mutableStateOf("") }
+    var statsRefreshNonce by remember { mutableStateOf(0) }
     data class RowItem(
         val title: String,
         val subtitle: String,
@@ -602,6 +604,24 @@ internal fun PonifySettingsScreen(
                         onClick = row.action,
                     )
                 }
+            }
+            item(key = "stats_spacer") {
+                Spacer(Modifier.height(20.dp))
+            }
+            item(key = "stats_settings") {
+                PonifyStatsSettingsCard(
+                    bridge = bridge,
+                    onStatsChanged = { statsRefreshNonce++ },
+                )
+            }
+            item(key = "stats_summary_spacer") {
+                Spacer(Modifier.height(10.dp))
+            }
+            item(key = "stats_summary") {
+                PonifyStatsSummaryCard(
+                    bridge = bridge,
+                    refreshKey = statsRefreshNonce,
+                )
             }
             item(key = "version") {
                 Text(

@@ -1,0 +1,689 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+package com.varuna.rustify.ui.spotik
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.varuna.rustify.ui.AppPlatform
+import com.varuna.rustify.ui.resources.Res
+import com.varuna.rustify.ui.resources.ponify_auth_error_fmt
+import com.varuna.rustify.ui.resources.ponify_auth_expired
+import com.varuna.rustify.ui.resources.ponify_auth_qr_approve_btn
+import com.varuna.rustify.ui.resources.ponify_auth_qr_approve_challenge
+import com.varuna.rustify.ui.resources.ponify_auth_qr_approve_code
+import com.varuna.rustify.ui.resources.ponify_auth_qr_approved
+import com.varuna.rustify.ui.resources.ponify_auth_qr_code_label
+import com.varuna.rustify.ui.resources.ponify_auth_qr_mode_approve
+import com.varuna.rustify.ui.resources.ponify_auth_qr_mode_login
+import com.varuna.rustify.ui.resources.ponify_auth_qr_start
+import com.varuna.rustify.ui.resources.ponify_auth_qr_waiting
+import com.varuna.rustify.ui.resources.ponify_auth_success
+import com.varuna.rustify.ui.resources.ponify_auth_tab_qr
+import com.varuna.rustify.ui.resources.ponify_auth_tab_telegram
+import com.varuna.rustify.ui.resources.ponify_auth_tab_token
+import com.varuna.rustify.ui.resources.ponify_auth_telegram_btn
+import com.varuna.rustify.ui.resources.ponify_auth_telegram_open_again
+import com.varuna.rustify.ui.resources.ponify_auth_telegram_waiting
+import com.varuna.rustify.ui.resources.ponify_device_id
+import com.varuna.rustify.ui.resources.ponify_later
+import com.varuna.rustify.ui.resources.ponify_linked_device_current
+import com.varuna.rustify.ui.resources.ponify_linked_device_last_seen_fmt
+import com.varuna.rustify.ui.resources.ponify_linked_device_revoke
+import com.varuna.rustify.ui.resources.ponify_linked_device_revoked
+import com.varuna.rustify.ui.resources.ponify_linked_devices
+import com.varuna.rustify.ui.resources.ponify_linked_devices_empty
+import com.varuna.rustify.ui.resources.ponify_linked_devices_refresh
+import com.varuna.rustify.ui.resources.ponify_provide_token
+import com.varuna.rustify.ui.resources.ponify_save_and_connect
+import com.varuna.rustify.ui.resources.ponify_server
+import com.varuna.rustify.ui.resources.ponify_server_token
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
+
+enum class PonifyAuthTab { TELEGRAM, QR, TOKEN }
+
+/** Parses `ponify://pair?c=<challengeId>&code=<pairCode>` (or `challenge`/`challenge_id`/`pair_code`). */
+internal fun parsePonifyPairUri(raw: String): Pair<String, String>? {
+    val trimmed = raw.trim()
+    val query = trimmed.substringAfter('?', "").takeIf { it.isNotEmpty() } ?: return null
+    val params = query.split('&').mapNotNull { part ->
+        val eq = part.indexOf('=')
+        if (eq <= 0) null else part.substring(0, eq).lowercase() to part.substring(eq + 1)
+    }.toMap()
+    val challengeId = (params["c"] ?: params["challenge"] ?: params["challenge_id"])?.trim().orEmpty()
+    val pairCode = (params["code"] ?: params["pair_code"])?.trim()?.uppercase().orEmpty()
+    if (challengeId.isEmpty() || pairCode.isEmpty()) return null
+    return challengeId to pairCode
+}
+
+private enum class PonifyQrMode { LOGIN, APPROVE }
+
+/**
+ * Unified Ponify authentication card with 3 sign-in methods:
+ * 1. Telegram bot deep-link + auto-polling
+ * 2. QR pairing (display QR + 8-char code to sign in, or approve another device)
+ * 3. Manual Bearer token fallback
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PonifyAuthTabsCard(
+    bridge: PonifyBridge,
+    platform: AppPlatform,
+    serverUrl: String,
+    onServerUrlChange: (String) -> Unit,
+    deviceId: String,
+    onDeviceIdChange: (String) -> Unit,
+    autoDownload: Boolean,
+    onAuthenticated: suspend (notice: String) -> Unit,
+    onSkip: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var activeTab by remember { mutableStateOf(PonifyAuthTab.TELEGRAM) }
+    var qrMode by remember { mutableStateOf(PonifyQrMode.LOGIN) }
+    var manualToken by remember { mutableStateOf("") }
+    var approveCode by remember { mutableStateOf("") }
+    var approveChallengeId by remember { mutableStateOf("") }
+
+    var telegramChallenge by remember { mutableStateOf<PonifyAuthTelegramStart?>(null) }
+    var pairChallenge by remember { mutableStateOf<PonifyAuthPairStart?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    val platformName = when (platform.kind) {
+        AppPlatform.Kind.ANDROID -> "android"
+        AppPlatform.Kind.DESKTOP -> "linux"
+        AppPlatform.Kind.IOS -> "ios"
+        AppPlatform.Kind.WEB -> "web"
+    }
+    val deviceName = remember(deviceId, platform.kind) {
+        deviceId.ifBlank { "ponify-$platformName" }
+    }
+    val provideTokenText = stringResource(Res.string.ponify_provide_token)
+
+    // Auto-polling for active Telegram challenge.
+    LaunchedEffect(telegramChallenge?.challengeId, serverUrl) {
+        val challenge = telegramChallenge ?: return@LaunchedEffect
+        while (telegramChallenge?.challengeId == challenge.challengeId) {
+            delay(2_500L)
+            val result = bridge.pollAuth(serverUrl.trim(), challenge.challengeId, challenge.pollToken)
+            val poll = result.getOrNull() ?: continue
+            when (poll.status.lowercase()) {
+                "approved", "completed", "ok" -> {
+                    val tok = poll.deviceToken
+                    val assignedId = poll.deviceId?.takeIf { it.isNotBlank() } ?: deviceId
+                    if (!tok.isNullOrBlank()) {
+                        telegramChallenge = null
+                        val err = bridge.completeAuthLogin(serverUrl.trim(), assignedId, tok)
+                        if (err != null) {
+                            isError = true
+                            statusText = err.localized()
+                        } else {
+                            val syncMsg = runCatching {
+                                bridge.syncNow(
+                                    runFetcher = autoDownload,
+                                    writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true),
+                                )
+                            }.getOrNull()
+                            isError = false
+                            val okMsg = syncMsg?.localized() ?: getString(Res.string.ponify_auth_success)
+                            statusText = okMsg
+                            onAuthenticated(okMsg)
+                        }
+                    }
+                    break
+                }
+                "expired", "denied", "cancelled", "revoked" -> {
+                    telegramChallenge = null
+                    isError = true
+                    statusText = getString(Res.string.ponify_auth_expired)
+                    break
+                }
+            }
+        }
+    }
+
+    // Auto-polling for active QR pairing challenge.
+    LaunchedEffect(pairChallenge?.challengeId, serverUrl) {
+        val challenge = pairChallenge ?: return@LaunchedEffect
+        while (pairChallenge?.challengeId == challenge.challengeId) {
+            delay(2_500L)
+            val result = bridge.pollAuth(serverUrl.trim(), challenge.challengeId, challenge.pollToken)
+            val poll = result.getOrNull() ?: continue
+            when (poll.status.lowercase()) {
+                "approved", "completed", "ok" -> {
+                    val tok = poll.deviceToken
+                    val assignedId = poll.deviceId?.takeIf { it.isNotBlank() } ?: deviceId
+                    if (!tok.isNullOrBlank()) {
+                        pairChallenge = null
+                        val err = bridge.completeAuthLogin(serverUrl.trim(), assignedId, tok)
+                        if (err != null) {
+                            isError = true
+                            statusText = err.localized()
+                        } else {
+                            val syncMsg = runCatching {
+                                bridge.syncNow(
+                                    runFetcher = autoDownload,
+                                    writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true),
+                                )
+                            }.getOrNull()
+                            isError = false
+                            val okMsg = syncMsg?.localized() ?: getString(Res.string.ponify_auth_success)
+                            statusText = okMsg
+                            onAuthenticated(okMsg)
+                        }
+                    }
+                    break
+                }
+                "expired", "denied", "cancelled", "revoked" -> {
+                    pairChallenge = null
+                    isError = true
+                    statusText = getString(Res.string.ponify_auth_expired)
+                    break
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OutlinedTextField(
+            value = serverUrl,
+            onValueChange = onServerUrlChange,
+            label = { Text(stringResource(Res.string.ponify_server)) },
+            placeholder = { Text("https://player.r4r1ty.fun") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = deviceId,
+            onValueChange = onDeviceIdChange,
+            label = { Text(stringResource(Res.string.ponify_device_id)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilterChip(
+                selected = activeTab == PonifyAuthTab.TELEGRAM,
+                onClick = { activeTab = PonifyAuthTab.TELEGRAM },
+                leadingIcon = { Icon(Icons.Rounded.Send, null, Modifier.size(16.dp)) },
+                label = { Text(stringResource(Res.string.ponify_auth_tab_telegram)) },
+            )
+            FilterChip(
+                selected = activeTab == PonifyAuthTab.QR,
+                onClick = { activeTab = PonifyAuthTab.QR },
+                leadingIcon = { Icon(Icons.Rounded.QrCode2, null, Modifier.size(16.dp)) },
+                label = { Text(stringResource(Res.string.ponify_auth_tab_qr)) },
+            )
+            FilterChip(
+                selected = activeTab == PonifyAuthTab.TOKEN,
+                onClick = { activeTab = PonifyAuthTab.TOKEN },
+                leadingIcon = { Icon(Icons.Rounded.Key, null, Modifier.size(16.dp)) },
+                label = { Text(stringResource(Res.string.ponify_auth_tab_token)) },
+            )
+        }
+
+        when (activeTab) {
+            PonifyAuthTab.TELEGRAM -> {
+                val active = telegramChallenge
+                if (active == null) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                isError = false
+                                statusText = null
+                                bridge.startTelegramAuth(serverUrl.trim(), deviceId.trim(), deviceName, platformName)
+                                    .onSuccess { started ->
+                                        telegramChallenge = started
+                                        if (!bridge.openExternalUrl(started.deepLink)) {
+                                            runCatching { platform.openUrl(started.deepLink) }
+                                        }
+                                    }
+                                    .onFailure { err ->
+                                        isError = true
+                                        statusText = getString(Res.string.ponify_auth_error_fmt, err.message ?: err::class.simpleName.orEmpty())
+                                    }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy && serverUrl.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        if (busy) {
+                            ContainedLoadingIndicator(Modifier.size(20.dp))
+                        } else {
+                            Icon(Icons.Rounded.Send, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(Res.string.ponify_auth_telegram_btn))
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ContainedLoadingIndicator(Modifier.size(22.dp))
+                                Text(
+                                    stringResource(Res.string.ponify_auth_telegram_waiting, active.botUsername),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    if (!bridge.openExternalUrl(active.deepLink)) {
+                                        runCatching { platform.openUrl(active.deepLink) }
+                                    }
+                                },
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(Res.string.ponify_auth_telegram_open_again))
+                            }
+                        }
+                    }
+                }
+            }
+
+            PonifyAuthTab.QR -> {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = qrMode == PonifyQrMode.LOGIN,
+                        onClick = { qrMode = PonifyQrMode.LOGIN },
+                        label = { Text(stringResource(Res.string.ponify_auth_qr_mode_login)) },
+                    )
+                    FilterChip(
+                        selected = qrMode == PonifyQrMode.APPROVE,
+                        onClick = { qrMode = PonifyQrMode.APPROVE },
+                        label = { Text(stringResource(Res.string.ponify_auth_qr_mode_approve)) },
+                    )
+                }
+
+                if (qrMode == PonifyQrMode.LOGIN) {
+                    val activePair = pairChallenge
+                    if (activePair == null) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    isError = false
+                                    statusText = null
+                                    bridge.startPairAuth(serverUrl.trim(), deviceId.trim(), deviceName, platformName)
+                                        .onSuccess { pairChallenge = it }
+                                        .onFailure { err ->
+                                            isError = true
+                                            statusText = getString(Res.string.ponify_auth_error_fmt, err.message ?: err::class.simpleName.orEmpty())
+                                        }
+                                    busy = false
+                                }
+                            },
+                            enabled = !busy && serverUrl.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Rounded.QrCode2, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(Res.string.ponify_auth_qr_start))
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                PonifyQrCodeCanvas(
+                                    content = activePair.qrUri,
+                                    modifier = Modifier.size(200.dp),
+                                )
+                                Text(
+                                    text = stringResource(Res.string.ponify_auth_qr_code_label, activePair.pairCode),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ContainedLoadingIndicator(Modifier.size(18.dp))
+                                    Text(
+                                        stringResource(Res.string.ponify_auth_qr_waiting),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = approveCode,
+                        onValueChange = { raw ->
+                            val parsed = parsePonifyPairUri(raw)
+                            if (parsed != null) {
+                                approveChallengeId = parsed.first
+                                approveCode = parsed.second
+                            } else {
+                                approveCode = raw.uppercase().take(12)
+                            }
+                        },
+                        label = { Text(stringResource(Res.string.ponify_auth_qr_approve_code)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = approveChallengeId,
+                        onValueChange = { raw ->
+                            val parsed = parsePonifyPairUri(raw)
+                            if (parsed != null) {
+                                approveChallengeId = parsed.first
+                                approveCode = parsed.second
+                            } else {
+                                approveChallengeId = raw
+                            }
+                        },
+                        label = { Text(stringResource(Res.string.ponify_auth_qr_approve_challenge)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                isError = false
+                                statusText = null
+                                bridge.approvePairAuth(
+                                    serverUrl = serverUrl.trim(),
+                                    challengeId = approveChallengeId.trim(),
+                                    pairCode = approveCode.trim(),
+                                ).onSuccess {
+                                    isError = false
+                                    approveCode = ""
+                                    approveChallengeId = ""
+                                    statusText = getString(Res.string.ponify_auth_qr_approved)
+                                }.onFailure { err ->
+                                    isError = true
+                                    statusText = getString(Res.string.ponify_auth_error_fmt, err.message ?: err::class.simpleName.orEmpty())
+                                }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy && approveCode.isNotBlank() && approveChallengeId.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(Res.string.ponify_auth_qr_approve_btn))
+                    }
+                }
+            }
+
+            PonifyAuthTab.TOKEN -> {
+                OutlinedTextField(
+                    value = manualToken,
+                    onValueChange = { manualToken = it },
+                    label = { Text(stringResource(Res.string.ponify_server_token)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            if (manualToken.isBlank()) {
+                                isError = true
+                                statusText = provideTokenText
+                                return@launch
+                            }
+                            busy = true
+                            val err = bridge.completeAuthLogin(serverUrl.trim(), deviceId.trim(), manualToken.trim())
+                            if (err != null) {
+                                isError = true
+                                statusText = err.localized()
+                            } else {
+                                manualToken = ""
+                                val syncMsg = runCatching {
+                                    bridge.syncNow(
+                                        runFetcher = autoDownload,
+                                        writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true),
+                                    )
+                                }.getOrNull()
+                                isError = false
+                                val okMsg = syncMsg?.localized() ?: getString(Res.string.ponify_auth_success)
+                                statusText = okMsg
+                                onAuthenticated(okMsg)
+                            }
+                            busy = false
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(Res.string.ponify_save_and_connect))
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = statusText != null) {
+            statusText?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
+
+        if (onSkip != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onSkip, enabled = !busy, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(Res.string.ponify_later))
+                }
+            }
+        }
+    }
+}
+
+/** Shows linked devices from the server with one-tap revocation. */
+@Composable
+internal fun PonifyLinkedDevicesCard(
+    bridge: PonifyBridge,
+    configured: Boolean,
+    hasToken: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var devices by remember { mutableStateOf<List<PonifyLinkedDevice>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    val refresh: suspend () -> Unit = {
+        if (configured && hasToken) {
+            busy = true
+            bridge.listLinkedDevices()
+                .onSuccess { devices = it }
+                .onFailure { notice = it.message ?: it::class.simpleName }
+            busy = false
+        }
+    }
+
+    LaunchedEffect(configured, hasToken) {
+        if (configured && hasToken) refresh()
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Devices, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    stringResource(Res.string.ponify_linked_devices),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { scope.launch { refresh() } }, enabled = !busy && configured && hasToken) {
+                    Icon(Icons.Rounded.Refresh, stringResource(Res.string.ponify_linked_devices_refresh))
+                }
+            }
+
+            if (busy && devices.isEmpty()) {
+                ContainedLoadingIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
+            } else if (devices.isEmpty()) {
+                Text(
+                    stringResource(Res.string.ponify_linked_devices_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    devices.forEachIndexed { idx, dev ->
+                        Surface(
+                            shape = ponifyGroupedRowShape(idx, devices.size),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            dev.deviceName.ifBlank { dev.deviceId },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (dev.current) {
+                                            PonifyPill(
+                                                text = stringResource(Res.string.ponify_linked_device_current),
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        buildString {
+                                            append(dev.platform)
+                                            if (!dev.lastSeenAt.isNullOrBlank()) {
+                                                append(" · ")
+                                                append(dev.lastSeenAt)
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (!dev.current && !dev.revoked) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                bridge.revokeLinkedDevice(dev.deviceId)
+                                                    .onSuccess {
+                                                        notice = getString(Res.string.ponify_linked_device_revoked)
+                                                        refresh()
+                                                    }
+                                                    .onFailure { notice = it.message ?: it::class.simpleName }
+                                                busy = false
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(Res.string.ponify_linked_device_revoke))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            notice?.let { msg ->
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

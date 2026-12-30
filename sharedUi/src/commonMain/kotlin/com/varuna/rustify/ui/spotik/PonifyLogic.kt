@@ -17,6 +17,9 @@ fun ponifyLegacyNavigation(screen: Screen): PonifyLegacyNav =
 /** Rail on wide windows, bottom bar on half/narrow ones. */
 fun ponifyShellUsesRail(widthDp: Float): Boolean = widthDp >= 860f
 
+/** Compact phone layout (Android phones and very narrow windows). */
+fun ponifyIsCompactPhone(widthDp: Float): Boolean = widthDp < 600f
+
 /** Now Playing: stacked column below ~820 dp of content, two-pane with a large cover above it. */
 fun ponifyNowPlayingWide(widthDp: Float, heightDp: Float): Boolean = widthDp >= 820f && heightDp >= 520f
 

@@ -228,8 +228,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -307,6 +309,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -419,6 +422,7 @@ fun PonifyShell(
     val bridge = remember { services.ponifyBridge() ?: EmptyPonifyBridge }
     val scope = rememberCoroutineScope()
     val downloadProgress = bridge.downloadProgress.collectAsState().value
+    val missingPrompt = bridge.missingTrackPrompt.collectAsState().value
     var dismissedDownloadAt by remember { mutableStateOf<Long?>(null) }
     var route by remember {
         mutableStateOf(
@@ -460,6 +464,14 @@ fun PonifyShell(
     }
     var status by remember { mutableStateOf(PonifySyncStatus()) }
     var statusLoaded by remember { mutableStateOf(false) }
+    DisposableEffect(bridge, player, status.configured, status.hasToken) {
+        if (status.configured && status.hasToken) {
+            bridge.startConnectSession(player)
+        } else {
+            bridge.stopConnectSession()
+        }
+        onDispose { bridge.stopConnectSession() }
+    }
     var actionNotice by remember { mutableStateOf<String?>(null) }
     val downloadErrorText = stringResource(Res.string.ponify_download_error)
     val reload: suspend () -> Unit = {
@@ -512,6 +524,7 @@ fun PonifyShell(
     }
     val state = playerStateHolder.value
     val currentTrack = state.currentTrack
+    PonifyPlaybackStatsEffect(state = state, manifestTracks = status.tracks, bridge = bridge)
     val currentCoverUrl = remember(currentTrack?.id, currentTrack?.name, currentTrack?.artists, status.tracks) {
         currentTrack?.let { track ->
             ponifyCoverUrl(
@@ -531,6 +544,9 @@ fun PonifyShell(
         }
     }
     val localTracks = spotifyRepo.localTracks.toList()
+    LaunchedEffect(bridge, localTracks) {
+        bridge.updateLocalLibrary(localTracks)
+    }
     LaunchedEffect(localTracks.size, state.currentTrack?.id) {
         if (ponifyDebugEnv("PONIFY_UI_START") == "nowplaying" && state.currentTrack == null && localTracks.isNotEmpty()) {
             val wantedName = ponifyDebugEnv("PONIFY_UI_TRACK").orEmpty()
@@ -546,6 +562,7 @@ fun PonifyShell(
         val density = LocalDensity.current
         val widthDp = with(density) { constraints.maxWidth.toDp().value }
         val wide = ponifyShellUsesRail(widthDp)
+        val compactPhone = ponifyIsCompactPhone(widthDp)
         fun startDownload(action: suspend () -> PonifyMessage) {
             scope.launch {
                 val msg = runCatching { action() }.getOrNull()
@@ -592,6 +609,7 @@ fun PonifyShell(
                     player = player,
                     onNavigate = { route = it },
                     onOpenSettings = { route = PonifyRoute.Settings },
+                    showCompactShortcuts = compactPhone,
                 )
                 PonifyRoute.Search -> PonifySearchScreen(
                     status = status,
@@ -650,6 +668,7 @@ fun PonifyShell(
                 )
                 PonifyRoute.Settings -> PonifySettingsScreen(
                     status = status,
+                    bridge = bridge,
                     onBack = { route = PonifyRoute.Home },
                     onAppearance = { route = PonifyRoute.Appearance },
                     onSync = { route = PonifyRoute.Sync },
@@ -677,7 +696,15 @@ fun PonifyShell(
                         host.onLanguageChanged(code)
                     },
                 )
-                PonifyRoute.NowPlaying -> PonifyNowPlayingScreen(state = state, player = player, spotifyRepo = spotifyRepo, manifestTracks = status.tracks, onBack = { route = PonifyRoute.Home })
+                PonifyRoute.NowPlaying -> PonifyNowPlayingScreen(
+                    state = state,
+                    player = player,
+                    spotifyRepo = spotifyRepo,
+                    manifestTracks = status.tracks,
+                    bridge = bridge,
+                    compactModal = compactPhone,
+                    onBack = { route = PonifyRoute.Home },
+                )
                 }
             }
         }
@@ -721,7 +748,11 @@ fun PonifyShell(
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (compactPhone) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier),
+            ) {
                 PonifyDownloadBanner(
                     progress = downloadProgress,
                     dismissedAt = dismissedDownloadAt,
@@ -732,7 +763,7 @@ fun PonifyShell(
                     content()
                     ActionNoticeBanner(actionNotice) { actionNotice = null }
                 }
-                AnimatedVisibility(visible = showMiniPlayer, enter = miniPlayerEnter, exit = miniPlayerExit) {
+                AnimatedVisibility(visible = showMiniPlayer && route != PonifyRoute.NowPlaying, enter = miniPlayerEnter, exit = miniPlayerExit) {
                     if (currentTrack != null) {
                         PonifyMiniPlayer(
                             state = state,
@@ -742,10 +773,32 @@ fun PonifyShell(
                         )
                     }
                 }
-                PonifyBottomBar(route = route, onNavigate = { route = it }, onSettings = { route = PonifyRoute.Settings })
+                if (route != PonifyRoute.NowPlaying) {
+                    PonifyBottomBar(
+                        route = route,
+                        compactPhone = compactPhone,
+                        onNavigate = { route = it },
+                        onSettings = { route = PonifyRoute.Settings },
+                    )
+                }
             }
         }
         com.varuna.rustify.ui.screens.AppOverlays(shell, host)
+        missingPrompt?.let { prompt ->
+            PonifyMissingTrackDialog(
+                prompt = prompt,
+                onDownload = {
+                    scope.launch {
+                        val msg = bridge.requestDownloadMissingTrack(prompt)
+                        if (msg.code != PonifyMessageCode.DOWNLOAD_STARTED) {
+                            actionNotice = msg.localized()
+                        }
+                        bridge.dismissMissingTrackPrompt()
+                    }
+                },
+                onDismiss = { bridge.dismissMissingTrackPrompt() },
+            )
+        }
         val qualityAction = pendingQualityAction
         if (qualityAction != null) {
             PonifyQualityDialog(
@@ -909,7 +962,12 @@ private fun PonifyRailSectionLabel(text: String) {
 }
 
 @Composable
-internal fun PonifyBottomBar(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, onSettings: () -> Unit) {
+internal fun PonifyBottomBar(
+    route: PonifyRoute,
+    onNavigate: (PonifyRoute) -> Unit,
+    onSettings: () -> Unit,
+    compactPhone: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     val barShape = RoundedCornerShape(28.dp)
     val settingsSelected = route == PonifyRoute.Settings ||
@@ -938,14 +996,22 @@ internal fun PonifyBottomBar(route: PonifyRoute, onNavigate: (PonifyRoute) -> Un
                         ),
                 )
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = if (compactPhone) 4.dp else 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home, compact = true)
-                    PonifyNavItem(Icons.Outlined.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) }, selectedIcon = Icons.Rounded.Search, compact = true)
-                    PonifyNavItem(Icons.Outlined.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) }, selectedIcon = Icons.Rounded.LibraryMusic, compact = true)
-                    PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), settingsSelected, onSettings, selectedIcon = Icons.Rounded.Settings, compact = true)
+                    if (compactPhone) {
+                        PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home, compact = true)
+                        PonifyNavItem(Icons.Outlined.FavoriteBorder, stringResource(Res.string.ponify_liked_short), route == PonifyRoute.Liked, { onNavigate(PonifyRoute.Liked) }, selectedIcon = Icons.Rounded.Favorite, compact = true)
+                        PonifyNavItem(Icons.Outlined.Album, stringResource(Res.string.ponify_albums), route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail, { onNavigate(PonifyRoute.Albums) }, selectedIcon = Icons.Rounded.Album, compact = true)
+                        PonifyNavItem(Icons.Rounded.Sync, stringResource(Res.string.ponify_sync), route == PonifyRoute.Sync, { onNavigate(PonifyRoute.Sync) }, compact = true)
+                        PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), settingsSelected, onSettings, selectedIcon = Icons.Rounded.Settings, compact = true)
+                    } else {
+                        PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home, compact = true)
+                        PonifyNavItem(Icons.Outlined.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) }, selectedIcon = Icons.Rounded.Search, compact = true)
+                        PonifyNavItem(Icons.Outlined.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) }, selectedIcon = Icons.Rounded.LibraryMusic, compact = true)
+                        PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), settingsSelected, onSettings, selectedIcon = Icons.Rounded.Settings, compact = true)
+                    }
                 }
             }
         }

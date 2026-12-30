@@ -1,7 +1,19 @@
 package com.varuna.rustify.ui.spotik
 
+import com.varuna.rustify.bridge.FullTrack
+import com.varuna.rustify.bridge.SimpleAlbum
+import com.varuna.rustify.bridge.SimpleArtist
 import com.varuna.rustify.platform.AppDirs
 import com.varuna.rustify.platform.Log
+import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.spotik.core.ConnectDevice
+import com.varuna.rustify.spotik.core.ConnectEvent
+import com.varuna.rustify.spotik.core.ConnectPlaybackState
+import com.varuna.rustify.spotik.core.ConnectTransferRequest
+import com.varuna.rustify.spotik.core.ListeningStatsApi
+import com.varuna.rustify.spotik.core.ListeningStatsTracker
+import com.varuna.rustify.spotik.core.PonifyAuthApi
+import com.varuna.rustify.spotik.core.PonifyConnectClient
 import com.varuna.rustify.spotik.core.SpotikApi
 import com.varuna.rustify.spotik.core.SpotikConfig
 import com.varuna.rustify.spotik.core.SpotikConfigFile
@@ -10,6 +22,7 @@ import com.varuna.rustify.spotik.core.SpotikJson
 import com.varuna.rustify.spotik.core.SpotikPaths
 import com.varuna.rustify.spotik.core.SpotikSyncRunner
 import com.varuna.rustify.spotik.core.SqliteSpotikStore
+import com.varuna.rustify.spotik.core.StatsPeriod
 import com.varuna.rustify.spotik.core.TokenStore
 import com.varuna.rustify.spotik.core.defaultRuntimePaths
 import com.varuna.rustify.spotik.core.newSpotikHttpClient
@@ -20,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -27,14 +41,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.awt.Desktop
 import java.io.File
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /** Expand `~/` (via SpotikConfigLoader) or resolve a bare executable name in [pathEnv]. */
@@ -74,6 +92,144 @@ class DesktopPonifyBridge(
     private val _downloadProgress = MutableStateFlow(PonifyDownloadProgress())
     override val downloadProgress: StateFlow<PonifyDownloadProgress> get() = _downloadProgress
 
+    private val _connectDevices = MutableStateFlow<List<PonifyConnectDevice>>(emptyList())
+    override val connectDevices: StateFlow<List<PonifyConnectDevice>> get() = _connectDevices
+
+    private val _activeConnectDeviceId = MutableStateFlow<String?>(null)
+    override val activeConnectDeviceId: StateFlow<String?> get() = _activeConnectDeviceId
+
+    private val _remotePlaybackState = MutableStateFlow<PonifyConnectPlaybackState?>(null)
+    override val remotePlaybackState: StateFlow<PonifyConnectPlaybackState?> get() = _remotePlaybackState
+
+    private val _missingTrackPrompt = MutableStateFlow<PonifyMissingTrackPrompt?>(null)
+    override val missingTrackPrompt: StateFlow<PonifyMissingTrackPrompt?> get() = _missingTrackPrompt
+
+    private val _unifiedPushStatus = MutableStateFlow(PonifyPushStatus.UNAVAILABLE)
+    override val unifiedPushStatus: StateFlow<PonifyPushStatus> get() = _unifiedPushStatus
+
+    private val _statsEnabled = MutableStateFlow(false)
+    override val statsEnabled: StateFlow<Boolean> get() = _statsEnabled
+
+    private val _statsPendingCount = MutableStateFlow(0)
+    override val statsPendingCount: StateFlow<Int> get() = _statsPendingCount
+
+    @Volatile
+    private var lastLoadedTracks: List<PonifyTrackInfo> = emptyList()
+    @Volatile
+    private var lastLocalLibraryTracks: List<FullTrack> = emptyList()
+    @Volatile
+    private var activePlayerController: PlayerController? = null
+    private val statsEventSeq = AtomicLong(0L)
+    private var connectStreamJob: Job? = null
+    private var connectStatePushJob: Job? = null
+    private val connectLock = Any()
+
+    private fun ponifyTrackToFullTrack(t: PonifyTrackInfo): FullTrack? {
+        val localPath = t.localPath?.takeIf { it.isNotBlank() } ?: return null
+        val uri = if (localPath.startsWith("file://")) localPath else "file://$localPath"
+        return FullTrack(
+            id = t.id,
+            name = t.title.ifBlank { t.id },
+            artists = t.artists.map { SimpleArtist(name = it) },
+            album = t.album?.takeIf { it.isNotBlank() }?.let { SimpleAlbum(name = it) },
+            durationMs = (t.durationMs ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            externalUri = uri,
+        )
+    }
+
+    private fun resolveAllLocalTracks(): List<FullTrack> {
+        val merged = LinkedHashMap<String, FullTrack>()
+        fun addAll(list: List<FullTrack>) {
+            for (t in list) {
+                val key = t.id?.takeIf { it.isNotBlank() } ?: "${t.name}|${t.externalUri}"
+                merged.putIfAbsent(key, t)
+            }
+        }
+        addAll(activePlayerController?.state?.value?.queue.orEmpty())
+        addAll(lastLocalLibraryTracks)
+        addAll(lastLoadedTracks.filter { it.onDevice }.mapNotNull(::ponifyTrackToFullTrack))
+        return merged.values.toList()
+    }
+
+    /** Updates the cached local library snapshot so Ponify Connect resolves tracks outside the active queue. */
+    override fun updateLocalLibrary(tracks: List<FullTrack>) {
+        lastLocalLibraryTracks = tracks
+    }
+
+    private fun maybeStartConnectSession() {
+        val player = activePlayerController ?: return
+        if (resolveServerUrl() != null && readTokenOrNull() != null) {
+            startConnectSession(player)
+        }
+    }
+
+    private fun allowInsecureFor(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        return lower.startsWith("http://127.0.0.1") ||
+            lower.startsWith("http://localhost") ||
+            lower.startsWith("http://[::1]")
+    }
+
+    private fun readTokenOrNull(): String? = runCatching { TokenStore.readTokenFile(tokenPath) }.getOrNull()
+        ?.takeIf { it.isNotBlank() }
+
+    private fun resolveServerUrl(explicit: String? = null): String? {
+        explicit?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return loadedConfig()?.serverUrl?.trim()?.takeIf { it.isNotEmpty() }
+            ?: runCatching { SpotikConfigLoader.readFile(configPath) }.getOrNull()
+                ?.let { it.serverUrl ?: it.baseUrl }
+                ?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun ConnectPlaybackState.toUi(): PonifyConnectPlaybackState = PonifyConnectPlaybackState(
+        trackId = trackId,
+        title = title,
+        artists = artists.orEmpty(),
+        album = album,
+        artworkUrl = artworkUrl,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        isPlaying = isPlaying,
+        volume = volume,
+        shuffle = shuffle,
+        repeatMode = repeatMode,
+        queueTrackIds = queueTrackIds.orEmpty(),
+        queueIndex = queueIndex,
+        updatedAt = updatedAt,
+    )
+
+    private fun ConnectDevice.toUi(): PonifyConnectDevice = PonifyConnectDevice(
+        deviceId = deviceId,
+        deviceName = deviceName,
+        platform = platform,
+        status = status,
+        isActive = isActive,
+        current = current,
+        lastSeenAt = lastSeenAt,
+        playbackState = playbackState?.toUi(),
+    )
+
+    private fun makeConnectController(): PonifyConnectController = PonifyConnectController(
+        localDeviceName = { loadedConfig()?.deviceId ?: "linux-desktop" },
+        localDeviceId = { loadedConfig()?.deviceId ?: "linux-desktop" },
+        manifestTracksProvider = { lastLoadedTracks },
+        localTracksProvider = { resolveAllLocalTracks() },
+        onReportTrackMissing = { trackId, title, skippedToTrackId ->
+            val url = resolveServerUrl() ?: return@PonifyConnectController
+            val token = readTokenOrNull() ?: return@PonifyConnectController
+            val client = newSpotikHttpClient()
+            try {
+                PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                    .reportTrackMissing(url, token, trackId, title, skippedToTrackId)
+            } catch (e: Exception) {
+                log("connect reportTrackMissing failed: ${e.message}")
+            } finally {
+                runCatching { client.close() }
+            }
+        },
+        onMissingPrompt = { prompt -> _missingTrackPrompt.value = prompt },
+    )
+
     private companion object {
         const val UNKNOWN_ALBUM_KEY = "__unknown_album__"
         const val UNKNOWN_ARTIST_KEY = "__unknown_artist__"
@@ -98,6 +254,8 @@ class DesktopPonifyBridge(
                     pending = store.pendingOutboxCount()
                     lastSync = store.getMeta("last_sync_at")
                     lastError = store.getMeta("last_error")
+                    _statsEnabled.value = store.isStatsEnabled()
+                    _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
                     val localRows = store.loadLocalTracks()
                     val active = store.loadTracks().filter { !it.deleted }
                     active.forEach { t ->
@@ -136,6 +294,7 @@ class DesktopPonifyBridge(
                             artworkUrl = t.artworkUrl,
                             isrc = t.isrc,
                             sources = trackSources,
+                            genres = t.genres.orEmpty(),
                         )
                     }
                     val byAlbum = active.groupBy { t ->
@@ -172,6 +331,7 @@ class DesktopPonifyBridge(
             }.onFailure { Log.w("PonifySync", "could not read SQLite ${dbPath}: ${it.message}") }
         }
         val playlistsDir = libraryRoot.resolve(".ponify/playlists")
+        lastLoadedTracks = tracks
         val m3uFiles = runCatching {
             playlistsDir.toFile().listFiles { f -> f.isFile && f.extension == "m3u8" }?.map { it.name }?.sorted().orEmpty()
         }.getOrDefault(emptyList())
@@ -232,7 +392,11 @@ class DesktopPonifyBridge(
             fetcherPath = previous.fetcherPath ?: "ponify-fetcher",
         )
         runCatching { writeConfig(updated) }.fold(
-            onSuccess = { log("config saved device=$device server=${url.substringBefore('?')}"); null },
+            onSuccess = {
+                log("config saved device=$device server=${url.substringBefore('?')}")
+                maybeStartConnectSession()
+                null
+            },
             onFailure = { log("config save failed: ${it.javaClass.simpleName}"); PonifyMessage(PonifyMessageCode.SAVE_CONFIG_FAILED, it.message) },
         )
     }
@@ -250,12 +414,16 @@ class DesktopPonifyBridge(
             }
             log("token saved to ${tokenPath.fileName} (0600 fallback file; keyring unavailable)")
         }.fold(
-            onSuccess = { null },
+            onSuccess = {
+                maybeStartConnectSession()
+                null
+            },
             onFailure = { PonifyMessage(PonifyMessageCode.SAVE_TOKEN_FAILED, it.message) },
         )
     }
 
     override suspend fun clearToken() = withContext(Dispatchers.IO) {
+        stopConnectSession()
         runCatching { Files.deleteIfExists(tokenPath) }
         log("token cleared")
         Unit
@@ -660,5 +828,479 @@ class DesktopPonifyBridge(
                 }
             }
         }.getOrElse { PonifyMessage(PonifyMessageCode.WANTED_UPDATE_FAILED, it.message) }
+    }
+
+    // --- Auth (Telegram + QR pairing + Linked devices) ---
+
+    override suspend fun startTelegramAuth(
+        serverUrl: String,
+        deviceId: String,
+        deviceName: String,
+        platform: String,
+    ): Result<PonifyAuthTelegramStart> = withContext(Dispatchers.IO) {
+        val url = serverUrl.trim()
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                val resp = PonifyAuthApi(client, url, allowInsecureHttp = allowInsecureFor(url))
+                    .startTelegramAuth(deviceId, deviceName, platform)
+                PonifyAuthTelegramStart(
+                    challengeId = resp.challengeId,
+                    pollToken = resp.pollToken,
+                    botUsername = resp.botUsername,
+                    deepLink = resp.deepLink,
+                    expiresAt = resp.expiresAt,
+                )
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun startPairAuth(
+        serverUrl: String,
+        deviceId: String,
+        deviceName: String,
+        platform: String,
+    ): Result<PonifyAuthPairStart> = withContext(Dispatchers.IO) {
+        val url = serverUrl.trim()
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                val resp = PonifyAuthApi(client, url, allowInsecureHttp = allowInsecureFor(url))
+                    .startPairAuth(deviceId, deviceName, platform)
+                PonifyAuthPairStart(
+                    challengeId = resp.challengeId,
+                    pollToken = resp.pollToken,
+                    pairCode = resp.pairCode,
+                    qrUri = resp.qrUri,
+                    expiresAt = resp.expiresAt,
+                )
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun approvePairAuth(
+        serverUrl: String,
+        challengeId: String,
+        pairCode: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val url = resolveServerUrl(serverUrl) ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
+        val token = readTokenOrNull() ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                PonifyAuthApi(client, url, tokenProvider = { token }, allowInsecureHttp = allowInsecureFor(url))
+                    .approvePairAuth(challengeId = challengeId, pairCode = pairCode, token = token)
+                Unit
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun pollAuth(
+        serverUrl: String,
+        challengeId: String,
+        pollToken: String,
+    ): Result<PonifyAuthPollResult> = withContext(Dispatchers.IO) {
+        val url = serverUrl.trim()
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                val resp = PonifyAuthApi(client, url, allowInsecureHttp = allowInsecureFor(url))
+                    .pollAuth(challengeId, pollToken)
+                PonifyAuthPollResult(
+                    status = resp.status,
+                    deviceToken = resp.deviceToken,
+                    deviceId = resp.deviceId,
+                    userId = resp.userId,
+                    expiresAt = resp.expiresAt,
+                )
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun listLinkedDevices(): Result<List<PonifyLinkedDevice>> = withContext(Dispatchers.IO) {
+        val url = resolveServerUrl() ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
+        val token = readTokenOrNull() ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                PonifyAuthApi(client, url, tokenProvider = { token }, allowInsecureHttp = allowInsecureFor(url))
+                    .listDevices(token)
+                    .map { d ->
+                        PonifyLinkedDevice(
+                            deviceId = d.deviceId,
+                            deviceName = d.deviceName,
+                            platform = d.platform,
+                            createdBy = d.createdBy,
+                            createdAt = d.createdAt,
+                            lastSeenAt = d.lastSeenAt,
+                            revoked = d.revoked,
+                            current = d.current,
+                        )
+                    }
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun revokeLinkedDevice(deviceId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val url = resolveServerUrl() ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
+        val token = readTokenOrNull() ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                PonifyAuthApi(client, url, tokenProvider = { token }, allowInsecureHttp = allowInsecureFor(url))
+                    .revokeDevice(deviceId, token)
+                Unit
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    // --- Ponify Connect ---
+
+    override fun startConnectSession(playerController: PlayerController) {
+        synchronized(connectLock) {
+            activePlayerController = playerController
+            if (connectStreamJob?.isActive == true) return
+            val url = resolveServerUrl() ?: return
+            val token = readTokenOrNull() ?: return
+            val controller = makeConnectController()
+            connectStreamJob = downloadScope.launch {
+                val client = newSpotikHttpClient()
+                val connectClient = PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                try {
+                    runCatching {
+                        val initial = connectClient.fetchDevices(url, token).map { it.toUi() }
+                        _connectDevices.value = initial
+                        _activeConnectDeviceId.value = initial.firstOrNull { it.isActive }?.deviceId
+                    }
+                    connectClient.streamEvents(url, token).collect { event ->
+                        when (event) {
+                            is ConnectEvent.DevicesUpdated -> {
+                                val uiList = event.devices.map { it.toUi() }
+                                _connectDevices.value = uiList
+                                _activeConnectDeviceId.value = uiList.firstOrNull { it.isActive }?.deviceId
+                            }
+                            is ConnectEvent.StateUpdated -> {
+                                if (event.isActive) _activeConnectDeviceId.value = event.deviceId
+                                _remotePlaybackState.value = event.state.toUi()
+                            }
+                            is ConnectEvent.TransferReceived -> {
+                                val t = event.transfer
+                                controller.handleTransfer(
+                                    PonifyConnectTransferPayload(
+                                        trackId = t.trackId,
+                                        positionMs = t.positionMs,
+                                        isPlaying = t.isPlaying,
+                                        queueTrackIds = t.queueTrackIds.orEmpty(),
+                                        queueIndex = t.queueIndex,
+                                        shuffle = t.shuffle,
+                                        repeatMode = t.repeatMode,
+                                    ),
+                                    playerController,
+                                )
+                            }
+                            is ConnectEvent.CommandReceived -> {
+                                val c = event.command
+                                controller.handleCommand(
+                                    PonifyConnectCommandPayload(
+                                        type = c.type,
+                                        fromDeviceId = c.fromDeviceId,
+                                        payloadJson = c.payload?.toString(),
+                                    ),
+                                    playerController,
+                                )
+                            }
+                            is ConnectEvent.TrackMissing -> {
+                                val devName = _connectDevices.value.firstOrNull { it.deviceId == event.fromDeviceId }?.deviceName
+                                controller.handleRemoteTrackMissing(
+                                    trackId = event.trackId,
+                                    title = event.title,
+                                    fromDeviceId = event.fromDeviceId,
+                                    fromDeviceName = devName,
+                                    skippedToTrackId = event.skippedToTrackId,
+                                )
+                            }
+                            is ConnectEvent.Disconnected -> {
+                                event.reason?.let { log("connect stream disconnected: $it") }
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { client.close() }
+                }
+            }
+            connectStatePushJob?.cancel()
+            connectStatePushJob = downloadScope.launch {
+                val client = newSpotikHttpClient()
+                val connectClient = PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                try {
+                    while (true) {
+                        delay(5_000L)
+                        val st = playerController.state.value
+                        val track = st.currentTrack ?: continue
+                        val payload = ConnectPlaybackState(
+                            trackId = track.id,
+                            title = track.name,
+                            artists = track.artists.map { it.name },
+                            album = track.album?.name,
+                            positionMs = st.positionMs,
+                            durationMs = st.durationMs.takeIf { it > 0L },
+                            isPlaying = st.isPlaying,
+                            shuffle = st.isShuffle,
+                            repeatMode = st.repeatMode.wire(),
+                            queueTrackIds = st.queue.mapNotNull { it.id },
+                        )
+                        runCatching { connectClient.pushState(url, token, payload) }
+                    }
+                } finally {
+                    runCatching { client.close() }
+                }
+            }
+        }
+    }
+
+    override fun stopConnectSession() {
+        synchronized(connectLock) {
+            connectStreamJob?.cancel()
+            connectStreamJob = null
+            connectStatePushJob?.cancel()
+            connectStatePushJob = null
+        }
+    }
+
+    override suspend fun refreshConnectDevices(): Result<List<PonifyConnectDevice>> = withContext(Dispatchers.IO) {
+        val url = resolveServerUrl() ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
+        val token = readTokenOrNull() ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                val list = PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                    .fetchDevices(url, token)
+                    .map { it.toUi() }
+                _connectDevices.value = list
+                _activeConnectDeviceId.value = list.firstOrNull { it.isActive }?.deviceId
+                list
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun transferPlaybackTo(targetDeviceId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val url = resolveServerUrl() ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
+        val token = readTokenOrNull() ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
+        val st = activePlayerController?.state?.value
+        val track = st?.currentTrack
+        val queueIds = st?.queue?.mapNotNull { it.id }.orEmpty()
+        val trackId = track?.id ?: queueIds.firstOrNull() ?: ""
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                    .transferPlayback(
+                        url,
+                        token,
+                        ConnectTransferRequest(
+                            targetDeviceId = targetDeviceId,
+                            trackId = trackId,
+                            positionMs = st?.positionMs ?: 0L,
+                            isPlaying = st?.isPlaying ?: true,
+                            queueTrackIds = queueIds.takeIf { it.isNotEmpty() },
+                            queueIndex = st?.let { cur -> cur.queue.indexOfFirst { it.id == trackId }.coerceAtLeast(0) } ?: 0,
+                            shuffle = st?.isShuffle ?: false,
+                            repeatMode = st?.repeatMode?.wire(),
+                        ),
+                    )
+                Unit
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun sendRemoteCommand(
+        targetDeviceId: String,
+        type: String,
+        payloadJson: String?,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val url = resolveServerUrl() ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
+        val token = readTokenOrNull() ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
+        val element = payloadJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { Json.parseToJsonElement(raw) }.getOrNull()
+        }
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                    .sendCommand(url, token, targetDeviceId, type, element)
+                Unit
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override fun dismissMissingTrackPrompt() {
+        _missingTrackPrompt.value = null
+    }
+
+    // --- Listening Stats ---
+
+    override suspend fun setStatsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        _statsEnabled.value = enabled
+        runCatching {
+            Files.createDirectories(dbPath.parent)
+            SqliteSpotikStore(dbPath).use { store ->
+                store.setStatsEnabled(enabled)
+                _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
+            }
+        }
+        Unit
+    }
+
+    override suspend fun recordListeningSegment(segment: PonifyListeningSegment): Boolean = withContext(Dispatchers.IO) {
+        if (!_statsEnabled.value) return@withContext false
+        if (!Files.isRegularFile(dbPath)) {
+            runCatching { Files.createDirectories(dbPath.parent) }
+        }
+        val url = resolveServerUrl()
+        val token = readTokenOrNull()
+        val client = if (url != null && token != null) newSpotikHttpClient() else null
+        try {
+            SqliteSpotikStore(dbPath).use { store ->
+                val tracker = ListeningStatsTracker(
+                    store = store,
+                    api = client?.let { ListeningStatsApi(it, allowInsecureHttp = allowInsecureFor(url.orEmpty())) },
+                    serverUrlProvider = { url },
+                    tokenProvider = { token },
+                )
+                val uniqueEventId = "evt_${System.currentTimeMillis()}_${statsEventSeq.incrementAndGet()}_${segment.trackId.hashCode().toUInt()}"
+                val recorded = tracker.recordSegment(
+                    trackId = segment.trackId,
+                    title = segment.title,
+                    artists = segment.artists,
+                    album = segment.album,
+                    genres = segment.genres,
+                    startedAt = segment.startedAt,
+                    listenedMs = segment.listenedMs,
+                    durationMs = segment.durationMs,
+                    completed = segment.completed,
+                    sourceContext = segment.sourceContext,
+                    eventId = uniqueEventId,
+                )
+                _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
+                recorded
+            }
+        } catch (e: Exception) {
+            log("stats record failed: ${e.message}")
+            false
+        } finally {
+            runCatching { client?.close() }
+        }
+    }
+
+    override suspend fun loadStatsSummary(period: PonifyStatsPeriod): PonifyStatsSummary = withContext(Dispatchers.IO) {
+        if (!Files.isRegularFile(dbPath)) return@withContext PonifyStatsSummary(period = period.key)
+        val corePeriod = when (period) {
+            PonifyStatsPeriod.DAYS_7 -> StatsPeriod.DAYS_7
+            PonifyStatsPeriod.DAYS_30 -> StatsPeriod.DAYS_30
+            PonifyStatsPeriod.DAYS_365 -> StatsPeriod.DAYS_365
+            PonifyStatsPeriod.ALL -> StatsPeriod.ALL
+        }
+        runCatching {
+            SqliteSpotikStore(dbPath).use { store ->
+                val tracker = ListeningStatsTracker(store = store)
+                val s = tracker.localSummary(corePeriod)
+                PonifyStatsSummary(
+                    period = s.period,
+                    totalListenedMs = s.totalListenedMs,
+                    totalPlays = s.totalPlays,
+                    topTracks = s.topTracks.map {
+                        PonifyTopTrackStat(it.trackId, it.title, it.artists, it.album, it.plays, it.listenedMs)
+                    },
+                    topArtists = s.topArtists.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+                    topAlbums = s.topAlbums.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+                    topGenres = s.topGenres.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+                    byDevice = s.byDevice.map { PonifyDeviceStats(it.deviceId, it.plays, it.listenedMs) },
+                )
+            }
+        }.getOrElse { PonifyStatsSummary(period = period.key) }
+    }
+
+    override suspend fun flushStatsNow(): Int = withContext(Dispatchers.IO) {
+        if (!Files.isRegularFile(dbPath)) return@withContext 0
+        val url = resolveServerUrl() ?: return@withContext 0
+        val token = readTokenOrNull() ?: return@withContext 0
+        val client = newSpotikHttpClient()
+        try {
+            SqliteSpotikStore(dbPath).use { store ->
+                val tracker = ListeningStatsTracker(
+                    store = store,
+                    api = ListeningStatsApi(client, allowInsecureHttp = allowInsecureFor(url)),
+                    serverUrlProvider = { url },
+                    tokenProvider = { token },
+                )
+                val flushed = tracker.flushPending()
+                _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
+                flushed
+            }
+        } catch (e: Exception) {
+            log("stats flush failed: ${e.message}")
+            0
+        } finally {
+            runCatching { client.close() }
+        }
+    }
+
+    override suspend fun clearStats(includeServer: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        val url = resolveServerUrl()
+        val token = readTokenOrNull()
+        val client = if (includeServer && url != null && token != null) newSpotikHttpClient() else null
+        runCatching {
+            if (Files.isRegularFile(dbPath)) {
+                SqliteSpotikStore(dbPath).use { store ->
+                    val tracker = ListeningStatsTracker(
+                        store = store,
+                        api = client?.let { ListeningStatsApi(it, allowInsecureHttp = allowInsecureFor(url.orEmpty())) },
+                        serverUrlProvider = { url },
+                        tokenProvider = { token },
+                    )
+                    tracker.clearStats(includeServer = includeServer)
+                    _statsPendingCount.value = 0
+                }
+            }
+            Unit
+        }.also {
+            runCatching { client?.close() }
+        }
+    }
+
+    override fun openExternalUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme != "http" && scheme != "https" && scheme != "tg") return false
+        val desktopOk = runCatching {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                Desktop.getDesktop().browse(uri)
+                true
+            } else false
+        }.getOrDefault(false)
+        if (desktopOk) return true
+        return runCatching {
+            ProcessBuilder("xdg-open", trimmed).start()
+            true
+        }.getOrDefault(false)
     }
 }

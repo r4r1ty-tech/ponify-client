@@ -89,6 +89,9 @@ kotlin {
         androidMain.dependencies {
             // Coil's network fetcher over OkHttp, a JVM library; iOS has Ktor's (below).
             implementation(libs.coil.network.okhttp)
+            if (rootProject.findProject(":spotik-core") != null) {
+                implementation(project(":spotik-core"))
+            }
             // The app's OkHttp (5.x), not the older one Coil would bring, under Coil and Ktor's engine;
             // DataPlatform names its version in the shared cover's User-Agent.
             implementation(libs.okhttp)

@@ -225,8 +225,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -562,14 +564,18 @@ internal fun PonifyNowPlayingScreen(
     spotifyRepo: SpotifyRepository,
     manifestTracks: List<PonifyTrackInfo>,
     onBack: () -> Unit,
+    bridge: PonifyBridge = EmptyPonifyBridge,
+    compactModal: Boolean = false,
 ) {
     val track = state.currentTrack
     val colors = MaterialTheme.colorScheme
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var showConnect by remember { mutableStateOf(false) }
+    val insetMod = if (compactModal) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier
     if (track == null) {
         Surface(modifier = Modifier.fillMaxSize(), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-            Column(Modifier.fillMaxSize().padding(20.dp)) {
+            Column(Modifier.fillMaxSize().then(insetMod).padding(20.dp)) {
                 FilledIconButton(onClick = onBack, colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.surfaceContainerHigh, contentColor = colors.onSurface)) {
                     Icon(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.ponify_collapse))
                 }
@@ -584,7 +590,7 @@ internal fun PonifyNowPlayingScreen(
         val position = state.positionMs.coerceIn(0L, duration)
         val isFav = track.id?.let { spotifyRepo.isLocalFavorite(it) } == true
         val isLocal = track.id?.let { id -> spotifyRepo.localTracks.any { it.id == id } } == true
-        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(insetMod).padding(horizontal = 24.dp, vertical = 16.dp)) {
             val density = LocalDensity.current
             val widthDp = with(density) { constraints.maxWidth.toDp().value }
             val heightDp = with(density) { constraints.maxHeight.toDp().value }
@@ -723,6 +729,9 @@ internal fun PonifyNowPlayingScreen(
                             )
                         }
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        PonifyConnectButton(bridge = bridge, onClick = { showConnect = true })
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val actionPadding = PaddingValues(horizontal = 8.dp)
                         FilledTonalButton(
@@ -848,6 +857,12 @@ internal fun PonifyNowPlayingScreen(
         manifestTracks = manifestTracks,
         onDismiss = { showLyrics = false },
     )
+    if (showConnect) {
+        PonifyConnectSheet(
+            bridge = bridge,
+            onDismiss = { showConnect = false },
+        )
+    }
     }
 }
 

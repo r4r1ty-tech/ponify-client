@@ -130,6 +130,11 @@ class SpotikUiLogicTest {
     @Test
     fun layoutBreakpointsSwitchRailAndNowPlayingTwoPane() {
         // Half-width window on 1440–1472 logical output uses the bottom bar.
+        assertTrue(ponifyIsCompactPhone(360f))
+        assertTrue(ponifyIsCompactPhone(412f))
+        assertTrue(ponifyIsCompactPhone(599f))
+        assertFalse(ponifyIsCompactPhone(600f))
+        assertFalse(ponifyIsCompactPhone(860f))
         assertFalse(ponifyShellUsesRail(640f))
         assertFalse(ponifyShellUsesRail(720f))
         assertFalse(ponifyShellUsesRail(820f))
@@ -317,5 +322,19 @@ class SpotikUiLogicTest {
         assertTrue("?<скрыто>" in clean)
         assertTrue(clean.length <= 320)
         assertEquals(null, sanitizePonifyDownloadError("  "))
+    }
+
+    @Test
+    fun parsePonifyPairUriExtractsChallengeAndCode() {
+        assertEquals(
+            "chl_abc123" to "ABCD1234",
+            parsePonifyPairUri("ponify://pair?c=chl_abc123&code=abcd1234"),
+        )
+        assertEquals(
+            "chl_xyz" to "99887766",
+            parsePonifyPairUri("https://player.r4r1ty.fun/pair?challenge_id=chl_xyz&pair_code=99887766"),
+        )
+        assertEquals(null, parsePonifyPairUri("ABCD1234"))
+        assertEquals(null, parsePonifyPairUri("ponify://pair?c=only_challenge"))
     }
 }

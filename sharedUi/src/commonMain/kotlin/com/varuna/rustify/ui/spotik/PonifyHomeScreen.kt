@@ -514,6 +514,7 @@ internal fun PonifyHomeScreen(
     player: PlayerController,
     onNavigate: (PonifyRoute) -> Unit,
     onOpenSettings: () -> Unit,
+    showCompactShortcuts: Boolean = false,
 ) {
     val albums = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks)
     val likedCount = status.tracks.count { it.isLiked }
@@ -534,7 +535,17 @@ internal fun PonifyHomeScreen(
     Column(Modifier.fillMaxSize()) {
         PonifyTopBar(
             title = stringResource(Res.string.ponify_home),
-            actions = { IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings)) } },
+            actions = {
+                if (showCompactShortcuts) {
+                    IconButton(onClick = { onNavigate(PonifyRoute.Search) }) {
+                        Icon(Icons.Rounded.Search, stringResource(Res.string.ponify_search))
+                    }
+                    IconButton(onClick = { onNavigate(PonifyRoute.Library) }) {
+                        Icon(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_library_title))
+                    }
+                }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings)) }
+            },
         )
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWideHero = maxWidth >= 720.dp

@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.spotik
 
+import com.varuna.rustify.player.PlayerController
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** User preference for download quality policy. */
@@ -70,6 +72,8 @@ data class PonifyTrackInfo(
     val isrc: String? = null,
     /** Available manifest sources/formats (`source` + `alt_sources`). */
     val sources: List<PonifyTrackSource> = emptyList(),
+    /** Optional genre tags synced from manifest/tags for listening statistics. */
+    val genres: List<String> = emptyList(),
 )
 
 data class PonifyAlbumInfo(
@@ -150,7 +154,149 @@ data class PonifyDownloadProgress(
     }
 }
 
-/** Desktop sync bridge over spotik-core; Android/iOS/web have no Linux core bridge. */
+// --- Auth models (commonMain-safe mirrors of spotik-core PonifyAuthApi DTOs) ---
+
+data class PonifyAuthTelegramStart(
+    val challengeId: String,
+    val pollToken: String,
+    val botUsername: String,
+    val deepLink: String,
+    val expiresAt: String,
+)
+
+data class PonifyAuthPairStart(
+    val challengeId: String,
+    val pollToken: String,
+    val pairCode: String,
+    val qrUri: String,
+    val expiresAt: String,
+)
+
+data class PonifyAuthPollResult(
+    val status: String,
+    val deviceToken: String? = null,
+    val deviceId: String? = null,
+    val userId: String? = null,
+    val expiresAt: String? = null,
+)
+
+data class PonifyLinkedDevice(
+    val deviceId: String,
+    val deviceName: String,
+    val platform: String,
+    val createdBy: String,
+    val createdAt: String,
+    val lastSeenAt: String? = null,
+    val revoked: Boolean = false,
+    val current: Boolean = false,
+)
+
+// --- Ponify Connect models ---
+
+data class PonifyConnectPlaybackState(
+    val trackId: String? = null,
+    val title: String? = null,
+    val artists: List<String> = emptyList(),
+    val album: String? = null,
+    val artworkUrl: String? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long? = null,
+    val isPlaying: Boolean = false,
+    val volume: Double? = null,
+    val shuffle: Boolean? = null,
+    val repeatMode: String? = null,
+    val queueTrackIds: List<String> = emptyList(),
+    val queueIndex: Int? = null,
+    val updatedAt: String? = null,
+)
+
+data class PonifyConnectDevice(
+    val deviceId: String,
+    val deviceName: String = "",
+    val platform: String = "unknown",
+    val status: String = "offline",
+    val isActive: Boolean = false,
+    val current: Boolean = false,
+    val lastSeenAt: String? = null,
+    val playbackState: PonifyConnectPlaybackState? = null,
+)
+
+data class PonifyMissingTrackPrompt(
+    val trackId: String,
+    val title: String,
+    val deviceName: String,
+    val deviceId: String? = null,
+    val skippedToTrackId: String? = null,
+    val skippedToTitle: String? = null,
+    val fromRemote: Boolean = false,
+)
+
+enum class PonifyPushStatus {
+    UNAVAILABLE,
+    IDLE,
+    REGISTERED,
+    ERROR,
+}
+
+// --- Listening stats models ---
+
+enum class PonifyStatsPeriod(val key: String) {
+    DAYS_7("7d"),
+    DAYS_30("30d"),
+    DAYS_365("365d"),
+    ALL("all"),
+}
+
+data class PonifyListeningSegment(
+    val trackId: String,
+    val title: String? = null,
+    val artists: List<String> = emptyList(),
+    val album: String? = null,
+    val genres: List<String> = emptyList(),
+    val startedAt: String? = null,
+    val listenedMs: Long,
+    val durationMs: Long? = null,
+    val completed: Boolean = false,
+    val sourceContext: String? = null,
+)
+
+data class PonifyTopTrackStat(
+    val trackId: String,
+    val title: String = "",
+    val artists: List<String> = emptyList(),
+    val album: String = "",
+    val plays: Long,
+    val listenedMs: Long,
+)
+
+data class PonifyTopNameStat(
+    val name: String,
+    val plays: Long,
+    val listenedMs: Long,
+)
+
+data class PonifyDeviceStats(
+    val deviceId: String,
+    val plays: Long,
+    val listenedMs: Long,
+)
+
+data class PonifyStatsSummary(
+    val period: String,
+    val totalListenedMs: Long = 0L,
+    val totalPlays: Long = 0L,
+    val topTracks: List<PonifyTopTrackStat> = emptyList(),
+    val topArtists: List<PonifyTopNameStat> = emptyList(),
+    val topAlbums: List<PonifyTopNameStat> = emptyList(),
+    val topGenres: List<PonifyTopNameStat> = emptyList(),
+    val byDevice: List<PonifyDeviceStats> = emptyList(),
+)
+
+/**
+ * Sync, Auth, Ponify Connect, and Listening Stats bridge.
+ * Implemented by `DesktopPonifyBridge` (desktopMain) and `AndroidPonifyBridge` (androidMain);
+ * iOS/web keep [EmptyPonifyBridge].
+ */
 interface PonifyBridge {
     suspend fun load(): PonifySyncStatus
     /** Returns `null` on success or a typed error message. */
@@ -186,11 +332,126 @@ interface PonifyBridge {
     suspend fun lyricsForPath(localPath: String?): PonifyLyrics = PonifyLyrics()
     /** Lyrics by manifest track id and/or local path (works for manifest tracks without a file). */
     suspend fun lyricsForTrack(trackId: String?, localPath: String? = null): PonifyLyrics = lyricsForPath(localPath)
+
+    // --- Auth (Telegram + QR pairing + Device management) ---
+    suspend fun startTelegramAuth(
+        serverUrl: String,
+        deviceId: String,
+        deviceName: String,
+        platform: String,
+    ): Result<PonifyAuthTelegramStart> = Result.failure(UnsupportedOperationException("auth unavailable"))
+
+    suspend fun startPairAuth(
+        serverUrl: String,
+        deviceId: String,
+        deviceName: String,
+        platform: String,
+    ): Result<PonifyAuthPairStart> = Result.failure(UnsupportedOperationException("auth unavailable"))
+
+    suspend fun approvePairAuth(
+        serverUrl: String,
+        challengeId: String,
+        pairCode: String,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("auth unavailable"))
+
+    suspend fun pollAuth(
+        serverUrl: String,
+        challengeId: String,
+        pollToken: String,
+    ): Result<PonifyAuthPollResult> = Result.failure(UnsupportedOperationException("auth unavailable"))
+
+    suspend fun listLinkedDevices(): Result<List<PonifyLinkedDevice>> =
+        Result.failure(UnsupportedOperationException("auth unavailable"))
+
+    suspend fun revokeLinkedDevice(deviceId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("auth unavailable"))
+
+    suspend fun completeAuthLogin(
+        serverUrl: String,
+        deviceId: String,
+        token: String,
+    ): PonifyMessage? {
+        val cfgErr = saveConfig(serverUrl, deviceId)
+        if (cfgErr != null) return cfgErr
+        return saveToken(token)
+    }
+
+    // --- Ponify Connect ---
+    val connectDevices: StateFlow<List<PonifyConnectDevice>>
+        get() = EmptyPonifyBridge.connectDevices
+
+    val activeConnectDeviceId: StateFlow<String?>
+        get() = EmptyPonifyBridge.activeConnectDeviceId
+
+    val remotePlaybackState: StateFlow<PonifyConnectPlaybackState?>
+        get() = EmptyPonifyBridge.remotePlaybackState
+
+    val missingTrackPrompt: StateFlow<PonifyMissingTrackPrompt?>
+        get() = EmptyPonifyBridge.missingTrackPrompt
+
+    val unifiedPushStatus: StateFlow<PonifyPushStatus>
+        get() = EmptyPonifyBridge.unifiedPushStatus
+
+    fun startConnectSession(playerController: PlayerController) {}
+    fun stopConnectSession() {}
+    /** Updates the cached local library snapshot so Connect resolves tracks outside the active queue. */
+    fun updateLocalLibrary(tracks: List<com.varuna.rustify.bridge.FullTrack>) {}
+    suspend fun refreshConnectDevices(): Result<List<PonifyConnectDevice>> =
+        Result.failure(UnsupportedOperationException("connect unavailable"))
+
+    suspend fun transferPlaybackTo(targetDeviceId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("connect unavailable"))
+
+    suspend fun sendRemoteCommand(
+        targetDeviceId: String,
+        type: String,
+        payloadJson: String? = null,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("connect unavailable"))
+
+    suspend fun requestDownloadMissingTrack(prompt: PonifyMissingTrackPrompt): PonifyMessage =
+        downloadTrack(prompt.trackId)
+
+    fun dismissMissingTrackPrompt() {}
+
+    // --- Listening Stats ---
+    val statsEnabled: StateFlow<Boolean>
+        get() = EmptyPonifyBridge.statsEnabled
+
+    val statsPendingCount: StateFlow<Int>
+        get() = EmptyPonifyBridge.statsPendingCount
+
+    suspend fun setStatsEnabled(enabled: Boolean) {}
+    suspend fun recordListeningSegment(segment: PonifyListeningSegment): Boolean = false
+    suspend fun loadStatsSummary(period: PonifyStatsPeriod = PonifyStatsPeriod.DAYS_30): PonifyStatsSummary =
+        PonifyStatsSummary(period = period.key)
+
+    suspend fun flushStatsNow(): Int = 0
+    suspend fun clearStats(includeServer: Boolean = false): Result<Unit> = Result.success(Unit)
+
+    // --- Platform hooks ---
+    fun openExternalUrl(url: String): Boolean = false
 }
 
 object EmptyPonifyBridge : PonifyBridge {
     private val empty = PonifySyncStatus()
     private val unavailable = PonifyMessage(PonifyMessageCode.BRIDGE_UNAVAILABLE)
+    override val downloadProgress: StateFlow<PonifyDownloadProgress> =
+        MutableStateFlow(PonifyDownloadProgress())
+    override val connectDevices: StateFlow<List<PonifyConnectDevice>> =
+        MutableStateFlow(emptyList())
+    override val activeConnectDeviceId: StateFlow<String?> =
+        MutableStateFlow(null)
+    override val remotePlaybackState: StateFlow<PonifyConnectPlaybackState?> =
+        MutableStateFlow(null)
+    override val missingTrackPrompt: StateFlow<PonifyMissingTrackPrompt?> =
+        MutableStateFlow(null)
+    override val unifiedPushStatus: StateFlow<PonifyPushStatus> =
+        MutableStateFlow(PonifyPushStatus.UNAVAILABLE)
+    override val statsEnabled: StateFlow<Boolean> =
+        MutableStateFlow(false)
+    override val statsPendingCount: StateFlow<Int> =
+        MutableStateFlow(0)
+
     override suspend fun load(): PonifySyncStatus = empty
     override suspend fun saveConfig(serverUrl: String, deviceId: String): PonifyMessage = unavailable
     override suspend fun saveToken(token: String): PonifyMessage = unavailable
@@ -201,8 +462,6 @@ object EmptyPonifyBridge : PonifyBridge {
     override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage = unavailable
     override suspend fun downloadTrack(trackId: String, writeM3u: Boolean, quality: PonifyDownloadQuality): PonifyMessage = unavailable
     override suspend fun updateWanted(trackId: String, action: String): PonifyMessage = unavailable
-    override val downloadProgress: StateFlow<PonifyDownloadProgress> =
-        kotlinx.coroutines.flow.MutableStateFlow(PonifyDownloadProgress())
     override fun cancelDownload(): Boolean = false
     override suspend fun lyricsForPath(localPath: String?): PonifyLyrics = PonifyLyrics()
     override suspend fun lyricsForTrack(trackId: String?, localPath: String?): PonifyLyrics = PonifyLyrics()

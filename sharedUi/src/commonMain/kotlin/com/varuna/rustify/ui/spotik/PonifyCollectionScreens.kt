@@ -604,15 +604,18 @@ internal fun PonifyLibraryScreen(
             PonifyFilter.ALBUMS -> if (albums.isEmpty()) {
                 PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_no_albums_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.weight(1f))
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 190.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    gridItems(albums, key = { it.key }) { album ->
-                        PonifyAlbumGridCard(album, onClick = { onOpenLocalAlbum(album.key) }, modifier = Modifier.fillMaxWidth())
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    val cols = if (maxWidth < 600.dp) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 190.dp)
+                    LazyVerticalGrid(
+                        columns = cols,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        gridItems(albums, key = { it.key }) { album ->
+                            PonifyAlbumGridCard(album, onClick = { onOpenLocalAlbum(album.key) }, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
@@ -803,13 +806,15 @@ internal fun PonifyAlbumsScreen(
             if (albums.isEmpty()) {
                 PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_no_albums_title), stringResource(Res.string.ponify_no_albums_body), Modifier.weight(1f))
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 190.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    val cols = if (maxWidth < 600.dp) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 190.dp)
+                    LazyVerticalGrid(
+                        columns = cols,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
                     gridItems(albums, key = { it.key }) { a ->
                         val interactionSource = remember { MutableInteractionSource() }
                         val coverTrack = status.tracks.firstOrNull { it.albumKey == a.key && it.onDevice }?.let { localFor(it, localTracks) }
@@ -880,6 +885,7 @@ internal fun PonifyAlbumsScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

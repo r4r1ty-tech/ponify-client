@@ -1,0 +1,269 @@
+package com.varuna.rustify.ui.spotik
+
+import com.varuna.rustify.bridge.FullTrack
+import com.varuna.rustify.bridge.LyricsResult
+import com.varuna.rustify.bridge.SimpleArtist
+import com.varuna.rustify.player.AbRepeat
+import com.varuna.rustify.player.AudioPlayerState
+import com.varuna.rustify.player.PlaybackContext
+import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.player.PlayerFeature
+import com.varuna.rustify.player.SavedQueues
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private class FakePlayerController(initialQueue: List<FullTrack> = emptyList()) : PlayerController {
+    override val state = MutableStateFlow(AudioPlayerState(queue = initialQueue))
+    override val preloadedLyrics: StateFlow<LyricsResult?> = MutableStateFlow(null)
+    override val preloadedLyricsTrackId: String? = null
+    override val resumedAt: StateFlow<Pair<String, Long>?> = MutableStateFlow(null)
+    override val abRepeat: StateFlow<AbRepeat> = MutableStateFlow(AbRepeat())
+    override val savedQueues: StateFlow<List<SavedQueues.SavedQueue>> = MutableStateFlow(emptyList())
+    override val activeSavedQueue: StateFlow<String?> = MutableStateFlow(null)
+    override val sleepTracks: StateFlow<Int> = MutableStateFlow(0)
+    override val sleepTimer: StateFlow<Long?> = MutableStateFlow(null)
+    override val isWebPlayerMode: Boolean = false
+
+    val calls = ArrayList<String>()
+    var lastLoadedIds: List<String> = emptyList()
+    var lastLoadedIndex: Int = -1
+    var lastStartPosMs: Long = -1L
+
+    override fun can(feature: PlayerFeature): Boolean = false
+    override fun loadPlaylist(
+        tracks: List<FullTrack>,
+        initialIndex: Int,
+        keepShuffle: Boolean,
+        context: PlaybackContext?,
+        startPositionMs: Long,
+    ) {
+        calls += "loadPlaylist:$initialIndex:$startPositionMs"
+        lastLoadedIds = tracks.mapNotNull { it.id }
+        lastLoadedIndex = initialIndex
+        lastStartPosMs = startPositionMs
+        state.value = state.value.copy(
+            queue = tracks,
+            currentTrack = tracks.getOrNull(initialIndex),
+            isPlaying = true,
+            positionMs = startPositionMs,
+        )
+    }
+
+    override fun loadAndPlay(track: FullTrack) { calls += "loadAndPlay:${track.id}" }
+    override fun shufflePlay(tracks: List<FullTrack>, context: PlaybackContext?) {}
+    override fun playPreview(track: FullTrack, youtubeVideoId: String) {}
+    override fun playSample(track: FullTrack, startMs: Long) {}
+    override fun endSample() {}
+    override fun playSpecificTrackInQueue(trackId: String, youtubeId: String?, queueIndex: Int?) {}
+    override fun retryCurrentTrack(youtubeId: String?, fallbackTrackId: String?, isAutoRetry: Boolean) {}
+    override fun play() { calls += "play" }
+    override fun pause(immediate: Boolean) { calls += "pause:$immediate"; state.value = state.value.copy(isPlaying = false) }
+    override fun togglePlayPause() { calls += "toggle" }
+    override fun seekTo(positionMs: Long) { calls += "seek:$positionMs" }
+    override fun skipToNext() { calls += "next" }
+    override fun skipToPrevious() { calls += "prev" }
+    override fun cyclePlaybackMode() { calls += "cycleMode" }
+    override fun toggleShuffle() { calls += "shuffle" }
+    override fun cycleRepeatMode() { calls += "repeat" }
+    override fun applyPlaybackSpeed() {}
+    override fun currentQueuePosition(st: AudioPlayerState): Int = 0
+    override fun enqueue(track: FullTrack) {}
+    override fun enqueueAll(tracks: List<FullTrack>) {}
+    override fun moveQueueItem(fromIndex: Int, toIndex: Int) {}
+    override fun removeFromQueue(index: Int) {}
+    override fun undoRemoval() {}
+    override fun removeCachedStreamUrl(trackId: String) {}
+    override fun replaceQueuePreservingCurrent(tracks: List<FullTrack>, keepPlayingId: String?, playOrder: List<FullTrack>?) {}
+    override fun replaceAutoQueueAfterCurrent(tracks: List<FullTrack>) {}
+    override fun chooseRecording(trackId: String, youtubeId: String) {}
+    override fun clearRecording(trackId: String) {}
+    override fun startOver() {}
+    override fun dismissResumed() {}
+    override fun pressAbRepeat() {}
+    override fun refreshSavedQueues() {}
+    override fun saveQueueAs(name: String, defaultPrefix: String) {}
+    override fun switchToSavedQueue(name: String) {}
+    override fun deleteSavedQueue(name: String) {}
+    override fun setSleepTimer(minutes: Int) {}
+    override fun setSleepAfterTracks(songs: Int) {}
+    override fun switchToVideoStream(videoUrl: String, audioUrl: String?) {}
+    override fun switchToAudioStream() {}
+    override fun setWebPlayerMode(enabled: Boolean) {}
+    override fun saveNow() {}
+}
+
+class PonifyConnectControllerTest {
+    private fun fullTrack(id: String, name: String, artist: String = "Artist") = FullTrack(
+        id = id,
+        name = name,
+        artists = listOf(SimpleArtist(name = artist)),
+        durationMs = 180_000,
+    )
+
+    private fun manifestTrack(id: String, title: String, onDevice: Boolean, artist: String = "Artist") = PonifyTrackInfo(
+        id = id,
+        title = title,
+        artists = listOf(artist),
+        album = "Album",
+        albumKey = "$artist|Album",
+        addedAt = null,
+        topRank = null,
+        contexts = emptyList(),
+        relPath = "$id.flac",
+        localPath = if (onDevice) "/music/$id.flac" else null,
+        durationMs = 180_000,
+        onDevice = onDevice,
+        isLiked = false,
+    )
+
+    @Test
+    fun transferPresentTrackPlaysAtRequestedPosition() = runBlocking {
+        val local = listOf(fullTrack("t1", "Song 1"), fullTrack("t2", "Song 2"))
+        val manifest = listOf(manifestTrack("t1", "Song 1", true), manifestTrack("t2", "Song 2", true))
+        val reported = ArrayList<Triple<String, String, String?>>()
+        var prompt: PonifyMissingTrackPrompt? = null
+        val player = FakePlayerController(local)
+        val controller = PonifyConnectController(
+            localDeviceName = { "Linux PC" },
+            localDeviceId = { "linux-1" },
+            manifestTracksProvider = { manifest },
+            localTracksProvider = { local },
+            onReportTrackMissing = { id, title, next -> reported += Triple(id, title, next) },
+            onMissingPrompt = { prompt = it },
+        )
+
+        val res = controller.handleTransfer(
+            PonifyConnectTransferPayload(
+                trackId = "t2",
+                positionMs = 45_000L,
+                isPlaying = true,
+                queueTrackIds = listOf("t1", "t2"),
+                queueIndex = 1,
+            ),
+            player,
+        )
+
+        assertTrue(res is PonifyTransferResolution.PlayTrack)
+        assertEquals(listOf("t1", "t2"), player.lastLoadedIds)
+        assertEquals(1, player.lastLoadedIndex)
+        assertEquals(45_000L, player.lastStartPosMs)
+        assertTrue(reported.isEmpty())
+        assertNull(prompt)
+    }
+
+    @Test
+    fun transferMissingTrackSkipsToNextLocalReportsAndRaisesPrompt() = runBlocking {
+        val local = listOf(fullTrack("t2", "Song 2"))
+        val manifest = listOf(
+            manifestTrack("t1", "Missing Song", onDevice = false),
+            manifestTrack("t2", "Song 2", onDevice = true),
+        )
+        val reported = ArrayList<Triple<String, String, String?>>()
+        var prompt: PonifyMissingTrackPrompt? = null
+        val player = FakePlayerController(local)
+        val controller = PonifyConnectController(
+            localDeviceName = { "Pixel 9" },
+            localDeviceId = { "android-1" },
+            manifestTracksProvider = { manifest },
+            localTracksProvider = { local },
+            onReportTrackMissing = { id, title, next -> reported += Triple(id, title, next) },
+            onMissingPrompt = { prompt = it },
+        )
+
+        val res = controller.handleTransfer(
+            PonifyConnectTransferPayload(
+                trackId = "t1",
+                positionMs = 12_000L,
+                isPlaying = true,
+                queueTrackIds = listOf("t1", "t2"),
+                queueIndex = 0,
+            ),
+            player,
+        )
+
+        assertTrue(res is PonifyTransferResolution.MissingAndSkipped)
+        assertEquals(listOf("t2"), player.lastLoadedIds)
+        assertEquals(0, player.lastLoadedIndex)
+        assertEquals(listOf(Triple<String, String, String?>("t1", "Missing Song", "t2")), reported)
+        assertNotNull(prompt)
+        assertEquals("t1", prompt.trackId)
+        assertEquals("Missing Song", prompt.title)
+        assertEquals("Pixel 9", prompt.deviceName)
+        assertEquals("t2", prompt.skippedToTrackId)
+        assertFalse(prompt.fromRemote)
+    }
+
+    @Test
+    fun transferMissingTrackWithNoLocalTracksPausesAndReports() = runBlocking {
+        val manifest = listOf(manifestTrack("t1", "Only Missing", onDevice = false))
+        val reported = ArrayList<Triple<String, String, String?>>()
+        var prompt: PonifyMissingTrackPrompt? = null
+        val player = FakePlayerController(emptyList())
+        val controller = PonifyConnectController(
+            localDeviceName = { "Linux PC" },
+            localDeviceId = { "linux-1" },
+            manifestTracksProvider = { manifest },
+            localTracksProvider = { emptyList() },
+            onReportTrackMissing = { id, title, next -> reported += Triple(id, title, next) },
+            onMissingPrompt = { prompt = it },
+        )
+
+        controller.handleTransfer(
+            PonifyConnectTransferPayload(trackId = "t1", queueTrackIds = listOf("t1")),
+            player,
+        )
+
+        assertTrue("pause:true" in player.calls)
+        assertEquals(listOf(Triple<String, String, String?>("t1", "Only Missing", null)), reported)
+        assertNotNull(prompt)
+        assertNull(prompt.skippedToTrackId)
+    }
+
+    @Test
+    fun remoteCommandsAndRemoteMissingEventAreHandled() = runBlocking {
+        val manifest = listOf(manifestTrack("t9", "Remote Missing", onDevice = false))
+        var prompt: PonifyMissingTrackPrompt? = null
+        val player = FakePlayerController(emptyList())
+        val controller = PonifyConnectController(
+            localDeviceName = { "Linux PC" },
+            localDeviceId = { "linux-1" },
+            manifestTracksProvider = { manifest },
+            localTracksProvider = { emptyList() },
+            onReportTrackMissing = { _, _, _ -> },
+            onMissingPrompt = { prompt = it },
+        )
+
+        controller.handleCommand(PonifyConnectCommandPayload("play"), player)
+        controller.handleCommand(PonifyConnectCommandPayload("pause"), player)
+        controller.handleCommand(PonifyConnectCommandPayload("toggle"), player)
+        controller.handleCommand(PonifyConnectCommandPayload("next"), player)
+        controller.handleCommand(PonifyConnectCommandPayload("prev"), player)
+        controller.handleCommand(PonifyConnectCommandPayload("seek", payloadJson = """{"position_ms":12345}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("shuffle"), player)
+        controller.handleCommand(PonifyConnectCommandPayload("repeat"), player)
+
+        assertEquals(
+            listOf("play", "pause:false", "toggle", "next", "prev", "seek:12345", "shuffle", "repeat"),
+            player.calls,
+        )
+
+        controller.handleRemoteTrackMissing(
+            trackId = "t9",
+            title = null,
+            fromDeviceId = "android-1",
+            fromDeviceName = "Phone",
+            skippedToTrackId = "t10",
+        )
+        assertNotNull(prompt)
+        assertTrue(prompt.fromRemote)
+        assertEquals("Remote Missing", prompt.title)
+        assertEquals("Phone", prompt.deviceName)
+    }
+}
