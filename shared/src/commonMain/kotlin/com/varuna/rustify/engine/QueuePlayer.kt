@@ -140,6 +140,19 @@ class QueuePlayer(
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
 
+    private val _shuffle = MutableStateFlow(false)
+    /** Whether the reducer's shuffle flag is on (persisted in `queue_v2.json`). */
+    val shuffle: StateFlow<Boolean> = _shuffle.asStateFlow()
+
+    private val _repeat = MutableStateFlow("off")
+    /** The reducer's repeat mode: `off`, `all` or `one` (persisted in `queue_v2.json`). */
+    val repeat: StateFlow<String> = _repeat.asStateFlow()
+
+    private fun syncPlaybackModes() {
+        _shuffle.value = state.shuffle
+        _repeat.value = state.repeat
+    }
+
     private val _resumedAt = MutableStateFlow<Pair<String, Long>?>(null)
     val resumedAt: StateFlow<Pair<String, Long>?> = _resumedAt.asStateFlow()
 
@@ -294,6 +307,7 @@ class QueuePlayer(
         if (saved.tracks.isEmpty() || saved.state.queue.size != saved.tracks.size) return
         tracks = saved.tracks
         state = saved.state
+        syncPlaybackModes()
         _ui.update { it.copy(queue = tracks, index = state.index, positionMs = state.positionMs) }
     }
 
@@ -773,6 +787,12 @@ class QueuePlayer(
         put("repeat", mode)
     })
 
+    /** Sets only the reducer's shuffle flag; the order is changed by the caller through [editQueue]. */
+    fun setShuffle(on: Boolean) = reduce(buildJsonObject {
+        put("type", "set_shuffle")
+        put("on", on)
+    })
+
     fun shutdown() {
         finishListening(completed = false, errored = false)
         save()
@@ -804,6 +824,7 @@ class QueuePlayer(
         val answer = runReducer(state, action) ?: return
         val allowed = if (moving && answer.plays) allowedFrom(state.index, answer.state.index) ?: return else answer.state.index
         state = answer.state.copy(index = allowed)
+        syncPlaybackModes()
         _ui.update { it.copy(index = state.index) }
         for (effect in answer.effects) {
             when (effect["type"]?.jsonPrimitive?.content) {

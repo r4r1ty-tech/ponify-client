@@ -215,6 +215,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -281,6 +282,7 @@ import com.varuna.rustify.bridge.SpotifyRepository
 import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.player.AudioPlayerState
 import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.player.RepeatMode
 import com.varuna.rustify.ui.AppServices
 import com.varuna.rustify.ui.AppShell
 import com.varuna.rustify.ui.LocalAppPlatform
@@ -463,7 +465,7 @@ fun PonifyShell(
             val wantedName = ponifyDebugEnv("PONIFY_UI_TRACK").orEmpty()
             val chosen = localTracks.firstOrNull { wantedName.isNotBlank() && it.name.contains(wantedName, ignoreCase = true) }
                 ?: localTracks.first()
-            player.loadPlaylist(listOf(chosen), 0)
+            player.loadPlaylist(localTracks, localTracks.indexOf(chosen).coerceAtLeast(0))
         }
     }
 
@@ -1852,7 +1854,20 @@ private fun PonifyNowPlayingScreen(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                        IconButton(onClick = { player.togglePlayPause() }) { Icon(Icons.Rounded.Shuffle, stringResource(Res.string.ponify_shuffle), tint = if (state.isShuffle) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f)) }
+                        val shuffleActive = state.isShuffle
+                        IconButton(
+                            onClick = { player.toggleShuffle() },
+                            modifier = Modifier.background(
+                                if (shuffleActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
+                                CircleShape,
+                            ),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Shuffle,
+                                stringResource(Res.string.ponify_shuffle),
+                                tint = if (shuffleActive) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
                         FilledIconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(56.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)) {
                             Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(30.dp))
                         }
@@ -1866,7 +1881,21 @@ private fun PonifyNowPlayingScreen(
                         FilledIconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(56.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)) {
                             Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(30.dp))
                         }
-                        IconButton(onClick = { player.cyclePlaybackMode() }) { Icon(Icons.Rounded.Repeat, stringResource(Res.string.ponify_repeat), tint = if (state.isRepeat) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f)) }
+                        val repeatMode = state.repeatMode
+                        val repeatActive = repeatMode != RepeatMode.OFF
+                        IconButton(
+                            onClick = { player.cycleRepeatMode() },
+                            modifier = Modifier.background(
+                                if (repeatActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
+                                CircleShape,
+                            ),
+                        ) {
+                            Icon(
+                                if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                stringResource(Res.string.ponify_repeat),
+                                tint = if (repeatActive) colors.primary else colors.onPrimaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(

@@ -76,7 +76,14 @@ interface PlayerController {
     fun seekTo(positionMs: Long)
     fun skipToNext()
     fun skipToPrevious()
+    /** Legacy combined OFF → shuffle → repeat-one → OFF button (upstream screens/MCP). */
     fun cyclePlaybackMode()
+
+    /** Shuffle on/off without changing the repeat mode. Platforms without a split control fall back to [cyclePlaybackMode]. */
+    fun toggleShuffle() = cyclePlaybackMode()
+
+    /** Repeat OFF → ALL → ONE → OFF without changing shuffle. Falls back to [cyclePlaybackMode] on old platforms. */
+    fun cycleRepeatMode() = cyclePlaybackMode()
     fun applyPlaybackSpeed()
     fun currentQueuePosition(st: AudioPlayerState): Int
 

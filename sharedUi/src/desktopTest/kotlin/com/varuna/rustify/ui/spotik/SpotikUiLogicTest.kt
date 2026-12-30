@@ -2,6 +2,8 @@ package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.Screen
 import com.varuna.rustify.platform.MemoryStore
+import com.varuna.rustify.player.RepeatMode
+import com.varuna.rustify.player.toggledShuffle
 import com.varuna.rustify.ui.theme.Look
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,5 +96,22 @@ class SpotikUiLogicTest {
         Look.setBlack(prefs, false)
         Look.setMode(prefs, Look.ThemeMode.LIGHT)
         assertFalse(Look.dark)
+    }
+
+    @Test
+    fun playbackModeButtonsCycleIndependentlyAndNeverEnableShuffleFromRepeat() {
+        // Repeat button: OFF -> ALL -> ONE -> OFF, and the cycle never yields shuffle.
+        assertEquals(RepeatMode.ALL, RepeatMode.OFF.next())
+        assertEquals(RepeatMode.ONE, RepeatMode.ALL.next())
+        assertEquals(RepeatMode.OFF, RepeatMode.ONE.next())
+        assertEquals("off", RepeatMode.OFF.wire())
+        assertEquals("all", RepeatMode.ALL.wire())
+        assertEquals("one", RepeatMode.ONE.wire())
+        assertEquals(RepeatMode.ALL, RepeatMode.fromWire("all"))
+        assertEquals(RepeatMode.ONE, RepeatMode.fromWire("one"))
+        assertEquals(RepeatMode.OFF, RepeatMode.fromWire("off"))
+        // Shuffle button: pure on/off toggle independent of repeat.
+        assertTrue(toggledShuffle(false))
+        assertFalse(toggledShuffle(true))
     }
 }

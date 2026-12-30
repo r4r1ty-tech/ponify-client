@@ -61,11 +61,6 @@ class EnginePlayerController(
     /** Asks the system which output that is; [output] follows. */
     private val refreshOutput: suspend () -> Unit = {},
 ) : PlayerController {
-    /** Off, shuffle, repeat one: the phone's single button cycles through them in that order. */
-    private enum class Mode { OFF, SHUFFLE, REPEAT }
-
-    private val mode = MutableStateFlow(Mode.OFF)
-
     private data class CastUiOverride(
         val isPlaying: Boolean = false,
         val isBuffering: Boolean = false,
@@ -79,10 +74,15 @@ class EnginePlayerController(
     private val _castOverride = MutableStateFlow<CastUiOverride?>(null)
 
     override val state: StateFlow<AudioPlayerState> =
-        combine(player.ui, mode, _castOverride) { ui, m, cast -> ui.toState(m, cast) }
-            .stateIn(scope, SharingStarted.Eagerly, player.ui.value.toState(mode.value, null))
+        combine(player.ui, player.shuffle, player.repeat, _castOverride) { ui, shuffle, repeat, cast ->
+            ui.toState(shuffle, repeat, cast)
+        }.stateIn(
+            scope,
+            SharingStarted.Eagerly,
+            player.ui.value.toState(player.shuffle.value, player.repeat.value, null),
+        )
 
-    private fun PlayerUi.toState(m: Mode, cast: CastUiOverride?) = AudioPlayerState(
+    private fun PlayerUi.toState(shuffle: Boolean, repeat: String, cast: CastUiOverride?) = AudioPlayerState(
         currentTrack = cast?.currentTrack ?: current,
         isPlaying = cast?.isPlaying ?: playing,
         isBuffering = cast?.isBuffering ?: loading,
@@ -90,8 +90,9 @@ class EnginePlayerController(
         errorMessage = cast?.errorMessage ?: error.orEmpty(),
         queue = queue,
         originalQueue = beforeShuffle ?: queue,
-        isShuffle = m == Mode.SHUFFLE,
-        isRepeat = m == Mode.REPEAT,
+        isShuffle = shuffle,
+        isRepeat = repeat != "off",
+        repeatMode = RepeatMode.fromWire(repeat),
         positionMs = cast?.positionMs ?: positionMs,
         durationMs = (cast?.currentTrack ?: current)?.durationMs?.toLong() ?: durationMs ?: 0L,
     )
@@ -115,12 +116,18 @@ class EnginePlayerController(
         queueContext = context
         // For the library's «Recent» order.
         context?.let { RecentContexts.touch(platform.prefs(), it.id) }
+        val wasShuffled = player.shuffle.value
         forgetShuffle()
         player.playAll(tracks, initialIndex, startPositionMs)
         // Choosing a song from a list plays that list in its order, as on the phone: the opposite
         // of asking for a random one. Only [shufflePlay] keeps it.
-        if (mode.value == Mode.SHUFFLE) {
-            if (keepShuffle) shuffleRest() else mode.value = Mode.OFF
+        if (wasShuffled) {
+            if (keepShuffle) {
+                shuffleRest()
+                player.setShuffle(true)
+            } else {
+                player.setShuffle(false)
+            }
         }
     }
 
@@ -130,10 +137,9 @@ class EnginePlayerController(
         queueContext = context
         context?.let { RecentContexts.touch(platform.prefs(), it.id) }
         forgetShuffle()
-        if (mode.value == Mode.REPEAT) player.setRepeat("off")
         player.playAll(inShuffledOrder(tracks, current = null), 0)
         beforeShuffle = tracks
-        mode.value = Mode.SHUFFLE
+        player.setShuffle(true)
     }
 
     // An audition of one recording, as the phone's (AudioPlayerService.playPreview): that video, out
@@ -292,26 +298,40 @@ class EnginePlayerController(
         player.editQueue(listOf(current) + rest, 0)
     }
 
+    /** Shuffle on/off, leaving repeat untouched; the core persists the flag in `queue_v2.json`. */
+    override fun toggleShuffle() {
+        if (!toggledShuffle(player.shuffle.value)) {
+            // Turning off: put the order from before shuffling back, at the song playing, if known.
+            val ui = player.ui.value
+            val current = ui.current
+            val original = beforeShuffle
+            val at = if (original != null && current != null) {
+                original.indexOfFirst { it === current || (current.id != null && it.id == current.id) }
+            } else -1
+            if (original != null && at >= 0) player.editQueue(original, at)
+            forgetShuffle()
+            player.setShuffle(false)
+        } else {
+            if (player.ui.value.current != null) shuffleRest()
+            player.setShuffle(true)
+        }
+    }
+
+    /** Repeat OFF → ALL → ONE → OFF, leaving shuffle untouched; persisted in `queue_v2.json`. */
+    override fun cycleRepeatMode() {
+        val next = RepeatMode.fromWire(player.repeat.value).next()
+        player.setRepeat(next.wire())
+    }
+
+    /** Legacy combined button kept for upstream screens and MCP: OFF → shuffle → repeat-one → OFF. */
     override fun cyclePlaybackMode() {
-        when (mode.value) {
-            Mode.OFF -> {
-                shuffleRest()
-                mode.value = Mode.SHUFFLE
+        when {
+            !player.shuffle.value && player.repeat.value == "off" -> toggleShuffle()
+            player.shuffle.value -> {
+                toggleShuffle()
+                player.setRepeat(RepeatMode.ONE.wire())
             }
-            Mode.SHUFFLE -> {
-                // Back to the order it had, at the song playing, unless the queue changed since.
-                val ui = player.ui.value
-                val original = beforeShuffle
-                val at = original?.indexOfFirst { it === ui.current } ?: -1
-                if (original != null && at >= 0) player.editQueue(original, at)
-                forgetShuffle()
-                player.setRepeat("one")
-                mode.value = Mode.REPEAT
-            }
-            Mode.REPEAT -> {
-                player.setRepeat("off")
-                mode.value = Mode.OFF
-            }
+            else -> player.setRepeat(RepeatMode.OFF.wire())
         }
     }
 
@@ -391,10 +411,10 @@ class EnginePlayerController(
         player.editQueue(order, at)
         if (playOrder == null) {
             forgetShuffle()
+            player.setShuffle(false)
         } else {
-            if (mode.value == Mode.REPEAT) player.setRepeat("off")
             beforeShuffle = tracks
-            mode.value = Mode.SHUFFLE
+            player.setShuffle(true)
         }
     }
 

@@ -23,6 +23,37 @@ data class PlaybackContext(
     }
 }
 
+/** Repeat mode stored in `queue_v2.json` (`off` / `all` / `one`). */
+enum class RepeatMode {
+    OFF,
+    ALL,
+    ONE;
+
+    /** The Repeat button cycles OFF → ALL → ONE → OFF, never touching shuffle. */
+    fun next(): RepeatMode = when (this) {
+        OFF -> ALL
+        ALL -> ONE
+        ONE -> OFF
+    }
+
+    fun wire(): String = when (this) {
+        OFF -> "off"
+        ALL -> "all"
+        ONE -> "one"
+    }
+
+    companion object {
+        fun fromWire(value: String?): RepeatMode = when (value) {
+            "all" -> ALL
+            "one" -> ONE
+            else -> OFF
+        }
+    }
+}
+
+/** The Shuffle button toggles shuffle on/off independently of repeat. */
+fun toggledShuffle(enabled: Boolean): Boolean = !enabled
+
 data class AudioPlayerState(
     val currentTrack: FullTrack? = null,
     val isPlaying: Boolean = false,
@@ -33,6 +64,8 @@ data class AudioPlayerState(
     val originalQueue: List<FullTrack> = emptyList(),
     val isShuffle: Boolean = false,
     val isRepeat: Boolean = false,
+    /** Distinct repeat mode for the three-way Repeat button; [isRepeat] stays true for ALL/ONE. */
+    val repeatMode: RepeatMode = RepeatMode.OFF,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val bufferPercent: Int = 0,
