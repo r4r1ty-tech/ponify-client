@@ -2,6 +2,8 @@ package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.Screen
 import com.varuna.rustify.platform.MemoryStore
+import com.varuna.rustify.bridge.LyricLine
+import com.varuna.rustify.bridge.LyricsResult
 import com.varuna.rustify.player.RepeatMode
 import com.varuna.rustify.player.toggledShuffle
 import com.varuna.rustify.ui.theme.Look
@@ -11,12 +13,22 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SpotikUiLogicTest {
-    private fun track(id: String, title: String, liked: Boolean = true, added: String? = null, top: Long? = null, album: String? = null) =
-        PonifyTrackInfo(
-            id = id, title = title, artists = listOf("Artist $id"), album = album, albumKey = album,
-            addedAt = added, topRank = top, contexts = if (liked) listOf("liked") else emptyList(),
-            relPath = null, localPath = null, durationMs = 1000, onDevice = true, isLiked = liked,
-        )
+    private fun track(
+        id: String,
+        title: String,
+        liked: Boolean = true,
+        added: String? = null,
+        top: Long? = null,
+        album: String? = null,
+        artworkUrl: String? = null,
+        artists: List<String> = listOf("Artist $id"),
+        albumKey: String? = album,
+    ) = PonifyTrackInfo(
+        id = id, title = title, artists = artists, album = album, albumKey = albumKey,
+        addedAt = added, topRank = top, contexts = if (liked) listOf("liked") else emptyList(),
+        relPath = null, localPath = null, durationMs = 1000, onDevice = true, isLiked = liked,
+        artworkUrl = artworkUrl,
+    )
 
     @Test
     fun likedFiltersOnlyLikedAndSortsAllModes() {
@@ -143,5 +155,51 @@ class SpotikUiLogicTest {
         assertEquals(PonifyLegacyNav.LOG_VIEWER, ponifyLegacyNavigation(Screen.LogViewer))
         assertEquals(PonifyLegacyNav.BACK, ponifyLegacyNavigation(Screen.Home))
         assertEquals(PonifyLegacyNav.BACK, ponifyLegacyNavigation(Screen.Settings))
+    }
+
+    @Test
+    fun coverFallbackPrefersLocalThenManifestArtwork() {
+        assertEquals("file:///local.jpg", ponifyCoverUrl("file:///local.jpg", "https://cdn.example/remote.jpg"))
+        assertEquals("https://cdn.example/remote.jpg", ponifyCoverUrl(null, "https://cdn.example/remote.jpg"))
+        assertEquals("https://cdn.example/remote.jpg", ponifyCoverUrl("   ", "https://cdn.example/remote.jpg"))
+        assertEquals(null, ponifyCoverUrl(null, null))
+        assertEquals(null, ponifyCoverUrl(" ", " "))
+
+        val tracks = listOf(
+            track("1", "One", artworkUrl = null, artists = listOf("Artist A"), album = "Album A", albumKey = "Artist A|Album A"),
+            track("2", "Two", artworkUrl = "https://cdn.example/two.jpg", artists = listOf("Artist A"), album = "Album A", albumKey = "Artist A|Album A"),
+            track("3", "One", artworkUrl = "https://cdn.example/one-b.jpg", artists = listOf("Artist B"), album = "Album B", albumKey = "Artist B|Album B"),
+        )
+        // Album fallback: first non-null artworkUrl among tracks of the album.
+        assertEquals("https://cdn.example/two.jpg", ponifyAlbumArtworkUrl("Artist A|Album A", tracks))
+        assertEquals("https://cdn.example/one-b.jpg", ponifyAlbumArtworkUrl("Artist B|Album B", tracks))
+        assertEquals(null, ponifyAlbumArtworkUrl("Artist C|Album C", tracks))
+        assertEquals("https://cdn.example/two.jpg", ponifyAlbumArtworkUrl(null, tracks))
+        // Local/queue track fallback: title + artist match, then title alone when artist is unknown.
+        assertEquals("https://cdn.example/two.jpg", ponifyArtworkForLocalTrack("Two", listOf("Artist A"), tracks))
+        assertEquals("https://cdn.example/two.jpg", ponifyArtworkForLocalTrack(" two ", emptyList(), tracks))
+        assertEquals("https://cdn.example/one-b.jpg", ponifyArtworkForLocalTrack("ONE", listOf("Artist B"), tracks))
+        assertEquals("https://cdn.example/one-b.jpg", ponifyArtworkForLocalTrack("One", emptyList(), tracks))
+        // Same title by Artist A has no artwork: do not borrow another artist's cover.
+        assertEquals(null, ponifyArtworkForLocalTrack("One", listOf("Artist A"), tracks))
+        // With a known artist, a missing title+artist match must NOT fall back to a same-title
+        // track by another artist.
+        val onlyB = tracks.filter { it.artists == listOf("Artist B") }
+        assertEquals(null, ponifyArtworkForLocalTrack("One", listOf("Artist A"), onlyB))
+        assertEquals("https://cdn.example/one-b.jpg", ponifyArtworkForLocalTrack("One", listOf("Artist B"), onlyB))
+        assertEquals(null, ponifyArtworkForLocalTrack("Missing", listOf("Artist A"), tracks))
+        assertEquals(null, ponifyArtworkForLocalTrack("  ", listOf("Artist A"), tracks))
+    }
+
+    @Test
+    fun lyricsDialogPrefersLocalEmbeddedThenManifestFromDatabase() {
+        val embedded = LyricsResult(plain = "Встроенный текст")
+        assertEquals("Встроенный текст", ponifyLyricsText(embedded, "Из БД"))
+        val synced = LyricsResult(synced = listOf(LyricLine(1000, "Строка 1"), LyricLine(2000, "Строка 2")))
+        assertEquals("Строка 1\nСтрока 2", ponifyLyricsText(synced, "Из БД"))
+        assertEquals("Из БД", ponifyLyricsText(null, "Из БД"))
+        assertEquals("Из БД", ponifyLyricsText(LyricsResult(), "Из БД"))
+        assertEquals(null, ponifyLyricsText(null, "   "))
+        assertEquals(null, ponifyLyricsText(null, null))
     }
 }

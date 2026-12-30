@@ -109,7 +109,7 @@
 
 В отличие от раннего in-memory спайка, рабочее ядро хранит состояние на диске и рассчитано на независимые и фоновые запуски:
 
-- **База SQLite:** `~/.local/share/ponify/ponify/ponify.sqlite` (WAL, `busy_timeout=5000`, `schema_version = 2` с идемпотентными миграциями). Таблицы: `tracks`, `field_clocks`, `local_tracks`, `outbox_ops`, `sync_state`, `wanted`, `trash_index`. Блокировка от параллельных запусков — `~/.local/state/ponify/sync.lock` (`flock`).
+- **База SQLite:** `~/.local/share/ponify/ponify/ponify.sqlite` (WAL, `busy_timeout=5000`, `schema_version = 3` с идемпотентными additive-миграциями: v2→v3 добавляет `tracks.lyrics TEXT`). Таблицы: `tracks`, `field_clocks`, `local_tracks`, `outbox_ops`, `sync_state`, `wanted`, `trash_index`. Блокировка от параллельных запусков — `~/.local/state/ponify/sync.lock` (`flock`).
 - **Первый синк строго по правилам:**
   1. до первого `snapshot?include_deleted=1` свежий клиент **не сканирует локальную папку на предмет `add`** (чтобы не затереть серверные данные устаревшей локальной копией и не воскресить tombstone'ы);
   2. затем выполняется `GET /v1/ops?since=0&limit=500` до `seq` снимка для точного восстановления **per-field клоков** (лимит 200 страниц / 50k операций; при сбое или превышении — fallback на `updated_at`/`updated_by` с предупреждением);
@@ -118,15 +118,21 @@
 - **Протокол v1/v2:** если в `/healthz` нет поля `protocol`, считается v1; поле **`album_completion`** отправляется только при `protocol >= 2`. Неизвестные поля ответа игнорируются (`ignoreUnknownKeys`), при кодировании `null` не сериализуются (`explicitNulls=false`), но явный `null` внутри update-набора сохраняется для очистки поля. `track_id` и `op_id` от сервера валидируются (невалидные — `422 invalid_response`).
 - **URL и транспортная безопасность (`Api.kt`):** URL сервера проверяется через Ktor `Url` — запрещён любой `@` и `user:password` в authority, разрешены только схемы `http`/`https`; незашифрованный `http` принимается **только для точного loopback** (`localhost`, `127.0.0.1`, `[::1]`), для остальных нужен явный флаг `--allow-insecure-http`. В текстах ошибок исходный URL/userinfo не выводится.
 
+#### Метаданные, обложка, лейбл и текст песни
+
+- Протокол и `spotik-core` поддерживают поля `artwork_url` (nullable, ≤2048 байт) и `lyrics` (nullable, ≤65536 байт) в модели `Track` и редьюсере (add/update/`null`-очистка; `artwork_url`/`lyrics` входят в `MODEL_FIELDS`).
+- `ponify-fetcher` после проверки файла и до импорта записывает теги манифеста (`title`, `artist`, `album`, `album_artist`, `track`, `disc`, `date`, `label`, `ISRC`, `lyrics`) и встраивает обложку по `artwork_url`: FLAC/MP3 — поток `attached_pic`, Opus/Ogg — `METADATA_BLOCK_PICTURE` в Vorbis-комментарии; для MP3 ISRC пишется в `TSRC` (и `TXXX:ISRC`), лейбл — в `TPUB`. Обложка затем читается локальным сканером Rustify (`lofty`/`readCover`) и показывается в GUI/плеере.
+- Кнопка «Текст» на экране «Сейчас играет»: для локального файла `LocalFileLyrics` читает `.lrc` рядом или встроенный текст (`readEmbeddedLyrics`, `lofty`: ID3 `USLT`/`TXXX:USLT`, Vorbis `LYRICS`); если в файле текста нет, `DesktopPonifyBridge.lyricsForPath` берёт `tracks.lyrics` из SQLite по пути файла в библиотеке (манифестный текст). Отображение в диалоге — обычный текст или синхронизированные строки LRC.
+
 #### Сканер, корзина (trash), restore, M3U и wanted
 
 - **Сканер** (по умолчанию `~/Music/Ponify`, переопределяется `--library` / `library_root`):
-  - читает теги **FLAC / Ogg Opus / MP3** нативно (без вызова `ffprobe` и без GUI), включая ISRC из Vorbis-комментариев и ID3-фреймов (`TSRC`, а также `TXXX`/`TXX` с описанием `ISRC` в любом регистре, кодировки UTF-8 / UTF-16 / Latin-1);
+  - читает теги **FLAC / Ogg Opus / MP3** нативно (без вызова `ffprobe` и без GUI), включая ISRC из Vorbis-комментариев и ID3-фреймов (`TSRC`, а также `TXXX`/`TXX` с описанием `ISRC` в любом регистре, кодировки UTF-8 / UTF-16 / Latin-1), **`lyrics`** (Vorbis `LYRICS`/`UNSYNCEDLYRICS`, ID3 `USLT` и `TXXX` с описанием `USLT`/`LYRICS`/`UNSYNCEDLYRICS`) и **`label`** (Vorbis `LABEL`/`ORGANIZATION`/`PUBLISHER`, ID3 `TPUB`); многострочный текст сохраняется без сворачивания в одну строку;
   - пропускает скрытые пути и служебную папку `.ponify/`;
   - **SHA-256** считается потоково буфером 128 KiB и кэшируется по `(path, size, mtime)` — повторный скан не перечитывает неизменившиеся многогигабайтные FLAC;
   - для файлов без ISRC выдаёт детерминированный **`trk_<26 символов Crockford ULID>`**, а перед этим пробует безопасный **manifest-fallback**: единственное совпадение по нормализованным `title + artists (+ album)`, `size` (если известен в манифесте) и длительности (±3 с, только когда длительность известна у обеих сторон);
   - дубликаты ISRC дедуплицируются в пользу **lossless / большего файла**; файлы с пустым title пропускаются;
-  - локальный `add` пишет `"source": {"type":"local"}`; переименования и правки тегов порождают `update` (`path`, `format`, `size_bytes`, `sha256`, `duration_ms`);
+  - локальный `add` пишет `"source": {"type":"local"}`, а также `lyrics` (до 65536 байт, с фильтрацией запрещённых управляющих символов) и `label`, если они есть в файле; переименования и правки тегов порождают `update` (`path`, `format`, `size_bytes`, `sha256`, `duration_ms`, а также изменившиеся `lyrics`/`label`);
   - **защита от случайного удаления:** исчезнувший файл получает grace-период **24 часа / 2 скана**, прежде чем уйдёт `delete`. Известные tombstone'ы **никогда не воскрешаются автоматически** — найденный локально файл с таким `track_id` просто перемещается в корзину.
 - **Корзина и восстановление:**
   - путь `~/.local/share/ponify/ponify/trash/<track_id>/<basename>` — **вне музыкальной библиотеки** (чтобы сканер не видел «удалённые» файлы);

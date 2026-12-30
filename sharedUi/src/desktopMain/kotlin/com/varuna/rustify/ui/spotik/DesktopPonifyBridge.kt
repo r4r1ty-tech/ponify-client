@@ -80,6 +80,7 @@ class DesktopPonifyBridge(
                             durationMs = t.durationMs,
                             onDevice = onDevice,
                             isLiked = "liked" in t.contexts,
+                            artworkUrl = t.artworkUrl,
                         )
                     }
                     val byAlbum = active.groupBy { t ->
@@ -104,6 +105,9 @@ class DesktopPonifyBridge(
                             trackIds = ids,
                             presentCount = present,
                             legacyV1 = completion == null,
+                            artworkUrl = list.asSequence()
+                                .mapNotNull { it.artworkUrl?.takeIf { url -> url.isNotBlank() } }
+                                .firstOrNull(),
                         )
                     }
                     store.loadWanted().forEach { w ->
@@ -200,6 +204,23 @@ class DesktopPonifyBridge(
         runCatching { Files.deleteIfExists(tokenPath) }
         log("token cleared")
         Unit
+    }
+
+    override suspend fun lyricsForPath(localPath: String?): String? = withContext(Dispatchers.IO) {
+        if (localPath.isNullOrBlank() || !Files.isRegularFile(dbPath)) return@withContext null
+        val raw = runCatching { SpotikConfigLoader.readFile(configPath) }.getOrNull()
+        val config = raw?.let { runCatching { SpotikConfigLoader.resolve(it, configPath) }.getOrNull() }
+        val root = (config?.libraryRoot ?: defaultLibraryRoot).toAbsolutePath().normalize()
+        val abs = runCatching { java.nio.file.Path.of(localPath).toAbsolutePath().normalize() }.getOrNull()
+            ?: return@withContext null
+        if (!abs.startsWith(root)) return@withContext null
+        val rel = root.relativize(abs).toString().replace('\\', '/')
+        runCatching {
+            SqliteSpotikStore(dbPath).use { store ->
+                store.loadTracks().firstOrNull { !it.deleted && it.path == rel }
+                    ?.lyrics?.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
     }
 
     private fun loadedConfig(): SpotikConfig? = runCatching {

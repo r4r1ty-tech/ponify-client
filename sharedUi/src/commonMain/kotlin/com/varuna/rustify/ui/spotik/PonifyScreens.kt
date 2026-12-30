@@ -205,6 +205,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.window.Dialog
 import com.varuna.rustify.bridge.LocalFileLyrics
+import com.varuna.rustify.bridge.TrackRef
+import com.varuna.rustify.ui.appFileOfUri
+import com.varuna.rustify.ui.fullPath
 import com.varuna.rustify.ui.screens.SettingsScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -335,7 +338,11 @@ private data class LocalAlbum(
     val cover: String?,
 )
 
-private fun localAlbums(tracks: List<FullTrack>, unknownArtist: String = "Unknown Artist"): List<LocalAlbum> =
+private fun localAlbums(
+    tracks: List<FullTrack>,
+    unknownArtist: String = "Unknown Artist",
+    manifestTracks: List<PonifyTrackInfo> = emptyList(),
+): List<LocalAlbum> =
     tracks.groupBy { t ->
         val album = t.album?.name?.takeIf { it.isNotBlank() } ?: LocalAlbums.UNKNOWN
         val artist = t.album?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
@@ -343,13 +350,17 @@ private fun localAlbums(tracks: List<FullTrack>, unknownArtist: String = "Unknow
         "$artist|$album"
     }.map { (key, list) ->
         val first = list.first()
+        val localCover = list.firstNotNullOfOrNull { t ->
+            t.album?.images?.lastOrNull()?.url?.takeIf { it.isNotBlank() }
+                ?: t.externalUri.takeIf { it.isNotBlank() }
+        }
         LocalAlbum(
             key = key,
             name = first.album?.name?.takeIf { it.isNotBlank() } ?: LocalAlbums.UNKNOWN,
             artist = first.album?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
                 ?: first.artists.firstOrNull()?.name ?: unknownArtist,
             tracks = list,
-            cover = first.album?.images?.lastOrNull()?.url ?: first.externalUri.takeIf { it.isNotBlank() },
+            cover = ponifyCoverUrl(localCover, ponifyAlbumArtworkUrl(key, manifestTracks)),
         )
     }.sortedBy { it.name.lowercase() }
 
@@ -550,8 +561,8 @@ fun PonifyShell(
                     },
                 )
                 is PonifyRoute.LocalAlbumDetail -> {
-                    val album = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist)).firstOrNull { it.key == r.key }
-                    PonifyLocalAlbumScreen(album = album, player = player, onBack = { route = PonifyRoute.Library })
+                    val album = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks).firstOrNull { it.key == r.key }
+                    PonifyLocalAlbumScreen(album = album, player = player, manifestTracks = status.tracks, onBack = { route = PonifyRoute.Library })
                 }
                 PonifyRoute.Sync -> PonifySyncScreen(
                     status = status,
@@ -592,7 +603,7 @@ fun PonifyShell(
                         host.onLanguageChanged(code)
                     },
                 )
-                PonifyRoute.NowPlaying -> PonifyNowPlayingScreen(state = state, player = player, spotifyRepo = spotifyRepo, onBack = { route = PonifyRoute.Home })
+                PonifyRoute.NowPlaying -> PonifyNowPlayingScreen(state = state, player = player, spotifyRepo = spotifyRepo, manifestTracks = status.tracks, onBack = { route = PonifyRoute.Home })
             }
         }
 
@@ -610,7 +621,12 @@ fun PonifyShell(
                         ActionNoticeBanner(actionNotice) { actionNotice = null }
                     }
                     if (currentTrack != null && route != PonifyRoute.NowPlaying && route != PonifyRoute.LogViewer && route !is PonifyRoute.LegacySettings) {
-                        PonifyMiniPlayer(state = state, player = player, onClick = { route = PonifyRoute.NowPlaying })
+                        PonifyMiniPlayer(
+                            state = state,
+                            player = player,
+                            fallbackCoverUrl = currentTrack?.let { t -> ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks) },
+                            onClick = { route = PonifyRoute.NowPlaying },
+                        )
                     }
                 }
             }
@@ -620,7 +636,12 @@ fun PonifyShell(
                     content()
                     ActionNoticeBanner(actionNotice) { actionNotice = null }
                 }
-                if (currentTrack != null && route != PonifyRoute.NowPlaying && route != PonifyRoute.LogViewer && route !is PonifyRoute.LegacySettings) PonifyMiniPlayer(state = state, player = player, onClick = { route = PonifyRoute.NowPlaying })
+                if (currentTrack != null && route != PonifyRoute.NowPlaying && route != PonifyRoute.LogViewer && route !is PonifyRoute.LegacySettings) PonifyMiniPlayer(
+                    state = state,
+                    player = player,
+                    fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
+                    onClick = { route = PonifyRoute.NowPlaying },
+                )
                 PonifyBottomBar(route = route, onNavigate = { route = it }, onSettings = { route = PonifyRoute.Settings })
             }
         }
@@ -702,7 +723,7 @@ private fun PonifyHomeScreen(
     onNavigate: (PonifyRoute) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val albums = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist))
+    val albums = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks)
     val likedCount = status.tracks.count { it.isLiked }
     Column(Modifier.fillMaxSize()) {
         PonifyTopBar(
@@ -750,6 +771,7 @@ private fun PonifyHomeScreen(
                         track = track,
                         onClick = { player.loadPlaylist(localTracks, localTracks.indexOf(track)) },
                         trailing = { Text(formatPonifyDuration(track.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                     )
                 }
             }
@@ -826,7 +848,7 @@ private fun PonifySearchScreen(
     val manifestHits = if (q.isBlank()) emptyList() else status.tracks.filter { t ->
         t.title.lowercase().contains(q) || t.artists.any { it.lowercase().contains(q) } || t.album.orEmpty().lowercase().contains(q)
     }.filter { mt -> localHits.none { it.name.equals(mt.title, ignoreCase = true) } }.take(20)
-    val localAlbumHits = if (q.isBlank()) emptyList() else localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist)).filter { a ->
+    val localAlbumHits = if (q.isBlank()) emptyList() else localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks).filter { a ->
         a.name.lowercase().contains(q) || a.artist.lowercase().contains(q)
     }
     val manifestAlbumHits = if (q.isBlank()) emptyList() else status.albums.filter { a ->
@@ -878,13 +900,14 @@ private fun PonifySearchScreen(
                             track = t,
                             onClick = { player.loadPlaylist(localHits, i) },
                             trailing = { Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks),
                         )
                     }
                     if (manifestHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_ponify_manifest)) }
                     items(manifestHits, key = { it.id }) { t ->
                         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                PonifyCover(null, 52.dp, 12.dp)
+                                PonifyCover(t.artworkUrl, 52.dp, 12.dp)
                                 Column(Modifier.weight(1f)) {
                                     Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -913,7 +936,7 @@ private fun PonifySearchScreen(
                     items(manifestAlbumHits, key = { "ma-${it.key}" }) { a ->
                         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { onOpenManifestAlbum(a.key) }) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                PonifyCover(null, 76.dp, 18.dp)
+                                PonifyCover(a.artworkUrl, 76.dp, 18.dp)
                                 Column(Modifier.weight(1f)) {
                                     Text(a.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(a.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -962,7 +985,7 @@ private fun PonifyLibraryScreen(
     val filtered = if (q.isBlank()) localTracks else localTracks.filter { t ->
         t.name.lowercase().contains(q) || t.artists.any { it.name.lowercase().contains(q) } || (t.album?.name.orEmpty()).lowercase().contains(q)
     }
-    val albums = localAlbums(filtered, stringResource(Res.string.ponify_unknown_artist))
+    val albums = localAlbums(filtered, stringResource(Res.string.ponify_unknown_artist), status.tracks)
     val artists = filtered.flatMap { t -> t.artists.ifEmpty { listOf(com.varuna.rustify.bridge.SimpleArtist(name = stringResource(Res.string.ponify_unknown_artist))) }.map { it.name to t } }
         .groupBy({ it.first }, { it.second }).toList().sortedBy { it.first.lowercase() }
     val playlists = spotifyRepo.localPlaylists.toList()
@@ -990,6 +1013,7 @@ private fun PonifyLibraryScreen(
                             track = track,
                             isCurrent = track.id == currentTrackId,
                             onClick = { player.loadPlaylist(filtered, index) },
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(formatPonifyDuration(track.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1062,7 +1086,7 @@ private fun PonifyLibraryScreen(
             } else {
                 LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(favorites, key = { i, t -> t.id ?: "f$i" }) { i, t ->
-                        PonifyTrackRow(t, onClick = { player.loadPlaylist(favorites, i) }, isCurrent = t.id == currentTrackId)
+                        PonifyTrackRow(t, onClick = { player.loadPlaylist(favorites, i) }, isCurrent = t.id == currentTrackId, fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks))
                     }
                 }
             }
@@ -1144,7 +1168,7 @@ private fun PonifyLikedScreen(
                         }
                     }) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PonifyCover(local?.album?.images?.lastOrNull()?.url, 52.dp, 12.dp)
+                            PonifyCover(ponifyCoverUrl(local?.album?.images?.lastOrNull()?.url, t.artworkUrl), 52.dp, 12.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1192,7 +1216,14 @@ private fun PonifyAlbumsScreen(
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val coverTrack = status.tracks.firstOrNull { it.albumKey == a.key && it.onDevice }?.let { localFor(it, localTracks) }
-                                PonifyCover(coverTrack?.album?.images?.lastOrNull()?.url, 76.dp, 18.dp)
+                                PonifyCover(
+                                    ponifyCoverUrl(
+                                        coverTrack?.album?.images?.lastOrNull()?.url,
+                                        a.artworkUrl ?: ponifyAlbumArtworkUrl(a.key, status.tracks),
+                                    ),
+                                    76.dp,
+                                    18.dp,
+                                )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(a.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(a.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1237,7 +1268,14 @@ private fun PonifyAlbumDetailScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             val cover = tracks.firstOrNull { it.onDevice }?.let { localFor(it, localTracks) }
-                            PonifyCover(cover?.album?.images?.lastOrNull()?.url, 104.dp, 22.dp)
+                            PonifyCover(
+                                ponifyCoverUrl(
+                                    cover?.album?.images?.lastOrNull()?.url,
+                                    album.artworkUrl ?: ponifyAlbumArtworkUrl(albumKey, tracks),
+                                ),
+                                104.dp,
+                                22.dp,
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(album.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.headlineSmallEmphasized)
                                 Text(album.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1267,7 +1305,7 @@ private fun PonifyAlbumDetailScreen(
                         }
                     }) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PonifyCover(null, 42.dp, 10.dp)
+                            PonifyCover(ponifyCoverUrl(local?.album?.images?.lastOrNull()?.url, t.artworkUrl), 42.dp, 10.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1283,7 +1321,7 @@ private fun PonifyAlbumDetailScreen(
 }
 
 @Composable
-private fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController, onBack: () -> Unit) {
+private fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController, manifestTracks: List<PonifyTrackInfo> = emptyList(), onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PonifyTopBar(title = album?.name ?: stringResource(Res.string.ponify_album), onBack = onBack)
         if (album == null) {
@@ -1308,7 +1346,12 @@ private fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController,
                     }
                 }
                 itemsIndexed(album.tracks, key = { i, t -> t.id ?: "track$i" }) { i, t ->
-                    PonifyTrackRow(t, onClick = { player.loadPlaylist(album.tracks, i) }, trailing = { Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) })
+                    PonifyTrackRow(
+                        t,
+                        onClick = { player.loadPlaylist(album.tracks, i) },
+                        trailing = { Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, manifestTracks),
+                    )
                 }
             }
         }
@@ -1832,6 +1875,7 @@ private fun PonifyNowPlayingScreen(
     state: AudioPlayerState,
     player: PlayerController,
     spotifyRepo: SpotifyRepository,
+    manifestTracks: List<PonifyTrackInfo>,
     onBack: () -> Unit,
 ) {
     val track = state.currentTrack
@@ -1861,7 +1905,10 @@ private fun PonifyNowPlayingScreen(
             val wide = ponifyNowPlayingWide(widthDp, heightDp)
             val cover: @Composable (Modifier) -> Unit = { mod ->
                 Surface(modifier = mod, shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh) {
-                    val url = track.effectiveCoverUrl()
+                    val url = ponifyCoverUrl(
+                        track.effectiveCoverUrl(),
+                        ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, manifestTracks),
+                    )
                     if (!url.isNullOrBlank()) AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, modifier = Modifier.size(96.dp), tint = colors.onSurfaceVariant) }
                 }
@@ -2013,7 +2060,14 @@ private fun PonifyNowPlayingScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    PonifyCover(t.effectiveCoverUrl(), 40.dp, 10.dp)
+                                    PonifyCover(
+                                        ponifyCoverUrl(
+                                            t.effectiveCoverUrl(),
+                                            ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, manifestTracks),
+                                        ),
+                                        40.dp,
+                                        10.dp,
+                                    )
                                     Column(Modifier.weight(1f)) {
                                         Text(t.name, style = MaterialTheme.typography.bodyMedium, fontWeight = if (t.id == track.id) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(t.artists.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2028,7 +2082,17 @@ private fun PonifyNowPlayingScreen(
         }
     }
     if (showLyrics) {
-        val res = remember(track.id, showLyrics) { track.id?.let { LocalFileLyrics.read(it) } ?: player.preloadedLyrics.value }
+        val local = remember(track.id, showLyrics) { track.id?.let { LocalFileLyrics.read(it) } ?: player.preloadedLyrics.value }
+        val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
+        var dbLyrics by remember(track.id, showLyrics) { mutableStateOf<String?>(null) }
+        LaunchedEffect(showLyrics, track.id) {
+            if (!showLyrics || local != null) {
+                dbLyrics = null
+                return@LaunchedEffect
+            }
+            val path = track.id?.let { TrackRef.localUriOf(it) }?.let { appFileOfUri(it)?.fullPath }
+            dbLyrics = bridge.lyricsForPath(path)
+        }
         Dialog(onDismissRequest = { showLyrics = false }) {
             Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh, contentColor = colors.onSurface) {
                 Column(Modifier.widthIn(max = 560.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2036,7 +2100,7 @@ private fun PonifyNowPlayingScreen(
                         Text(stringResource(Res.string.ponify_lyrics_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         IconButton(onClick = { showLyrics = false }) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
                     }
-                    val text = res?.plain?.takeIf { it.isNotBlank() } ?: res?.synced?.joinToString("\n") { it.text }
+                    val text = ponifyLyricsText(local, dbLyrics)
                     if (text.isNullOrBlank()) {
                         Text(stringResource(Res.string.ponify_lyrics_unavailable), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     } else {

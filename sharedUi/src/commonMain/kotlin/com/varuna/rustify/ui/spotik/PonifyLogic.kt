@@ -1,6 +1,7 @@
 package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.Screen
+import com.varuna.rustify.bridge.LyricsResult
 
 /** Pure Ponify screen logic shared by UI and tests (liked filters/sorts, wanted actions, token mask). */
 enum class PonifyLikedSort { NEWEST, OLDEST, TOP, TITLE }
@@ -48,4 +49,39 @@ fun maskToken(hasToken: Boolean, last4: String? = null): String = when {
     !hasToken -> ""
     last4.isNullOrBlank() -> "••••"
     else -> "••••${last4.takeLast(4)}"
+}
+
+/** Text for the Now Playing «Текст» dialog: embedded/local lyrics first, then manifest lyrics from SQLite. */
+fun ponifyLyricsText(local: LyricsResult?, manifestLyrics: String?): String? {
+    val fromLocal = local?.let { r ->
+        r.plain?.takeIf { it.isNotBlank() }
+            ?: r.synced.joinToString("\n") { it.text }.takeIf { it.isNotBlank() }
+    }
+    return fromLocal ?: manifestLyrics?.takeIf { it.isNotBlank() }
+}
+
+/** Cover preference: local/embedded artwork first, manifest `artwork_url` public CDN URL as fallback. */
+fun ponifyCoverUrl(localCoverUrl: String?, artworkUrl: String?): String? =
+    localCoverUrl?.takeIf { it.isNotBlank() } ?: artworkUrl?.takeIf { it.isNotBlank() }
+
+/** First non-blank manifest artwork URL among the tracks of an album (or all tracks when key is null). */
+fun ponifyAlbumArtworkUrl(albumKey: String?, tracks: List<PonifyTrackInfo>): String? {
+    val scope = if (albumKey.isNullOrBlank()) tracks else tracks.filter { it.albumKey == albumKey }
+    return scope.asSequence()
+        .mapNotNull { it.artworkUrl?.takeIf { url -> url.isNotBlank() } }
+        .firstOrNull()
+}
+
+/** Manifest artwork URL for a local queue/playing track, matched by title+artist (title alone as fallback). */
+fun ponifyArtworkForLocalTrack(title: String, artists: List<String>, tracks: List<PonifyTrackInfo>): String? {
+    val wanted = title.trim()
+    if (wanted.isEmpty()) return null
+    val byTitle = tracks.filter { it.title.trim().equals(wanted, ignoreCase = true) }
+    val withArtist = if (artists.isEmpty()) emptyList() else byTitle.filter { m ->
+        m.artists.any { ma -> artists.any { a -> a.equals(ma, ignoreCase = true) } }
+    }
+    val scope = if (artists.isNotEmpty()) withArtist else byTitle
+    return scope.asSequence()
+        .mapNotNull { it.artworkUrl?.takeIf { url -> url.isNotBlank() } }
+        .firstOrNull()
 }

@@ -394,8 +394,9 @@ fun PonifyTrackRow(
     isCurrent: Boolean = false,
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    fallbackCoverUrl: String? = null,
 ) {
-    val cover = track.effectiveCoverUrl()
+    val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
     Surface(
         modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(20.dp),
@@ -475,9 +476,10 @@ fun PonifyMiniPlayer(
     player: PlayerController,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    fallbackCoverUrl: String? = null,
 ) {
     val track = state.currentTrack ?: return
-    val cover = track.effectiveCoverUrl()
+    val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = RoundedCornerShape(32.dp),

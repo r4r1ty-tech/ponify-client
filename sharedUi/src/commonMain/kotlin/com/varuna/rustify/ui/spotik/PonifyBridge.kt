@@ -15,6 +15,8 @@ data class PonifyTrackInfo(
     val durationMs: Long?,
     val onDevice: Boolean,
     val isLiked: Boolean,
+    /** Public CDN cover URL from the synced manifest (`artwork_url`), if any. */
+    val artworkUrl: String? = null,
 )
 
 data class PonifyAlbumInfo(
@@ -28,6 +30,8 @@ data class PonifyAlbumInfo(
     val presentCount: Int,
     /** True for legacy v1 rows without `album_completion`; the UI renders a localized notice. */
     val legacyV1: Boolean = false,
+    /** First non-blank `artwork_url` among the album's manifest tracks. */
+    val artworkUrl: String? = null,
 )
 
 data class PonifyWantedInfo(
@@ -74,6 +78,8 @@ interface PonifyBridge {
     suspend fun downloadMissing(writeM3u: Boolean = true): PonifyMessage
     suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean = true): PonifyMessage
     suspend fun updateWanted(trackId: String, action: String): PonifyMessage
+    /** Манифестный текст песни из SQLite для локального файла (fallback, если в файле нет lyrics). */
+    suspend fun lyricsForPath(localPath: String?): String? = null
 }
 
 object EmptyPonifyBridge : PonifyBridge {

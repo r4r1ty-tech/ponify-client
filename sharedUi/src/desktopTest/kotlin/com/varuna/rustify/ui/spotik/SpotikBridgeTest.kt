@@ -220,4 +220,66 @@ class SpotikBridgeTest {
             }
         }
     }
+
+    @Test
+    fun loadMapsArtworkUrlForManifestTracksAndAlbums() = runBlocking {
+        val tmp = Files.createTempDirectory("ponify-bridge-artwork")
+        try {
+            val bridge = bridgeFor(tmp)
+            val lib = tmp.resolve("lib")
+            val db = tmp.resolve("data/ponify/ponify/ponify.sqlite")
+            Files.createDirectories(db.parent)
+            Files.createDirectories(tmp.resolve("config/ponify"))
+            Files.writeString(tmp.resolve("config/ponify/config.json"), """{"server_url":"http://127.0.0.1:8787","device_id":"linux-test","library_root":"$lib","token_file":"${tmp.resolve("config/ponify/token")}"}""")
+            val t1 = Track(
+                id = "t1", title = "One", artists = listOf("Artist A"), album = "Album A", albumArtist = "Artist A",
+                artworkUrl = "https://cdn.example/a1.jpg",
+            )
+            val t2 = Track(
+                id = "t2", title = "Two", artists = listOf("Artist A"), album = "Album A", albumArtist = "Artist A",
+                artworkUrl = null,
+            )
+            val t3 = Track(
+                id = "t3", title = "Three", artists = listOf("Artist B"), album = "Album B", albumArtist = "Artist B",
+                artworkUrl = "https://cdn.example/b1.jpg",
+            )
+            SqliteSpotikStore(db).use { store -> store.saveMaterialized(listOf(t1, t2, t3), emptyList(), cursor = 7L) }
+
+            val status = bridge.load()
+            assertEquals("https://cdn.example/a1.jpg", status.tracks.first { it.id == "t1" }.artworkUrl)
+            assertNull(status.tracks.first { it.id == "t2" }.artworkUrl)
+            assertEquals("https://cdn.example/b1.jpg", status.tracks.first { it.id == "t3" }.artworkUrl)
+            assertEquals("https://cdn.example/a1.jpg", status.albums.first { it.key == "Artist A|Album A" }.artworkUrl)
+            assertEquals("https://cdn.example/b1.jpg", status.albums.first { it.key == "Artist B|Album B" }.artworkUrl)
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun lyricsForPathReadsManifestLyricsFromSqliteForLocalFile() = runBlocking {
+        val tmp = Files.createTempDirectory("ponify-bridge-lyrics")
+        try {
+            val bridge = bridgeFor(tmp)
+            val lib = tmp.resolve("lib")
+            val db = tmp.resolve("data/ponify/ponify/ponify.sqlite")
+            Files.createDirectories(db.parent)
+            val rel = "Artist/Album/01 - Track.flac"
+            val abs = lib.resolve(rel)
+            Files.createDirectories(abs.parent)
+            Files.writeString(abs, "audio")
+            val track = Track(
+                id = "trk_A", title = "Track", artists = listOf("Artist"), path = rel,
+                lyrics = "[00:01.00]Строка 1\nСтрока 2",
+                artworkUrl = "https://cdn.example/cover.jpg",
+            )
+            SqliteSpotikStore(db).use { store -> store.saveMaterialized(listOf(track), emptyList(), cursor = 1L) }
+            assertEquals(track.lyrics, bridge.lyricsForPath(abs.toString()))
+            assertNull(bridge.lyricsForPath(lib.resolve("other.flac").toString()))
+            assertNull(bridge.lyricsForPath(tmp.resolve("outside.flac").toString()))
+            assertNull(bridge.lyricsForPath(null))
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
 }
