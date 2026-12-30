@@ -159,6 +159,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -181,6 +182,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -190,20 +192,24 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -225,37 +231,96 @@ import kotlin.math.max
 import org.jetbrains.compose.resources.stringResource
 import com.varuna.rustify.ui.resources.Res
 
-/** Large PixelPlayer-style screen title with optional round back button. */
+/** Large PixelPlayer-style screen title with optional round back button and M3E frosted chrome. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    showSettingsButton: Boolean = true,
+    onSettingsClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface.copy(alpha = 0.84f),
+        contentColor = colors.onSurface,
     ) {
-        if (onBack != null) {
-            FilledIconButton(
-                onClick = onBack,
-                modifier = Modifier.size(48.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.ponify_back)) }
-            Spacer(Modifier.width(14.dp))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                colors.surfaceContainerHigh.copy(alpha = 0.32f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onBack != null) {
+                    FilledTonalIconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(44.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colors.surfaceContainerHigh,
+                            contentColor = colors.onSurface,
+                        ),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(Res.string.ponify_back),
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
+                    color = colors.onSurface,
+                    maxLines = 2,
+                    modifier = Modifier.weight(1f),
+                )
+                CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        actions()
+                        if (showSettingsButton && onSettingsClick != null) {
+                            FilledTonalIconButton(
+                                onClick = onSettingsClick,
+                                modifier = Modifier.size(44.dp),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = colors.surfaceContainerHigh,
+                                    contentColor = colors.onSurfaceVariant,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(Res.string.ponify_settings),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.outlineVariant.copy(alpha = 0.16f)),
+            )
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMediumEmphasized,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            modifier = Modifier.weight(1f),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
     }
 }
 
@@ -583,63 +648,83 @@ fun PonifyMiniPlayer(
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "miniWaveAmplitude",
     )
+    val colors = MaterialTheme.colorScheme
+    val pillShape = RoundedCornerShape(32.dp)
     Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.20f), pillShape),
+        shape = pillShape,
+        color = colors.primaryContainer.copy(alpha = 0.90f),
+        contentColor = colors.onPrimaryContainer,
         shadowElevation = 3.dp,
     ) {
-        Column {
-            if (hasProgress) {
-                LinearWavyProgressIndicator(
-                    progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    amplitude = { waveAmplitude },
-                    wavelength = 24.dp,
-                )
-            }
-            Row(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onClick)
-                    .padding(start = 10.dp, end = 10.dp, top = if (hasProgress) 4.dp else 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(44.dp)) {
-                    if (!cover.isNullOrBlank()) AsyncImage(model = cover, contentDescription = null, modifier = Modifier.size(44.dp), contentScale = ContentScale.Crop)
-                    else Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, modifier = Modifier.size(20.dp)) }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        track.name,
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        track.artists.joinToString(", ") { it.name },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                colors.primary.copy(alpha = 0.10f),
+                                Color.Transparent,
+                                colors.tertiary.copy(alpha = 0.08f),
+                            ),
+                        ),
+                    ),
+            )
+            Column {
+                if (hasProgress) {
+                    LinearWavyProgressIndicator(
+                        progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+                        color = colors.primary,
+                        trackColor = colors.primary.copy(alpha = 0.16f),
+                        amplitude = { waveAmplitude },
+                        wavelength = 24.dp,
                     )
                 }
-                IconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(24.dp))
-                }
-                FilledIconButton(
-                    onClick = { player.togglePlayPause() },
-                    modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(playCorner),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onClick)
+                        .padding(start = 10.dp, end = 10.dp, top = if (hasProgress) 4.dp else 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(24.dp))
-                }
-                IconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(24.dp))
+                    Surface(shape = CircleShape, color = colors.surfaceContainer, modifier = Modifier.size(44.dp)) {
+                        if (!cover.isNullOrBlank()) AsyncImage(model = cover, contentDescription = null, modifier = Modifier.size(44.dp), contentScale = ContentScale.Crop)
+                        else Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, modifier = Modifier.size(20.dp)) }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            track.name,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            track.artists.joinToString(", ") { it.name },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onPrimaryContainer.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(24.dp))
+                    }
+                    FilledIconButton(
+                        onClick = { player.togglePlayPause() },
+                        modifier = Modifier.size(40.dp),
+                        shape = RoundedCornerShape(playCorner),
+                    ) {
+                        Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(24.dp))
+                    }
+                    IconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(24.dp))
+                    }
                 }
             }
         }
@@ -668,19 +753,21 @@ fun PonifyNavItem(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "navContentColor",
     )
+    val pillShape = RoundedCornerShape(28.dp)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(26.dp),
+        shape = pillShape,
         color = containerColor,
         contentColor = contentColor,
     ) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(26.dp))
+                .then(if (compact) Modifier else Modifier.fillMaxWidth())
+                .clip(pillShape)
                 .clickable(onClick = onClick)
                 .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
         ) {
             Icon(if (selected) selectedIcon else icon, contentDescription = label, modifier = Modifier.size(24.dp))
             if (!compact || selected) {

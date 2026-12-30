@@ -1,9 +1,366 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.varuna.rustify.ui.spotik
 
+import com.varuna.rustify.Screen
+import com.varuna.rustify.ui.resources.ponify_add_favorite
+import com.varuna.rustify.ui.resources.ponify_advanced
+import com.varuna.rustify.ui.resources.ponify_album
+import com.varuna.rustify.ui.resources.ponify_album_not_found
+import com.varuna.rustify.ui.resources.ponify_album_present_of
+import com.varuna.rustify.ui.resources.ponify_albums
+import com.varuna.rustify.ui.resources.ponify_all
+import com.varuna.rustify.ui.resources.ponify_amoled
+import com.varuna.rustify.ui.resources.ponify_amoled_desc
+import com.varuna.rustify.ui.resources.ponify_appearance_and_language
+import com.varuna.rustify.ui.resources.ponify_appearance_desc
+import com.varuna.rustify.ui.resources.ponify_artists
+import com.varuna.rustify.ui.resources.ponify_auto_download
+import com.varuna.rustify.ui.resources.ponify_auto_download_desc
+import com.varuna.rustify.ui.resources.ponify_auto_sync
+import com.varuna.rustify.ui.resources.ponify_auto_sync_desc
+import com.varuna.rustify.ui.resources.ponify_auto_sync_fmt
+import com.varuna.rustify.ui.resources.ponify_back
+import com.varuna.rustify.ui.resources.ponify_back_to_albums
+import com.varuna.rustify.ui.resources.ponify_back_to_library
+import com.varuna.rustify.ui.resources.ponify_cancel
+import com.varuna.rustify.ui.resources.ponify_clear_token
+import com.varuna.rustify.ui.resources.ponify_close
+import com.varuna.rustify.ui.resources.ponify_collapse
+import com.varuna.rustify.ui.resources.ponify_colors_theme
+import com.varuna.rustify.ui.resources.ponify_complete
+import com.varuna.rustify.ui.resources.ponify_connect_ponify
+import com.varuna.rustify.ui.resources.ponify_connect_server_token
+import com.varuna.rustify.ui.resources.ponify_connected
+import com.varuna.rustify.ui.resources.ponify_cursor
+import com.varuna.rustify.ui.resources.ponify_default_preset
+import com.varuna.rustify.ui.resources.ponify_device_id
+import com.varuna.rustify.ui.resources.ponify_diagnostics_logs
+import com.varuna.rustify.ui.resources.ponify_download
+import com.varuna.rustify.ui.resources.ponify_download_album
+import com.varuna.rustify.ui.resources.ponify_download_error
+import com.varuna.rustify.ui.resources.ponify_download_cancel
+import com.varuna.rustify.ui.resources.ponify_download_err_cancelled
+import com.varuna.rustify.ui.resources.ponify_download_err_manual
+import com.varuna.rustify.ui.resources.ponify_download_err_qbit
+import com.varuna.rustify.ui.resources.ponify_download_err_soulseek
+import com.varuna.rustify.ui.resources.ponify_download_err_unknown
+import com.varuna.rustify.ui.resources.ponify_download_err_youtube
+import com.varuna.rustify.ui.resources.ponify_download_progress_count
+import com.varuna.rustify.ui.resources.ponify_download_progress_stats
+import com.varuna.rustify.ui.resources.ponify_download_progress_title
+import com.varuna.rustify.ui.resources.ponify_download_summary
+import com.varuna.rustify.ui.resources.ponify_download_missing_fmt
+import com.varuna.rustify.ui.resources.ponify_download_queue
+import com.varuna.rustify.ui.resources.ponify_download_queue_empty
+import com.varuna.rustify.ui.resources.ponify_downloads_desc
+import com.varuna.rustify.ui.resources.ponify_downloads_memory
+import com.varuna.rustify.ui.resources.ponify_empty_library_body
+import com.varuna.rustify.ui.resources.ponify_empty_library_not_configured
+import com.varuna.rustify.ui.resources.ponify_empty_local_albums_body
+import com.varuna.rustify.ui.resources.ponify_favorites
+import com.varuna.rustify.ui.resources.ponify_files_fmt
+import com.varuna.rustify.ui.resources.ponify_from_cover
+import com.varuna.rustify.ui.resources.ponify_hero_tag
+import com.varuna.rustify.ui.resources.ponify_home
+import com.varuna.rustify.ui.resources.ponify_home_stats_fmt
+import com.varuna.rustify.ui.resources.ponify_idle
+import com.varuna.rustify.ui.resources.ponify_in_favorites
+import com.varuna.rustify.ui.resources.ponify_in_liked
+import com.varuna.rustify.ui.resources.ponify_language
+import com.varuna.rustify.ui.resources.ponify_last_sync
+import com.varuna.rustify.ui.resources.ponify_later
+import com.varuna.rustify.ui.resources.ponify_library
+import com.varuna.rustify.ui.resources.ponify_library_title
+import com.varuna.rustify.ui.resources.ponify_liked_count_fmt
+import com.varuna.rustify.ui.resources.ponify_liked_in_manifest
+import com.varuna.rustify.ui.resources.ponify_liked_short
+import com.varuna.rustify.ui.resources.ponify_liked_title
+import com.varuna.rustify.ui.resources.ponify_listen
+import com.varuna.rustify.ui.resources.ponify_local_albums
+import com.varuna.rustify.ui.resources.ponify_local_tracks
+import com.varuna.rustify.ui.resources.ponify_lyrics_short
+import com.varuna.rustify.ui.resources.ponify_m3u_folder
+import com.varuna.rustify.ui.resources.ponify_manifest_albums
+import com.varuna.rustify.ui.resources.ponify_manifest_albums_count
+import com.varuna.rustify.ui.resources.ponify_manual
+import com.varuna.rustify.ui.resources.ponify_next
+import com.varuna.rustify.ui.resources.ponify_no_albums_body
+import com.varuna.rustify.ui.resources.ponify_no_albums_title
+import com.varuna.rustify.ui.resources.ponify_no_artists_title
+import com.varuna.rustify.ui.resources.ponify_no_favorites_body
+import com.varuna.rustify.ui.resources.ponify_no_favorites_title
+import com.varuna.rustify.ui.resources.ponify_no_file
+import com.varuna.rustify.ui.resources.ponify_no_liked_body
+import com.varuna.rustify.ui.resources.ponify_no_liked_title
+import com.varuna.rustify.ui.resources.ponify_no_local_music_title
+import com.varuna.rustify.ui.resources.ponify_no_playlists_body
+import com.varuna.rustify.ui.resources.ponify_no_playlists_title
+import com.varuna.rustify.ui.resources.ponify_no_tracks_title
+import com.varuna.rustify.ui.resources.ponify_not_written_yet
+import com.varuna.rustify.ui.resources.ponify_nothing_found_body
+import com.varuna.rustify.ui.resources.ponify_nothing_found_title
+import com.varuna.rustify.ui.resources.ponify_nothing_playing_body
+import com.varuna.rustify.ui.resources.ponify_nothing_playing_title
+import com.varuna.rustify.ui.resources.ponify_now_playing
+import com.varuna.rustify.ui.resources.ponify_on_device
+import com.varuna.rustify.ui.resources.ponify_onboarding_body
+import com.varuna.rustify.ui.resources.ponify_pause
+import com.varuna.rustify.ui.resources.ponify_phase
+import com.varuna.rustify.ui.resources.ponify_play
+import com.varuna.rustify.ui.resources.ponify_playback
+import com.varuna.rustify.ui.resources.ponify_playback_desc
+import com.varuna.rustify.ui.resources.ponify_playlists
+import com.varuna.rustify.ui.resources.ponify_ponify_manifest
+import com.varuna.rustify.ui.resources.ponify_ponify_server
+import com.varuna.rustify.ui.resources.ponify_ponify_token
+import com.varuna.rustify.ui.resources.ponify_previous
+import com.varuna.rustify.ui.resources.ponify_provide_token
+import com.varuna.rustify.ui.resources.ponify_queue
+import com.varuna.rustify.ui.resources.ponify_queue_empty
+import com.varuna.rustify.ui.resources.ponify_recently_added
+import com.varuna.rustify.ui.resources.ponify_repeat
+import com.varuna.rustify.ui.resources.ponify_retry
+import com.varuna.rustify.ui.resources.ponify_russian
+import com.varuna.rustify.ui.resources.ponify_save
+import com.varuna.rustify.ui.resources.ponify_save_and_connect
+import com.varuna.rustify.ui.resources.ponify_search
+import com.varuna.rustify.ui.resources.ponify_search_empty_body
+import com.varuna.rustify.ui.resources.ponify_search_empty_title
+import com.varuna.rustify.ui.resources.ponify_search_library
+import com.varuna.rustify.ui.resources.ponify_search_liked
+import com.varuna.rustify.ui.resources.ponify_search_placeholder
+import com.varuna.rustify.ui.resources.ponify_search_settings
+import com.varuna.rustify.ui.resources.ponify_server
+import com.varuna.rustify.ui.resources.ponify_server_fmt
+import com.varuna.rustify.ui.resources.ponify_server_token
+import com.varuna.rustify.ui.resources.ponify_settings
+import com.varuna.rustify.ui.resources.ponify_shuffle
+import com.varuna.rustify.ui.resources.ponify_sort_newest
+import com.varuna.rustify.ui.resources.ponify_sort_oldest
+import com.varuna.rustify.ui.resources.ponify_sort_title
+import com.varuna.rustify.ui.resources.ponify_sort_top
+import com.varuna.rustify.ui.resources.ponify_sound
+import com.varuna.rustify.ui.resources.ponify_sound_desc
+import com.varuna.rustify.ui.resources.ponify_sources
+import com.varuna.rustify.ui.resources.ponify_sources_desc
+import com.varuna.rustify.ui.resources.ponify_status
+import com.varuna.rustify.ui.resources.ponify_sync
+import com.varuna.rustify.ui.resources.ponify_sync_configured_suffix
+import com.varuna.rustify.ui.resources.ponify_sync_default_desc
+import com.varuna.rustify.ui.resources.ponify_sync_now
+import com.varuna.rustify.ui.resources.ponify_sync_title
+import com.varuna.rustify.ui.resources.ponify_syncing
+import com.varuna.rustify.ui.resources.ponify_system
+import com.varuna.rustify.ui.resources.ponify_test_connection
+import com.varuna.rustify.ui.resources.ponify_theme
+import com.varuna.rustify.ui.resources.ponify_token_cleared
+import com.varuna.rustify.ui.resources.ponify_token_missing
+import com.varuna.rustify.ui.resources.ponify_token_saved_file
+import com.varuna.rustify.ui.resources.ponify_token_saved_last4_fmt
+import com.varuna.rustify.ui.resources.ponify_token_saved_masked
+import com.varuna.rustify.ui.resources.ponify_tracks
+import com.varuna.rustify.ui.resources.ponify_tracks_count
+import com.varuna.rustify.ui.resources.ponify_unknown_artist
+import com.varuna.rustify.ui.resources.ponify_untitled
+import com.varuna.rustify.ui.resources.ponify_welcome
+import com.varuna.rustify.ui.resources.ponify_write_m3u
+import com.varuna.rustify.ui.resources.ponify_write_m3u_desc
+import com.varuna.rustify.ui.resources.ponify_your_mix
+import com.varuna.rustify.ui.resources.ponify_album_v1_notice
+import com.varuna.rustify.ui.resources.ponify_theme_system
+import com.varuna.rustify.ui.resources.ponify_theme_light
+import com.varuna.rustify.ui.resources.ponify_theme_dark
+import com.varuna.rustify.ui.resources.ponify_preset_ocean
+import com.varuna.rustify.ui.resources.ponify_preset_mint
+import com.varuna.rustify.ui.resources.ponify_preset_forest
+import com.varuna.rustify.ui.resources.ponify_preset_amber
+import com.varuna.rustify.ui.resources.ponify_preset_sunset
+import com.varuna.rustify.ui.resources.ponify_preset_rose
+import com.varuna.rustify.ui.resources.ponify_preset_lavender
+import com.varuna.rustify.ui.resources.ponify_preset_graphite
+import com.varuna.rustify.ui.resources.ponify_pending_ops
+import com.varuna.rustify.ui.resources.ponify_wanted
+import com.varuna.rustify.ui.resources.ponify_quality_ask
+import com.varuna.rustify.ui.resources.ponify_quality_available_sources
+import com.varuna.rustify.ui.resources.ponify_quality_best
+import com.varuna.rustify.ui.resources.ponify_quality_best_desc
+import com.varuna.rustify.ui.resources.ponify_quality_dialog_title
+import com.varuna.rustify.ui.resources.ponify_quality_lossless
+import com.varuna.rustify.ui.resources.ponify_quality_lossless_desc
+import com.varuna.rustify.ui.resources.ponify_quality_lossy
+import com.varuna.rustify.ui.resources.ponify_quality_lossy_desc
+import com.varuna.rustify.ui.resources.ponify_quality_remember
+import com.varuna.rustify.ui.resources.ponify_quality_setting_desc
+import com.varuna.rustify.ui.resources.ponify_quality_setting_title
+import com.varuna.rustify.ui.resources.ponify_quality_start_download
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.window.Dialog
+import com.varuna.rustify.ui.screens.SettingsScreen
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import com.varuna.rustify.Screen
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import coil3.compose.AsyncImage
+import com.varuna.rustify.bridge.effectiveCoverUrl
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.varuna.rustify.bridge.FullTrack
+import com.varuna.rustify.bridge.LocalAlbums
+import com.varuna.rustify.bridge.SpotifyRepository
+import com.varuna.rustify.platform.SpotikMode
+import com.varuna.rustify.player.AudioPlayerState
+import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.player.RepeatMode
+import com.varuna.rustify.ui.AppServices
+import com.varuna.rustify.ui.AppShell
+import com.varuna.rustify.ui.LocalAppPlatform
+import com.varuna.rustify.ui.LocalAppServices
+import com.varuna.rustify.ui.ShellHost
+import com.varuna.rustify.ui.isLandscape
+import com.varuna.rustify.ui.theme.Look
+import com.varuna.rustify.ui.theme.RustifySwitch
+import com.varuna.rustify.ui.theme.SpotikShapeCache
+import com.varuna.rustify.ui.theme.SpotikSymbol
+import com.varuna.rustify.ui.theme.SpotikSymbols
+import com.varuna.rustify.ui.theme.SpotikTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import com.varuna.rustify.ui.resources.Res
+import com.varuna.rustify.ui.resources.nav_home
+import com.varuna.rustify.ui.resources.nav_library
+import com.varuna.rustify.ui.resources.nav_search
+import com.varuna.rustify.ui.resources.settings_title
+import com.varuna.rustify.ui.resources.ytm_home_browse
 
 /** A navigation request from the legacy screen world into the Ponify shell. */
 data class PonifyTarget(
@@ -41,5 +398,640 @@ object PonifyNavigation {
         val value = pending
         pending = null
         return value
+    }
+}
+
+@Composable
+fun PonifyShell(
+    spotifyRepo: SpotifyRepository,
+    shell: AppShell,
+    host: ShellHost,
+    player: PlayerController,
+    playerStateHolder: State<AudioPlayerState>,
+    onLanguageChanged: (String) -> Unit,
+) {
+    val platform = LocalAppPlatform.current
+    val services = LocalAppServices.current
+    val bridge = remember { services.ponifyBridge() ?: EmptyPonifyBridge }
+    val scope = rememberCoroutineScope()
+    val downloadProgress = bridge.downloadProgress.collectAsState().value
+    var dismissedDownloadAt by remember { mutableStateOf<Long?>(null) }
+    var route by remember {
+        mutableStateOf(
+            PonifyRouteMemory.route ?: when (ponifyDebugEnv("PONIFY_UI_START")) {
+                "search" -> PonifyRoute.Search
+                "library" -> PonifyRoute.Library
+                "liked" -> PonifyRoute.Liked
+                "albums" -> PonifyRoute.Albums
+                "sync" -> PonifyRoute.Sync
+                "settings" -> PonifyRoute.Settings
+                "appearance" -> PonifyRoute.Appearance
+                "nowplaying" -> PonifyRoute.NowPlaying
+                else -> PonifyRoute.Home
+            },
+        )
+    }
+    LaunchedEffect(route) { PonifyRouteMemory.route = route }
+    val pendingNavigation = PonifyNavigation.pending
+    LaunchedEffect(pendingNavigation) {
+        val target = pendingNavigation ?: return@LaunchedEffect
+        PonifyNavigation.consume()
+        if (target.route == "settings" && !target.category.isNullOrBlank()) {
+            com.varuna.rustify.ui.screens.Overlays.setting = target.setting
+            route = PonifyRoute.LegacySettings(target.category, target.setting)
+        } else {
+            route = when (target.route) {
+                "home" -> PonifyRoute.Home
+                "search" -> PonifyRoute.Search
+                "library" -> PonifyRoute.Library
+                "liked" -> PonifyRoute.Liked
+                "albums" -> PonifyRoute.Albums
+                "sync" -> PonifyRoute.Sync
+                "settings" -> PonifyRoute.Settings
+                "appearance" -> PonifyRoute.Appearance
+                "nowplaying" -> PonifyRoute.NowPlaying
+                else -> route
+            }
+        }
+    }
+    var status by remember { mutableStateOf(PonifySyncStatus()) }
+    var statusLoaded by remember { mutableStateOf(false) }
+    var actionNotice by remember { mutableStateOf<String?>(null) }
+    val downloadErrorText = stringResource(Res.string.ponify_download_error)
+    val reload: suspend () -> Unit = {
+        status = runCatching { withContext(Dispatchers.IO) { bridge.load() } }
+            .onFailure { com.varuna.rustify.platform.Log.w("PonifyUi", "bridge load failed: ${it.message}") }
+            .getOrElse { PonifySyncStatus() }
+        statusLoaded = true
+    }
+    LaunchedEffect(bridge) {
+        val first = runCatching { withContext(Dispatchers.IO) { bridge.load() } }.getOrElse { PonifySyncStatus() }
+        status = first
+        statusLoaded = true
+        // Default local library is ~/Music/Ponify (bridge resolves it via SpotikConfigLoader).
+        val prefs = platform.prefs()
+        val dirs = prefs.getStringSet("local_music_directories", emptySet())
+        if (SpotikMode.ENABLED && dirs.isEmpty() && first.libraryRoot.isNotBlank()) {
+            prefs.putStringSet("local_music_directories", setOf(first.libraryRoot))
+        }
+        if (!spotifyRepo.isScanningLocalTracks) spotifyRepo.scanLocalMusic()
+        val autoDownload = prefs.getBoolean("ponify_auto_download", false)
+        if ((prefs.getBoolean("ponify_auto_sync", false) || autoDownload) && first.configured && first.hasToken) {
+            val msg = runCatching {
+                withContext(Dispatchers.IO) {
+                    bridge.syncNow(
+                        runFetcher = autoDownload,
+                        writeM3u = prefs.getBoolean("ponify_write_m3u", true),
+                    )
+                }
+            }.fold(
+                onSuccess = { it.localized() },
+                onFailure = { org.jetbrains.compose.resources.getString(Res.string.ponify_auto_sync_fmt, it.message ?: it.javaClass.simpleName) },
+            )
+            actionNotice = msg
+            status = runCatching { withContext(Dispatchers.IO) { bridge.load() } }.getOrElse { status }
+        }
+    }
+    // Refresh the status (and local files) when a background download finishes.
+    LaunchedEffect(downloadProgress.running, downloadProgress.finishedAt) {
+        if (!downloadProgress.running && downloadProgress.finishedAt != null) {
+            reload()
+            runCatching { spotifyRepo.scanLocalMusic() }
+        }
+    }
+    LaunchedEffect(Unit) {
+        when (ponifyDebugEnv("PONIFY_UI_THEME")) {
+            "light" -> { Look.setMode(platform.prefs(), Look.ThemeMode.LIGHT); Look.setBlack(platform.prefs(), false) }
+            "dark" -> { Look.setMode(platform.prefs(), Look.ThemeMode.DARK); Look.setBlack(platform.prefs(), false) }
+            "amoled" -> { Look.setMode(platform.prefs(), Look.ThemeMode.DARK); Look.setBlack(platform.prefs(), true) }
+        }
+    }
+    val state = playerStateHolder.value
+    val currentTrack = state.currentTrack
+    val localTracks = spotifyRepo.localTracks.toList()
+    LaunchedEffect(localTracks.size, state.currentTrack?.id) {
+        if (ponifyDebugEnv("PONIFY_UI_START") == "nowplaying" && state.currentTrack == null && localTracks.isNotEmpty()) {
+            val wantedName = ponifyDebugEnv("PONIFY_UI_TRACK").orEmpty()
+            val chosen = localTracks.firstOrNull { wantedName.isNotBlank() && it.name.contains(wantedName, ignoreCase = true) }
+                ?: localTracks.first()
+            player.loadPlaylist(localTracks, localTracks.indexOf(chosen).coerceAtLeast(0))
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        // Read density explicitly: BoxWithConstraints keeps the density of its measure pass, so a
+        // pure LocalDensity change (scale without pixel resize) would otherwise keep a stale breakpoint.
+        val density = LocalDensity.current
+        val widthDp = with(density) { constraints.maxWidth.toDp().value }
+        val wide = ponifyShellUsesRail(widthDp)
+        fun startDownload(action: suspend () -> PonifyMessage) {
+            scope.launch {
+                val msg = runCatching { action() }.getOrNull()
+                if (msg != null && msg.code != PonifyMessageCode.DOWNLOAD_STARTED) {
+                    actionNotice = msg.localized()
+                }
+            }
+        }
+        val writeM3uNow: () -> Boolean = { platform.prefs().getBoolean("ponify_write_m3u", true) }
+        var pendingQualitySources by remember { mutableStateOf<List<PonifyTrackSource>>(emptyList()) }
+        var pendingQualityAction by remember { mutableStateOf<((PonifyDownloadQuality) -> Unit)?>(null) }
+        fun requestDownload(
+            sources: List<PonifyTrackSource> = emptyList(),
+            invoke: suspend (PonifyDownloadQuality) -> PonifyMessage,
+        ) {
+            val pref = PonifyDownloadQuality.fromPref(platform.prefs().getString(PonifyDownloadQuality.PREF_KEY))
+            if (pref != PonifyDownloadQuality.ASK_EVERY_TIME) {
+                startDownload { invoke(pref) }
+            } else {
+                pendingQualitySources = sources
+                pendingQualityAction = { chosen -> startDownload { invoke(chosen) } }
+            }
+        }
+        fun trackSourcesFor(trackId: String): List<PonifyTrackSource> =
+            status.tracks.firstOrNull {
+                it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
+                    it.id.equals("trk_$trackId", ignoreCase = true)
+            }?.sources.orEmpty()
+        val motionScheme = MaterialTheme.motionScheme
+        val content: @Composable () -> Unit = {
+            AnimatedContent(
+                targetState = route,
+                transitionSpec = {
+                    (fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(initialScale = 0.97f, animationSpec = motionScheme.defaultSpatialSpec())) togetherWith
+                        fadeOut(motionScheme.fastEffectsSpec())
+                },
+                label = "ponifyRoute",
+            ) { r ->
+                when (r) {
+                PonifyRoute.Home -> PonifyHomeScreen(
+                    status = status,
+                    localTracks = localTracks,
+                    localPlaylists = spotifyRepo.localPlaylists.toList(),
+                    player = player,
+                    onNavigate = { route = it },
+                    onOpenSettings = { route = PonifyRoute.Settings },
+                )
+                PonifyRoute.Search -> PonifySearchScreen(
+                    status = status,
+                    localTracks = localTracks,
+                    player = player,
+                    onOpenLocalAlbum = { route = PonifyRoute.LocalAlbumDetail(it) },
+                    onOpenManifestAlbum = { route = PonifyRoute.AlbumDetail(it) },
+                    onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
+                )
+                PonifyRoute.Library -> PonifyLibraryScreen(
+                    spotifyRepo = spotifyRepo,
+                    localTracks = localTracks,
+                    status = status,
+                    player = player,
+                    currentTrackId = currentTrack?.id,
+                    onOpenLocalAlbum = { route = PonifyRoute.LocalAlbumDetail(it) },
+                    onOpenSettings = { route = PonifyRoute.Settings },
+                )
+                PonifyRoute.Liked -> PonifyLikedScreen(
+                    status = status,
+                    localTracks = localTracks,
+                    player = player,
+                    onBack = { route = PonifyRoute.Home },
+                    onDownload = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
+                )
+                PonifyRoute.Albums -> PonifyAlbumsScreen(
+                    status = status,
+                    localTracks = localTracks,
+                    onBack = { route = PonifyRoute.Home },
+                    onOpenAlbum = { route = PonifyRoute.AlbumDetail(it) },
+                    onDownloadAlbum = { key -> requestDownload { q -> bridge.downloadAlbum(key, writeM3uNow(), q) } },
+                )
+                is PonifyRoute.AlbumDetail -> PonifyAlbumDetailScreen(
+                    status = status,
+                    albumKey = r.key,
+                    localTracks = localTracks,
+                    player = player,
+                    onBack = { route = PonifyRoute.Albums },
+                    onDownloadAlbum = { key -> requestDownload { q -> bridge.downloadAlbum(key, writeM3uNow(), q) } },
+                    onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
+                )
+                is PonifyRoute.LocalAlbumDetail -> {
+                    val album = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks).firstOrNull { it.key == r.key }
+                    PonifyLocalAlbumScreen(album = album, player = player, manifestTracks = status.tracks, onBack = { route = PonifyRoute.Library })
+                }
+                PonifyRoute.Sync -> PonifySyncScreen(
+                    status = status,
+                    bridge = bridge,
+                    localTracks = localTracks,
+                    platform = platform,
+                    onBack = { route = PonifyRoute.Home },
+                    onLiked = { route = PonifyRoute.Liked },
+                    onAlbums = { route = PonifyRoute.Albums },
+                    onReload = { scope.launch { reload() } },
+                    onDownloadMissing = { requestDownload { q -> bridge.downloadMissing(writeM3uNow(), q) } },
+                )
+                PonifyRoute.Settings -> PonifySettingsScreen(
+                    status = status,
+                    onBack = { route = PonifyRoute.Home },
+                    onAppearance = { route = PonifyRoute.Appearance },
+                    onSync = { route = PonifyRoute.Sync },
+                    onLegacy = { slot ->
+                        com.varuna.rustify.ui.screens.Overlays.setting = null
+                        route = PonifyRoute.LegacySettings(slot)
+                    },
+                )
+                is PonifyRoute.LegacySettings -> PonifyLegacySettingsScreen(
+                    slot = r.slot,
+                    setting = r.setting,
+                    shell = shell,
+                    host = host,
+                    onBack = { route = PonifyRoute.Settings },
+                    onOpenLogViewer = { route = PonifyRoute.LogViewer },
+                )
+                PonifyRoute.LogViewer -> com.varuna.rustify.ui.screens.LogViewerScreen(
+                    onBack = { route = PonifyRoute.LegacySettings("ADVANCED") },
+                )
+                PonifyRoute.Appearance -> PonifyAppearanceScreen(
+                    onBack = { route = PonifyRoute.Settings },
+                    onLanguageChanged = { code ->
+                        platform.prefs().putString("app_language", code)
+                        shell.applyLanguage(code)
+                        host.onLanguageChanged(code)
+                    },
+                )
+                PonifyRoute.NowPlaying -> PonifyNowPlayingScreen(state = state, player = player, spotifyRepo = spotifyRepo, manifestTracks = status.tracks, onBack = { route = PonifyRoute.Home })
+                }
+            }
+        }
+
+        val showMiniPlayer = currentTrack != null &&
+            route != PonifyRoute.NowPlaying &&
+            route != PonifyRoute.LogViewer &&
+            route !is PonifyRoute.LegacySettings
+        val miniPlayerEnter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec())
+        val miniPlayerExit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec())
+
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                PonifyRail(
+                    route = route,
+                    onNavigate = { route = it },
+                    onSettings = { route = PonifyRoute.Settings },
+                    modifier = Modifier.width(236.dp).fillMaxHeight(),
+                )
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    PonifyDownloadBanner(
+                        progress = downloadProgress,
+                        dismissedAt = dismissedDownloadAt,
+                        onCancel = { bridge.cancelDownload() },
+                        onDismiss = { dismissedDownloadAt = downloadProgress.finishedAt },
+                    )
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        content()
+                        ActionNoticeBanner(actionNotice) { actionNotice = null }
+                    }
+                    AnimatedVisibility(visible = showMiniPlayer, enter = miniPlayerEnter, exit = miniPlayerExit) {
+                        if (currentTrack != null) {
+                            PonifyMiniPlayer(
+                                state = state,
+                                player = player,
+                                fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
+                                onClick = { route = PonifyRoute.NowPlaying },
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                PonifyDownloadBanner(
+                    progress = downloadProgress,
+                    dismissedAt = dismissedDownloadAt,
+                    onCancel = { bridge.cancelDownload() },
+                    onDismiss = { dismissedDownloadAt = downloadProgress.finishedAt },
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    content()
+                    ActionNoticeBanner(actionNotice) { actionNotice = null }
+                }
+                AnimatedVisibility(visible = showMiniPlayer, enter = miniPlayerEnter, exit = miniPlayerExit) {
+                    if (currentTrack != null) {
+                        PonifyMiniPlayer(
+                            state = state,
+                            player = player,
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
+                            onClick = { route = PonifyRoute.NowPlaying },
+                        )
+                    }
+                }
+                PonifyBottomBar(route = route, onNavigate = { route = it }, onSettings = { route = PonifyRoute.Settings })
+            }
+        }
+        com.varuna.rustify.ui.screens.AppOverlays(shell, host)
+        val qualityAction = pendingQualityAction
+        if (qualityAction != null) {
+            PonifyQualityDialog(
+                sources = pendingQualitySources,
+                onDismiss = { pendingQualityAction = null },
+                onConfirm = { chosen, rememberChoice ->
+                    if (rememberChoice) {
+                        platform.prefs().putString(PonifyDownloadQuality.PREF_KEY, chosen.prefValue)
+                    }
+                    pendingQualityAction = null
+                    qualityAction(chosen)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val railShape = RoundedCornerShape(24.dp)
+    val settingsSelected = route == PonifyRoute.Settings ||
+        route == PonifyRoute.Appearance ||
+        route == PonifyRoute.LogViewer ||
+        route is PonifyRoute.LegacySettings
+    Box(
+        modifier = modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.dp, colors.outlineVariant.copy(alpha = 0.18f), railShape),
+            shape = railShape,
+            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+            contentColor = colors.onSurface,
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    colors.primary.copy(alpha = 0.06f),
+                                    Color.Transparent,
+                                    colors.surfaceContainerHigh.copy(alpha = 0.16f),
+                                ),
+                            ),
+                        ),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(SpotikShapeCache.cookie)
+                                .background(colors.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Ponify",
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                color = colors.onSurface,
+                            )
+                            PonifyPill(
+                                text = stringResource(Res.string.ponify_hero_tag),
+                                containerColor = colors.secondaryContainer.copy(alpha = 0.85f),
+                                contentColor = colors.onSecondaryContainer,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    PonifyRailSectionLabel(stringResource(Res.string.ytm_home_browse))
+                    PonifyNavItem(
+                        icon = Icons.Outlined.Home,
+                        label = stringResource(Res.string.ponify_home),
+                        selected = route == PonifyRoute.Home,
+                        onClick = { onNavigate(PonifyRoute.Home) },
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIcon = Icons.Rounded.Home,
+                    )
+                    PonifyNavItem(
+                        icon = Icons.Outlined.Search,
+                        label = stringResource(Res.string.ponify_search),
+                        selected = route == PonifyRoute.Search,
+                        onClick = { onNavigate(PonifyRoute.Search) },
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIcon = Icons.Rounded.Search,
+                    )
+                    PonifyNavItem(
+                        icon = Icons.Outlined.LibraryMusic,
+                        label = stringResource(Res.string.ponify_library_title),
+                        selected = route == PonifyRoute.Library,
+                        onClick = { onNavigate(PonifyRoute.Library) },
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIcon = Icons.Rounded.LibraryMusic,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PonifyRailSectionLabel(stringResource(Res.string.nav_library))
+                    PonifyNavItem(
+                        icon = Icons.Outlined.FavoriteBorder,
+                        label = stringResource(Res.string.ponify_liked_title),
+                        selected = route == PonifyRoute.Liked,
+                        onClick = { onNavigate(PonifyRoute.Liked) },
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIcon = Icons.Rounded.Favorite,
+                    )
+                    PonifyNavItem(
+                        icon = Icons.Outlined.Album,
+                        label = stringResource(Res.string.ponify_albums),
+                        selected = route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail,
+                        onClick = { onNavigate(PonifyRoute.Albums) },
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIcon = Icons.Rounded.Album,
+                    )
+                    PonifyNavItem(
+                        icon = Icons.Rounded.Sync,
+                        label = stringResource(Res.string.ponify_sync),
+                        selected = route == PonifyRoute.Sync,
+                        onClick = { onNavigate(PonifyRoute.Sync) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    PonifyNavItem(
+                        icon = Icons.Outlined.Settings,
+                        label = stringResource(Res.string.ponify_settings),
+                        selected = settingsSelected,
+                        onClick = onSettings,
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIcon = Icons.Rounded.Settings,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PonifyRailSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+internal fun PonifyBottomBar(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, onSettings: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val barShape = RoundedCornerShape(32.dp)
+    val settingsSelected = route == PonifyRoute.Settings ||
+        route == PonifyRoute.Appearance ||
+        route == PonifyRoute.LogViewer ||
+        route is PonifyRoute.LegacySettings
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            modifier = Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.20f), barShape),
+            shape = barShape,
+            color = colors.surfaceContainerHigh.copy(alpha = 0.90f),
+            contentColor = colors.onSurface,
+            shadowElevation = 4.dp,
+        ) {
+            Box {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    colors.onSurface.copy(alpha = 0.04f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home, compact = true)
+                    PonifyNavItem(Icons.Outlined.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) }, selectedIcon = Icons.Rounded.Search, compact = true)
+                    PonifyNavItem(Icons.Outlined.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) }, selectedIcon = Icons.Rounded.LibraryMusic, compact = true)
+                    PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), settingsSelected, onSettings, selectedIcon = Icons.Rounded.Settings, compact = true)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PonifyDownloadBanner(
+    progress: PonifyDownloadProgress,
+    dismissedAt: Long?,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val finishedVisible = !progress.running && progress.finishedAt != null &&
+        progress.finishedAt != dismissedAt && (progress.total > 0 || progress.lastError != null)
+    val visible = progress.running || finishedVisible
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
+        exit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec()),
+    ) {
+        val colors = MaterialTheme.colorScheme
+        val target = listOfNotNull(
+            progress.currentArtist?.takeIf { it.isNotBlank() },
+            progress.currentTitle?.takeIf { it.isNotBlank() },
+        ).joinToString(" — ").ifBlank { progress.currentTrackId.orEmpty() }
+        val errorText = ponifyDownloadErrorText(progress.lastError)
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.secondaryContainer,
+            contentColor = colors.onSecondaryContainer,
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (progress.running) {
+                        Text(
+                            stringResource(Res.string.ponify_download_progress_title, target.ifBlank { "…" }),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = onCancel) { Text(stringResource(Res.string.ponify_download_cancel)) }
+                    } else {
+                        Text(
+                            stringResource(Res.string.ponify_download_summary, progress.done, progress.failed, progress.needsManual),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
+                    }
+                }
+                if (progress.running) {
+                    LinearWavyProgressIndicator(
+                        progress = { progress.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainerHighest,
+                        amplitude = { 0.8f },
+                        wavelength = 24.dp,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            stringResource(Res.string.ponify_download_progress_count, progress.processed.coerceAtMost(progress.total.coerceAtLeast(0)), progress.total),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                        Text(
+                            stringResource(Res.string.ponify_download_progress_stats, progress.done, progress.failed, progress.needsManual),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+                errorText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ActionNoticeBanner(message: String?, onDismiss: () -> Unit) {
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = !message.isNullOrBlank(),
+        enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { -it / 2 },
+        exit = fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 2 },
+    ) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 4.dp,
+            ) {
+                Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(message.orEmpty(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
+                }
+            }
+        }
     }
 }

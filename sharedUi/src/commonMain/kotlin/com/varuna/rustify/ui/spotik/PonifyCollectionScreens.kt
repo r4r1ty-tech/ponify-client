@@ -1,0 +1,1134 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+package com.varuna.rustify.ui.spotik
+
+import com.varuna.rustify.ui.resources.ponify_add_favorite
+import com.varuna.rustify.ui.resources.ponify_advanced
+import com.varuna.rustify.ui.resources.ponify_album
+import com.varuna.rustify.ui.resources.ponify_album_not_found
+import com.varuna.rustify.ui.resources.ponify_album_present_of
+import com.varuna.rustify.ui.resources.ponify_albums
+import com.varuna.rustify.ui.resources.ponify_all
+import com.varuna.rustify.ui.resources.ponify_amoled
+import com.varuna.rustify.ui.resources.ponify_amoled_desc
+import com.varuna.rustify.ui.resources.ponify_appearance_and_language
+import com.varuna.rustify.ui.resources.ponify_appearance_desc
+import com.varuna.rustify.ui.resources.ponify_artists
+import com.varuna.rustify.ui.resources.ponify_auto_download
+import com.varuna.rustify.ui.resources.ponify_auto_download_desc
+import com.varuna.rustify.ui.resources.ponify_auto_sync
+import com.varuna.rustify.ui.resources.ponify_auto_sync_desc
+import com.varuna.rustify.ui.resources.ponify_auto_sync_fmt
+import com.varuna.rustify.ui.resources.ponify_back
+import com.varuna.rustify.ui.resources.ponify_back_to_albums
+import com.varuna.rustify.ui.resources.ponify_back_to_library
+import com.varuna.rustify.ui.resources.ponify_cancel
+import com.varuna.rustify.ui.resources.ponify_clear_token
+import com.varuna.rustify.ui.resources.ponify_close
+import com.varuna.rustify.ui.resources.ponify_collapse
+import com.varuna.rustify.ui.resources.ponify_colors_theme
+import com.varuna.rustify.ui.resources.ponify_complete
+import com.varuna.rustify.ui.resources.ponify_connect_ponify
+import com.varuna.rustify.ui.resources.ponify_connect_server_token
+import com.varuna.rustify.ui.resources.ponify_connected
+import com.varuna.rustify.ui.resources.ponify_cursor
+import com.varuna.rustify.ui.resources.ponify_default_preset
+import com.varuna.rustify.ui.resources.ponify_device_id
+import com.varuna.rustify.ui.resources.ponify_diagnostics_logs
+import com.varuna.rustify.ui.resources.ponify_download
+import com.varuna.rustify.ui.resources.ponify_download_album
+import com.varuna.rustify.ui.resources.ponify_download_error
+import com.varuna.rustify.ui.resources.ponify_download_cancel
+import com.varuna.rustify.ui.resources.ponify_download_err_cancelled
+import com.varuna.rustify.ui.resources.ponify_download_err_manual
+import com.varuna.rustify.ui.resources.ponify_download_err_qbit
+import com.varuna.rustify.ui.resources.ponify_download_err_soulseek
+import com.varuna.rustify.ui.resources.ponify_download_err_unknown
+import com.varuna.rustify.ui.resources.ponify_download_err_youtube
+import com.varuna.rustify.ui.resources.ponify_download_progress_count
+import com.varuna.rustify.ui.resources.ponify_download_progress_stats
+import com.varuna.rustify.ui.resources.ponify_download_progress_title
+import com.varuna.rustify.ui.resources.ponify_download_summary
+import com.varuna.rustify.ui.resources.ponify_download_missing_fmt
+import com.varuna.rustify.ui.resources.ponify_download_queue
+import com.varuna.rustify.ui.resources.ponify_download_queue_empty
+import com.varuna.rustify.ui.resources.ponify_downloads_desc
+import com.varuna.rustify.ui.resources.ponify_downloads_memory
+import com.varuna.rustify.ui.resources.ponify_empty_library_body
+import com.varuna.rustify.ui.resources.ponify_empty_library_not_configured
+import com.varuna.rustify.ui.resources.ponify_empty_local_albums_body
+import com.varuna.rustify.ui.resources.ponify_favorites
+import com.varuna.rustify.ui.resources.ponify_files_fmt
+import com.varuna.rustify.ui.resources.ponify_from_cover
+import com.varuna.rustify.ui.resources.ponify_hero_tag
+import com.varuna.rustify.ui.resources.ponify_home
+import com.varuna.rustify.ui.resources.ponify_home_stats_fmt
+import com.varuna.rustify.ui.resources.ponify_idle
+import com.varuna.rustify.ui.resources.ponify_in_favorites
+import com.varuna.rustify.ui.resources.ponify_in_liked
+import com.varuna.rustify.ui.resources.ponify_language
+import com.varuna.rustify.ui.resources.ponify_last_sync
+import com.varuna.rustify.ui.resources.ponify_later
+import com.varuna.rustify.ui.resources.ponify_library
+import com.varuna.rustify.ui.resources.ponify_library_title
+import com.varuna.rustify.ui.resources.ponify_liked_count_fmt
+import com.varuna.rustify.ui.resources.ponify_liked_in_manifest
+import com.varuna.rustify.ui.resources.ponify_liked_short
+import com.varuna.rustify.ui.resources.ponify_liked_title
+import com.varuna.rustify.ui.resources.ponify_listen
+import com.varuna.rustify.ui.resources.ponify_local_albums
+import com.varuna.rustify.ui.resources.ponify_local_tracks
+import com.varuna.rustify.ui.resources.ponify_lyrics_short
+import com.varuna.rustify.ui.resources.ponify_m3u_folder
+import com.varuna.rustify.ui.resources.ponify_manifest_albums
+import com.varuna.rustify.ui.resources.ponify_manifest_albums_count
+import com.varuna.rustify.ui.resources.ponify_manual
+import com.varuna.rustify.ui.resources.ponify_next
+import com.varuna.rustify.ui.resources.ponify_no_albums_body
+import com.varuna.rustify.ui.resources.ponify_no_albums_title
+import com.varuna.rustify.ui.resources.ponify_no_artists_title
+import com.varuna.rustify.ui.resources.ponify_no_favorites_body
+import com.varuna.rustify.ui.resources.ponify_no_favorites_title
+import com.varuna.rustify.ui.resources.ponify_no_file
+import com.varuna.rustify.ui.resources.ponify_no_liked_body
+import com.varuna.rustify.ui.resources.ponify_no_liked_title
+import com.varuna.rustify.ui.resources.ponify_no_local_music_title
+import com.varuna.rustify.ui.resources.ponify_no_playlists_body
+import com.varuna.rustify.ui.resources.ponify_no_playlists_title
+import com.varuna.rustify.ui.resources.ponify_no_tracks_title
+import com.varuna.rustify.ui.resources.ponify_not_written_yet
+import com.varuna.rustify.ui.resources.ponify_nothing_found_body
+import com.varuna.rustify.ui.resources.ponify_nothing_found_title
+import com.varuna.rustify.ui.resources.ponify_nothing_playing_body
+import com.varuna.rustify.ui.resources.ponify_nothing_playing_title
+import com.varuna.rustify.ui.resources.ponify_now_playing
+import com.varuna.rustify.ui.resources.ponify_on_device
+import com.varuna.rustify.ui.resources.ponify_onboarding_body
+import com.varuna.rustify.ui.resources.ponify_pause
+import com.varuna.rustify.ui.resources.ponify_phase
+import com.varuna.rustify.ui.resources.ponify_play
+import com.varuna.rustify.ui.resources.ponify_playback
+import com.varuna.rustify.ui.resources.ponify_playback_desc
+import com.varuna.rustify.ui.resources.ponify_playlists
+import com.varuna.rustify.ui.resources.ponify_ponify_manifest
+import com.varuna.rustify.ui.resources.ponify_ponify_server
+import com.varuna.rustify.ui.resources.ponify_ponify_token
+import com.varuna.rustify.ui.resources.ponify_previous
+import com.varuna.rustify.ui.resources.ponify_provide_token
+import com.varuna.rustify.ui.resources.ponify_queue
+import com.varuna.rustify.ui.resources.ponify_queue_empty
+import com.varuna.rustify.ui.resources.ponify_recently_added
+import com.varuna.rustify.ui.resources.ponify_repeat
+import com.varuna.rustify.ui.resources.ponify_retry
+import com.varuna.rustify.ui.resources.ponify_russian
+import com.varuna.rustify.ui.resources.ponify_save
+import com.varuna.rustify.ui.resources.ponify_save_and_connect
+import com.varuna.rustify.ui.resources.ponify_search
+import com.varuna.rustify.ui.resources.ponify_search_empty_body
+import com.varuna.rustify.ui.resources.ponify_search_empty_title
+import com.varuna.rustify.ui.resources.ponify_search_library
+import com.varuna.rustify.ui.resources.ponify_search_liked
+import com.varuna.rustify.ui.resources.ponify_search_placeholder
+import com.varuna.rustify.ui.resources.ponify_search_settings
+import com.varuna.rustify.ui.resources.ponify_server
+import com.varuna.rustify.ui.resources.ponify_server_fmt
+import com.varuna.rustify.ui.resources.ponify_server_token
+import com.varuna.rustify.ui.resources.ponify_settings
+import com.varuna.rustify.ui.resources.ponify_shuffle
+import com.varuna.rustify.ui.resources.ponify_sort_newest
+import com.varuna.rustify.ui.resources.ponify_sort_oldest
+import com.varuna.rustify.ui.resources.ponify_sort_title
+import com.varuna.rustify.ui.resources.ponify_sort_top
+import com.varuna.rustify.ui.resources.ponify_sound
+import com.varuna.rustify.ui.resources.ponify_sound_desc
+import com.varuna.rustify.ui.resources.ponify_sources
+import com.varuna.rustify.ui.resources.ponify_sources_desc
+import com.varuna.rustify.ui.resources.ponify_status
+import com.varuna.rustify.ui.resources.ponify_sync
+import com.varuna.rustify.ui.resources.ponify_sync_configured_suffix
+import com.varuna.rustify.ui.resources.ponify_sync_default_desc
+import com.varuna.rustify.ui.resources.ponify_sync_now
+import com.varuna.rustify.ui.resources.ponify_sync_title
+import com.varuna.rustify.ui.resources.ponify_syncing
+import com.varuna.rustify.ui.resources.ponify_system
+import com.varuna.rustify.ui.resources.ponify_test_connection
+import com.varuna.rustify.ui.resources.ponify_theme
+import com.varuna.rustify.ui.resources.ponify_token_cleared
+import com.varuna.rustify.ui.resources.ponify_token_missing
+import com.varuna.rustify.ui.resources.ponify_token_saved_file
+import com.varuna.rustify.ui.resources.ponify_token_saved_last4_fmt
+import com.varuna.rustify.ui.resources.ponify_token_saved_masked
+import com.varuna.rustify.ui.resources.ponify_tracks
+import com.varuna.rustify.ui.resources.ponify_tracks_count
+import com.varuna.rustify.ui.resources.ponify_unknown_artist
+import com.varuna.rustify.ui.resources.ponify_untitled
+import com.varuna.rustify.ui.resources.ponify_welcome
+import com.varuna.rustify.ui.resources.ponify_write_m3u
+import com.varuna.rustify.ui.resources.ponify_write_m3u_desc
+import com.varuna.rustify.ui.resources.ponify_your_mix
+import com.varuna.rustify.ui.resources.ponify_album_v1_notice
+import com.varuna.rustify.ui.resources.ponify_theme_system
+import com.varuna.rustify.ui.resources.ponify_theme_light
+import com.varuna.rustify.ui.resources.ponify_theme_dark
+import com.varuna.rustify.ui.resources.ponify_preset_ocean
+import com.varuna.rustify.ui.resources.ponify_preset_mint
+import com.varuna.rustify.ui.resources.ponify_preset_forest
+import com.varuna.rustify.ui.resources.ponify_preset_amber
+import com.varuna.rustify.ui.resources.ponify_preset_sunset
+import com.varuna.rustify.ui.resources.ponify_preset_rose
+import com.varuna.rustify.ui.resources.ponify_preset_lavender
+import com.varuna.rustify.ui.resources.ponify_preset_graphite
+import com.varuna.rustify.ui.resources.ponify_pending_ops
+import com.varuna.rustify.ui.resources.ponify_wanted
+import com.varuna.rustify.ui.resources.ponify_quality_ask
+import com.varuna.rustify.ui.resources.ponify_quality_available_sources
+import com.varuna.rustify.ui.resources.ponify_quality_best
+import com.varuna.rustify.ui.resources.ponify_quality_best_desc
+import com.varuna.rustify.ui.resources.ponify_quality_dialog_title
+import com.varuna.rustify.ui.resources.ponify_quality_lossless
+import com.varuna.rustify.ui.resources.ponify_quality_lossless_desc
+import com.varuna.rustify.ui.resources.ponify_quality_lossy
+import com.varuna.rustify.ui.resources.ponify_quality_lossy_desc
+import com.varuna.rustify.ui.resources.ponify_quality_remember
+import com.varuna.rustify.ui.resources.ponify_quality_setting_desc
+import com.varuna.rustify.ui.resources.ponify_quality_setting_title
+import com.varuna.rustify.ui.resources.ponify_quality_start_download
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.window.Dialog
+import com.varuna.rustify.ui.screens.SettingsScreen
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import coil3.compose.AsyncImage
+import com.varuna.rustify.bridge.effectiveCoverUrl
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.varuna.rustify.bridge.FullTrack
+import com.varuna.rustify.bridge.LocalAlbums
+import com.varuna.rustify.bridge.SpotifyRepository
+import com.varuna.rustify.platform.SpotikMode
+import com.varuna.rustify.player.AudioPlayerState
+import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.player.RepeatMode
+import com.varuna.rustify.ui.AppServices
+import com.varuna.rustify.ui.AppShell
+import com.varuna.rustify.ui.LocalAppPlatform
+import com.varuna.rustify.ui.LocalAppServices
+import com.varuna.rustify.ui.ShellHost
+import com.varuna.rustify.ui.isLandscape
+import com.varuna.rustify.ui.theme.Look
+import com.varuna.rustify.ui.theme.RustifySwitch
+import com.varuna.rustify.ui.theme.SpotikShapeCache
+import com.varuna.rustify.ui.theme.SpotikSymbol
+import com.varuna.rustify.ui.theme.SpotikSymbols
+import com.varuna.rustify.ui.theme.SpotikTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import com.varuna.rustify.ui.resources.Res
+import com.varuna.rustify.ui.resources.nav_home
+import com.varuna.rustify.ui.resources.nav_library
+import com.varuna.rustify.ui.resources.nav_search
+import com.varuna.rustify.ui.resources.settings_title
+
+
+@Composable
+internal fun PonifySearchScreen(
+    status: PonifySyncStatus,
+    localTracks: List<FullTrack>,
+    player: PlayerController,
+    onOpenLocalAlbum: (String) -> Unit,
+    onOpenManifestAlbum: (String) -> Unit,
+    onDownloadTrack: (String) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(PonifyFilter.ALL) }
+    val filters = listOf(PonifyFilter.ALL, PonifyFilter.TRACKS, PonifyFilter.ALBUMS, PonifyFilter.ARTISTS)
+    val q = query.trim().lowercase()
+    val localHits = if (q.isBlank()) emptyList() else localTracks.filter { t ->
+        t.name.lowercase().contains(q) || t.artists.any { it.name.lowercase().contains(q) } || (t.album?.name.orEmpty()).lowercase().contains(q)
+    }
+    val manifestHits = if (q.isBlank()) emptyList() else status.tracks.filter { t ->
+        t.title.lowercase().contains(q) || t.artists.any { it.lowercase().contains(q) } || t.album.orEmpty().lowercase().contains(q)
+    }.filter { mt -> localHits.none { it.name.equals(mt.title, ignoreCase = true) } }.take(20)
+    val localAlbumHits = if (q.isBlank()) emptyList() else localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks).filter { a ->
+        a.name.lowercase().contains(q) || a.artist.lowercase().contains(q)
+    }
+    val manifestAlbumHits = if (q.isBlank()) emptyList() else status.albums.filter { a ->
+        a.title.lowercase().contains(q) || a.artist.lowercase().contains(q)
+    }
+    val localArtistHits = if (q.isBlank()) emptyList() else localTracks
+        .flatMap { t -> t.artists.map { it.name } }
+        .filter { it.isNotBlank() && it.lowercase().contains(q) }
+        .distinct()
+        .take(20)
+    val hasAny = localHits.isNotEmpty() || manifestHits.isNotEmpty() || localAlbumHits.isNotEmpty() ||
+        manifestAlbumHits.isNotEmpty() || localArtistHits.isNotEmpty()
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
+            PonifyTopBar(title = stringResource(Res.string.ponify_search))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PonifySearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(Res.string.ponify_search_placeholder),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filters) { f ->
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(f.label(), style = MaterialTheme.typography.labelLarge) },
+                    )
+                }
+            }
+        }
+        when {
+            q.isBlank() -> PonifyEmptyState(
+                icon = Icons.Rounded.Search,
+                title = stringResource(Res.string.ponify_search_empty_title),
+                body = stringResource(Res.string.ponify_search_empty_body),
+                modifier = Modifier.weight(1f),
+            )
+            !hasAny -> PonifyEmptyState(
+                icon = Icons.Rounded.Search,
+                title = stringResource(Res.string.ponify_nothing_found_title),
+                body = stringResource(Res.string.ponify_nothing_found_body),
+                modifier = Modifier.weight(1f),
+            )
+            else -> LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (filter == PonifyFilter.ALL || filter == PonifyFilter.TRACKS) {
+                    if (localHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_local_tracks), Modifier.padding(top = 8.dp, bottom = 4.dp)) }
+                    itemsIndexed(localHits, key = { i, t -> t.id ?: "l$i" }) { i, t ->
+                        PonifyTrackRow(
+                            track = t,
+                            onClick = { player.loadPlaylist(localHits, i) },
+                            shape = ponifyGroupedRowShape(i, localHits.size),
+                            trailing = {
+                                Text(
+                                    formatPonifyDuration(t.durationMs.toLong()),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks),
+                        )
+                    }
+                    if (manifestHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_ponify_manifest), Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                    itemsIndexed(manifestHits, key = { _, it -> it.id }) { i, t ->
+                        Surface(shape = ponifyGroupedRowShape(i, manifestHits.size), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PonifyCover(t.artworkUrl, 52.dp, 12.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    t.album?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                                }
+                                if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
+                                    Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
+                                }
+                                PonifyPill(if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file), containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                if (filter == PonifyFilter.ALL || filter == PonifyFilter.ALBUMS) {
+                    if (localAlbumHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_local_albums), Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                    itemsIndexed(localAlbumHits, key = { _, a -> "la-${a.key}" }) { i, a ->
+                        Surface(
+                            shape = ponifyGroupedRowShape(i, localAlbumHits.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenLocalAlbum(a.key) },
+                        ) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PonifyCover(a.cover, 76.dp, 18.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(a.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(Res.string.ponify_tracks_count, a.tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    if (manifestAlbumHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_manifest_albums), Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                    itemsIndexed(manifestAlbumHits, key = { _, a -> "ma-${a.key}" }) { i, a ->
+                        Surface(
+                            shape = ponifyGroupedRowShape(i, manifestAlbumHits.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenManifestAlbum(a.key) },
+                        ) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PonifyCover(a.artworkUrl, 76.dp, 18.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(a.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(Res.string.ponify_album_present_of, a.presentCount, a.expectedTotal), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (filter == PonifyFilter.ALL || filter == PonifyFilter.ARTISTS) {
+                    if (localArtistHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_artists), Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                    itemsIndexed(localArtistHits, key = { _, name -> "artist-$name" }) { i, name ->
+                        val artistTracks = localTracks.filter { t -> t.artists.any { it.name.equals(name, ignoreCase = true) } }
+                        Surface(
+                            shape = ponifyGroupedRowShape(i, localArtistHits.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().clickable { if (artistTracks.isNotEmpty()) player.loadPlaylist(artistTracks, 0) },
+                        ) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                                    Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(Res.string.ponify_tracks_count, artistTracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+internal fun PonifyLibraryScreen(
+    spotifyRepo: SpotifyRepository,
+    localTracks: List<FullTrack>,
+    status: PonifySyncStatus,
+    player: PlayerController,
+    currentTrackId: String?,
+    onOpenLocalAlbum: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    var tab by remember { mutableStateOf(PonifyFilter.TRACKS) }
+    var query by remember { mutableStateOf("") }
+    val tabs = listOf(PonifyFilter.TRACKS, PonifyFilter.ALBUMS, PonifyFilter.ARTISTS, PonifyFilter.PLAYLISTS, PonifyFilter.FAVORITES)
+    val q = query.trim().lowercase()
+    val filtered = if (q.isBlank()) localTracks else localTracks.filter { t ->
+        t.name.lowercase().contains(q) || t.artists.any { it.name.lowercase().contains(q) } || (t.album?.name.orEmpty()).lowercase().contains(q)
+    }
+    val albums = localAlbums(filtered, stringResource(Res.string.ponify_unknown_artist), status.tracks)
+    val artists = filtered.flatMap { t -> t.artists.ifEmpty { listOf(com.varuna.rustify.bridge.SimpleArtist(name = stringResource(Res.string.ponify_unknown_artist))) }.map { it.name to t } }
+        .groupBy({ it.first }, { it.second }).toList().sortedBy { it.first.lowercase() }
+    val playlists = spotifyRepo.localPlaylists.toList()
+    val favorites = spotifyRepo.localFavoriteTracks()
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
+            PonifyTopBar(
+                title = stringResource(Res.string.ponify_library_title),
+                actions = { IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.ponify_settings)) } },
+            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PonifySearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(Res.string.ponify_search_library),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(tabs) { t ->
+                    FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label(), style = MaterialTheme.typography.labelLarge) })
+                }
+            }
+        }
+        when (tab) {
+            PonifyFilter.TRACKS -> if (filtered.isEmpty()) {
+                PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_tracks_title), stringResource(Res.string.ponify_empty_library_body), Modifier.weight(1f))
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(filtered, key = { i, t -> t.id ?: "t$i" }) { index, track ->
+                        val isCur = track.id == currentTrackId
+                        PonifyTrackRow(
+                            track = track,
+                            isCurrent = isCur,
+                            shape = ponifyGroupedRowShape(index, filtered.size, isCur),
+                            onClick = { player.loadPlaylist(filtered, index) },
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        formatPonifyDuration(track.durationMs.toLong()),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    IconButton(onClick = { track.id?.let { spotifyRepo.toggleLocalFavorite(it) } }) {
+                                        Icon(
+                                            if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                            if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) stringResource(Res.string.ponify_in_favorites) else stringResource(Res.string.ponify_add_favorite),
+                                            tint = if (track.id?.let { spotifyRepo.isLocalFavorite(it) } == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            PonifyFilter.ALBUMS -> if (albums.isEmpty()) {
+                PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_no_albums_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.weight(1f))
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 190.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    gridItems(albums, key = { it.key }) { album ->
+                        PonifyAlbumGridCard(album, onClick = { onOpenLocalAlbum(album.key) }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            PonifyFilter.ARTISTS -> if (artists.isEmpty()) {
+                PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_artists_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.weight(1f))
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(artists, key = { _, it -> it.first }) { index, (name, tracks) ->
+                        Surface(shape = ponifyGroupedRowShape(index, artists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { player.loadPlaylist(tracks, 0) }) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                                    Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(stringResource(Res.string.ponify_tracks_count, tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            PonifyFilter.PLAYLISTS -> if (playlists.isEmpty()) {
+                PonifyEmptyState(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_no_playlists_title), stringResource(Res.string.ponify_no_playlists_body), Modifier.weight(1f))
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(playlists, key = { _, it -> it.id }) { index, pl ->
+                        val tracks = remember(pl.id, localTracks.size) { spotifyRepo.localPlaylistTracks(pl.id) }
+                        Surface(shape = ponifyGroupedRowShape(index, playlists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { if (tracks.isNotEmpty()) player.loadPlaylist(tracks, 0) }) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(pl.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(stringResource(Res.string.ponify_tracks_count, pl.trackIds.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+            else -> if (favorites.isEmpty()) {
+                PonifyEmptyState(Icons.Rounded.Favorite, stringResource(Res.string.ponify_no_favorites_title), stringResource(Res.string.ponify_no_favorites_body), Modifier.weight(1f))
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(favorites, key = { i, t -> t.id ?: "f$i" }) { i, t ->
+                        val isCur = t.id == currentTrackId
+                        PonifyTrackRow(
+                            t,
+                            onClick = { player.loadPlaylist(favorites, i) },
+                            isCurrent = isCur,
+                            shape = ponifyGroupedRowShape(i, favorites.size, isCur),
+                            trailing = {
+                                Text(
+                                    formatPonifyDuration(t.durationMs.toLong()),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, status.tracks),
+                        )
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+internal fun PonifyLikedScreen(
+    status: PonifySyncStatus,
+    localTracks: List<FullTrack>,
+    player: PlayerController,
+    onBack: () -> Unit,
+    onDownload: (String) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(PonifyLikedSort.NEWEST) }
+    val sorts = PonifyLikedSort.entries
+    val allLiked = status.tracks.filter { it.isLiked }
+    val selectedSort = sort
+    val items = filterAndSortLiked(status.tracks, query, selectedSort)
+    val playable = items.mapNotNull { t -> localFor(t, localTracks)?.let { t to it } }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
+            PonifyTopBar(title = stringResource(Res.string.ponify_liked_title), onBack = onBack)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item {
+                    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(Res.string.ponify_liked_count_fmt, allLiked.size, allLiked.count { it.onDevice }), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        PonifySearchField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = stringResource(Res.string.ponify_search_liked),
+                            modifier = Modifier.widthIn(max = 560.dp),
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(sorts) { s ->
+                                FilterChip(
+                                    selected = sort == s,
+                                    onClick = { sort = s },
+                                    label = {
+                                        Text(
+                                            when (s) {
+                                                PonifyLikedSort.NEWEST -> stringResource(Res.string.ponify_sort_newest)
+                                                PonifyLikedSort.OLDEST -> stringResource(Res.string.ponify_sort_oldest)
+                                                PonifyLikedSort.TOP -> stringResource(Res.string.ponify_sort_top)
+                                                PonifyLikedSort.TITLE -> stringResource(Res.string.ponify_sort_title)
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        PonifyPlayShuffleButtons(
+                            onPlay = { playable.firstOrNull()?.let { (_, local) -> player.loadPlaylist(playable.map { it.second }, playable.indexOfFirst { it.second == local }) } },
+                            onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable.map { it.second }) },
+                            enabled = playable.isNotEmpty(),
+                            modifier = Modifier.widthIn(max = 360.dp),
+                        )
+                    }
+                }
+            if (items.isEmpty()) {
+                item {
+                    PonifyEmptyState(
+                        icon = Icons.Rounded.MusicNote,
+                        title = stringResource(Res.string.ponify_no_liked_title),
+                        body = stringResource(Res.string.ponify_no_liked_body),
+                    )
+                }
+            } else {
+                itemsIndexed(items, key = { _, it -> it.id }) { index, t ->
+                    val local = localFor(t, localTracks)
+                    val wanted = status.wanted.firstOrNull { it.trackId == t.id }
+                    Surface(shape = ponifyGroupedRowShape(index, items.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
+                        local?.let { l ->
+                            val list = items.mapNotNull { localFor(it, localTracks) }
+                            val idx = list.indexOf(l).coerceAtLeast(0)
+                            if (list.isNotEmpty()) player.loadPlaylist(list, idx)
+                        }
+                    }) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PonifyCover(ponifyCoverUrl(local?.album?.images?.lastOrNull()?.url, t.artworkUrl), 52.dp, 12.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                t.album?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    PonifyPill(
+                                        if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
+                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (wanted != null && wanted.state != "done") {
+                                        PonifyPill(wanted.state, containerColor = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer)
+                                    }
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+                                Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (!t.onDevice) IconButton(onClick = { onDownload(t.id) }) { Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+internal fun PonifyAlbumsScreen(
+    status: PonifySyncStatus,
+    localTracks: List<FullTrack>,
+    onBack: () -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onDownloadAlbum: (String) -> Unit,
+) {
+    val albums = status.albums
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
+            PonifyTopBar(title = stringResource(Res.string.ponify_albums), onBack = onBack)
+            if (albums.isEmpty()) {
+                PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_no_albums_title), stringResource(Res.string.ponify_no_albums_body), Modifier.weight(1f))
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 190.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    gridItems(albums, key = { it.key }) { a ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val coverTrack = status.tracks.firstOrNull { it.albumKey == a.key && it.onDevice }?.let { localFor(it, localTracks) }
+                        val coverUrl = ponifyCoverUrl(
+                            coverTrack?.album?.images?.lastOrNull()?.url,
+                            a.artworkUrl ?: ponifyAlbumArtworkUrl(a.key, status.tracks),
+                        )
+                        val progress = if (a.expectedTotal > 0) a.presentCount.toFloat() / a.expectedTotal else 0f
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .ponifyPressScale(interactionSource)
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable(interactionSource = interactionSource, indication = androidx.compose.material3.ripple()) { onOpenAlbum(a.key) },
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                ) {
+                                    if (!coverUrl.isNullOrBlank()) {
+                                        AsyncImage(model = coverUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    } else {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Rounded.Album, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(56.dp))
+                                        }
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(a.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(a.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                LinearWavyProgressIndicator(
+                                    progress = { progress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    amplitude = { if (!a.complete && progress > 0f) 0.7f else 0f },
+                                    wavelength = 24.dp,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(Res.string.ponify_album_present_of, a.presentCount, a.expectedTotal),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (a.complete) {
+                                        PonifyPill(
+                                            stringResource(Res.string.ponify_complete),
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                }
+                                FilledTonalButton(onClick = { onDownloadAlbum(a.key) }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                                    Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(Res.string.ponify_download_album), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PonifyAlbumDetailScreen(
+    status: PonifySyncStatus,
+    albumKey: String,
+    localTracks: List<FullTrack>,
+    player: PlayerController,
+    onBack: () -> Unit,
+    onDownloadAlbum: (String) -> Unit,
+    onDownloadTrack: (String) -> Unit,
+) {
+    val album = status.albums.firstOrNull { it.key == albumKey }
+    val tracks = status.tracks.filter { it.albumKey == albumKey }
+    val playable = tracks.mapNotNull { localFor(it, localTracks) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
+            PonifyTopBar(title = album?.title?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.ponify_album), onBack = onBack)
+            if (album == null) {
+                PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_album_not_found), stringResource(Res.string.ponify_back_to_albums), Modifier.weight(1f))
+            } else {
+                val cover = tracks.firstOrNull { it.onDevice }?.let { localFor(it, localTracks) }
+                val coverUrl = ponifyCoverUrl(
+                    cover?.album?.images?.lastOrNull()?.url,
+                    album.artworkUrl ?: ponifyAlbumArtworkUrl(albumKey, tracks),
+                )
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    item {
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                            val isWide = maxWidth >= 640.dp
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(if (isWide) 28.dp else 24.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    if (isWide) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            PonifyCover(coverUrl, 172.dp, 24.dp)
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(
+                                                        album.title.ifBlank { stringResource(Res.string.ponify_untitled) },
+                                                        style = MaterialTheme.typography.headlineMediumEmphasized,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        album.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) },
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        stringResource(Res.string.ponify_album_present_of, album.presentCount, album.expectedTotal),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                if (album.legacyV1) {
+                                                    PonifyPill(
+                                                        stringResource(Res.string.ponify_album_v1_notice),
+                                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    )
+                                                }
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    PonifyPlayShuffleButtons(
+                                                        onPlay = { if (playable.isNotEmpty()) player.loadPlaylist(playable, 0) },
+                                                        onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable) },
+                                                        enabled = playable.isNotEmpty(),
+                                                        modifier = Modifier.widthIn(max = 360.dp),
+                                                    )
+                                                    FilledTonalButton(
+                                                        onClick = { onDownloadAlbum(albumKey) },
+                                                        modifier = Modifier.height(56.dp),
+                                                        shapes = ButtonDefaults.shapes(),
+                                                    ) {
+                                                        Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(stringResource(Res.string.ponify_download_album), fontWeight = FontWeight.SemiBold)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                PonifyCover(coverUrl, 104.dp, 22.dp)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(album.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.headlineSmallEmphasized)
+                                                    Text(album.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(stringResource(Res.string.ponify_album_present_of, album.presentCount, album.expectedTotal), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            if (album.legacyV1) {
+                                                PonifyPill(
+                                                    stringResource(Res.string.ponify_album_v1_notice),
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                )
+                                            }
+                                            PonifyPlayShuffleButtons(
+                                                onPlay = { if (playable.isNotEmpty()) player.loadPlaylist(playable, 0) },
+                                                onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable) },
+                                                enabled = playable.isNotEmpty(),
+                                                modifier = Modifier.widthIn(max = 360.dp),
+                                            )
+                                            FilledTonalButton(
+                                                onClick = { onDownloadAlbum(albumKey) },
+                                                modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+                                                shapes = ButtonDefaults.shapes(),
+                                            ) {
+                                                Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(stringResource(Res.string.ponify_download_album))
+                                            }
+                                        }
+                                    }
+                                }
+                                PonifySectionTitle(stringResource(Res.string.ponify_tracks))
+                            }
+                        }
+                    }
+                    itemsIndexed(tracks, key = { _, it -> it.id }) { index, t ->
+                        val local = localFor(t, localTracks)
+                        Surface(shape = ponifyGroupedRowShape(index, tracks.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
+                            if (local != null) {
+                                val list = tracks.mapNotNull { localFor(it, localTracks) }
+                                player.loadPlaylist(list, list.indexOf(local).coerceAtLeast(0))
+                            }
+                        }) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                PonifyCover(ponifyCoverUrl(local?.album?.images?.lastOrNull()?.url, t.artworkUrl), 42.dp, 10.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                PonifyPill(
+                                    if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
+                                    containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
+                                    Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController, manifestTracks: List<PonifyTrackInfo> = emptyList(), onBack: () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
+            PonifyTopBar(title = album?.name ?: stringResource(Res.string.ponify_album), onBack = onBack)
+            if (album == null) {
+                PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_album_not_found), stringResource(Res.string.ponify_back_to_library), Modifier.weight(1f))
+            } else {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    item {
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                            val isWide = maxWidth >= 640.dp
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(if (isWide) 28.dp else 24.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    if (isWide) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            PonifyCover(album.cover, 172.dp, 24.dp)
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(album.name, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text(album.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(stringResource(Res.string.ponify_tracks_count, album.tracks.size), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                PonifyPlayShuffleButtons(
+                                                    onPlay = { player.loadPlaylist(album.tracks, 0) },
+                                                    onShuffle = { player.shufflePlay(album.tracks) },
+                                                    enabled = album.tracks.isNotEmpty(),
+                                                    modifier = Modifier.widthIn(max = 360.dp),
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                PonifyCover(album.cover, 104.dp, 22.dp)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(album.name, style = MaterialTheme.typography.headlineSmallEmphasized)
+                                                    Text(album.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(stringResource(Res.string.ponify_tracks_count, album.tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            PonifyPlayShuffleButtons(
+                                                onPlay = { player.loadPlaylist(album.tracks, 0) },
+                                                onShuffle = { player.shufflePlay(album.tracks) },
+                                                enabled = album.tracks.isNotEmpty(),
+                                                modifier = Modifier.widthIn(max = 360.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                PonifySectionTitle(stringResource(Res.string.ponify_tracks))
+                            }
+                        }
+                    }
+                    itemsIndexed(album.tracks, key = { i, t -> t.id ?: "track$i" }) { i, t ->
+                        PonifyTrackRow(
+                            t,
+                            onClick = { player.loadPlaylist(album.tracks, i) },
+                            shape = ponifyGroupedRowShape(i, album.tracks.size),
+                            trailing = {
+                                Text(
+                                    formatPonifyDuration(t.durationMs.toLong()),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(t.name, t.artists.map { it.name }, manifestTracks),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
