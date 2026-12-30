@@ -137,5 +137,8 @@ class AndroidAppServices(context: Context) : AppServices {
     private val chat by lazy { com.varuna.rustify.dj.NanoChatModel(app) }
     override fun chatModel(): com.varuna.rustify.dj.ChatModel = chat
 
+    override fun ponifyBridge(): com.varuna.rustify.ui.spotik.PonifyBridge =
+        com.varuna.rustify.ponify.PonifyRuntime.bridge(app)
+
     override val logs: com.varuna.rustify.util.LogBook get() = com.varuna.rustify.util.LogCapture
 }

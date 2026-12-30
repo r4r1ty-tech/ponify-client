@@ -12,6 +12,8 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="rustify_spotify_prefs.xml" />
         <exclude domain="sharedpref" path="rustify_secrets.xml" />
+        <exclude domain="sharedpref" path="ponify_secure_token.xml" />
+        <exclude domain="file" path="ponify/" />
         <exclude domain="root" path="app_webview/" />
         <exclude domain="file" path="offline/" />
         <exclude domain="file" path="rustify_log.txt" />
@@ -19,6 +21,8 @@
     <device-transfer>
         <exclude domain="sharedpref" path="rustify_spotify_prefs.xml" />
         <exclude domain="sharedpref" path="rustify_secrets.xml" />
+        <exclude domain="sharedpref" path="ponify_secure_token.xml" />
+        <exclude domain="file" path="ponify/" />
         <exclude domain="root" path="app_webview/" />
         <exclude domain="file" path="offline/" />
         <exclude domain="file" path="rustify_log.txt" />

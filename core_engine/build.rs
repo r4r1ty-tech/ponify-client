@@ -16,7 +16,6 @@ fn main() {
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if arch == "aarch64" && os == "android" {
-        println!("cargo:rustc-cfg=rustify_arm_kernels");
         let mut build = cc::Build::new();
         build
             .file("native/fft_kernels.c")
@@ -28,6 +27,33 @@ fn main() {
             // instructions that older cores run as no-ops.
             .flag("-mbranch-protection=standard");
         let compiler = build.get_compiler();
+
+        // NDK 29 (Clang 19+) ships <arm_sme.h>; older NDKs (e.g. NDK 27 / Clang 18) do not.
+        // Fall back cleanly to the portable Rust kernels when the target compiler lacks SME headers.
+        let has_arm_sme = {
+            use std::io::Write;
+            compiler
+                .to_command()
+                .args(["-x", "c", "-fsyntax-only", "-"])
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .and_then(|mut child| {
+                    if let Some(mut stdin) = child.stdin.take() {
+                        let _ = stdin.write_all(b"#include <arm_sme.h>\n");
+                    }
+                    child.wait()
+                })
+                .map(|status| status.success())
+                .unwrap_or(false)
+        };
+        if !has_arm_sme {
+            println!("cargo:warning=NDK clang lacks <arm_sme.h>; falling back to portable Rust DSP/tonal kernels");
+            return;
+        }
+
+        println!("cargo:rustc-cfg=rustify_arm_kernels");
         build.compile("rustify_fft_kernels");
 
         // The SME kernels that own ZA (`__arm_new("za")`) call the SME ABI's support routines

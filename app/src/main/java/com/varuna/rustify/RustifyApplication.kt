@@ -17,6 +17,16 @@ class RustifyApplication : Application(), coil3.SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         com.varuna.rustify.player.SongInsights.ears = com.varuna.rustify.audio.AndroidEars(this)
+        // Install shared filesDir/ponify/ponify.sqlite store into PonifyDownloadRuntime before any worker starts.
+        runCatching { com.varuna.rustify.ponify.PonifyRuntime.ensureDownloadRuntime(this) }
+        Thread {
+            runCatching { com.varuna.rustify.ponify.PonifySyncWorker.schedulePeriodic(this) }
+            runCatching { com.varuna.rustify.ponify.PonifyUnifiedPushManager.registerIfAvailable(this) }
+        }.apply {
+            isDaemon = true
+            name = "ponify-startup"
+            start()
+        }
     }
 
     override fun newImageLoader(context: coil3.PlatformContext): coil3.ImageLoader = rustifyImageLoader(context)

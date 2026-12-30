@@ -13,13 +13,42 @@ val localProperties = Properties().apply {
     }
 }
 
+val allSupportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+val requestedAbis = providers.gradleProperty("ponify.abis")
+    .orNull
+    ?.split(',')
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() && it in allSupportedAbis }
+    ?.ifEmpty { null }
+    ?: allSupportedAbis
+val universalApkEnabled = providers.gradleProperty("ponify.universalApk")
+    .getOrElse("false")
+    .toBoolean()
+
+val configuredSdkDir = localProperties.getProperty("sdk.dir")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ANDROID_HOME")
+    ?: System.getenv("ANDROID_SDK_ROOT")
+val preferredNdkVersion = "29.0.14206865"
+val resolvedNdkVersion = if (configuredSdkDir != null && file("$configuredSdkDir/ndk/$preferredNdkVersion").isDirectory) {
+    preferredNdkVersion
+} else {
+    configuredSdkDir
+        ?.let { file("$it/ndk") }
+        ?.listFiles { f -> f.isDirectory }
+        ?.map { it.name }
+        ?.sortedDescending()
+        ?.firstOrNull()
+        ?: preferredNdkVersion
+}
+
 android {
     namespace = "com.varuna.rustify"
     compileSdk {
         // 37.1: Compose 1.13 and Coil 3.7 declare it as their minimum compileSdk.
         version = release(37) { minorApiLevel = 1 }
     }
-    ndkVersion = "29.0.14206865"
+    ndkVersion = resolvedNdkVersion
 
     defaultConfig {
         applicationId = "fun.r4r1ty.ponify"
@@ -49,8 +78,8 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = false
+            include(*requestedAbis.toTypedArray())
+            isUniversalApk = universalApkEnabled
         }
     }
 
@@ -68,8 +97,16 @@ android {
             keepDebugSymbols.add("**/libpython.zip.so")
             // trimPython's, not the library's own: the project's files come first.
             pickFirsts.add("**/libpython.zip.so")
+            pickFirsts.add("**/libc++_shared.so")
             // cargo-ndk copies it beside the core, which has it inside already.
             excludes.add("**/librten.so")
+        }
+        resources {
+            excludes += setOf(
+                "google/protobuf/*.proto",
+                "META-INF/INDEX.LIST",
+                "META-INF/DEPENDENCIES",
+            )
         }
     }
 
@@ -195,7 +232,12 @@ dependencies {
     implementation(libs.taglib)
     implementation(libs.jaudiotagger)
     implementation(libs.androidx.security.crypto)
-    implementation(libs.unifiedpush.connector)
+    implementation(libs.unifiedpush.connector) {
+        // UnifiedPush pulls JVM tink (which depends on full protobuf-java), clashing with
+        // tink-android (from security-crypto) and protobuf-javalite (from NewPipeExtractor/ML Kit).
+        exclude(group = "com.google.crypto.tink", module = "tink")
+        exclude(group = "com.google.protobuf", module = "protobuf-java")
+    }
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -283,7 +325,7 @@ val trimPython = tasks.register<TrimPython>("trimPython") {
         configurations.detachedConfiguration(dependencies.create("${youtubedl.module}:${youtubedl.version}@aar"))
             .apply { isTransitive = false }
     )
-    abis.set(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
+    abis.set(requestedAbis)
     out.set(layout.buildDirectory.dir("trimmed-python"))
 }
 
@@ -293,9 +335,20 @@ androidComponents {
 
 // --- RUST CORE INTEGRATION ---
 
-// Target architectures: 64-bit phones, 32-bit ARM phones (4.7.1; yt-dlp and ffmpeg ship armeabi-v7a
-// too) and x86_64 emulators/Chromebooks. 32-bit x86 is left out: no phone in use runs it.
-val targets = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+// Target architectures: controlled via -Pponify.abis=arm64-v8a,x86_64 (defaults to all three).
+val targets = requestedAbis
+
+data class RustAbiTarget(
+    val rustTriple: String,
+    val clangPrefix: String,
+    val sysrootLibDir: String,
+)
+
+val rustAbiMap = mapOf(
+    "arm64-v8a" to RustAbiTarget("aarch64-linux-android", "aarch64-linux-android", "aarch64-linux-android"),
+    "armeabi-v7a" to RustAbiTarget("armv7-linux-androideabi", "armv7a-linux-androideabi", "arm-linux-androideabi"),
+    "x86_64" to RustAbiTarget("x86_64-linux-android", "x86_64-linux-android", "x86_64-linux-android"),
+)
 
 // Detect the host operating system to invoke the correct executable file for Cargo
 val isWindows = System.getProperty("os.name").lowercase().contains("windows")
@@ -303,94 +356,157 @@ val cargoExecutableName = if (isWindows) "cargo.exe" else "cargo"
 val cargoHome = System.getenv("CARGO_HOME") ?: (System.getProperty("user.home") + "/.cargo")
 val cargoPath = file("$cargoHome/bin/$cargoExecutableName")
 val cargoCommand: String = if (cargoPath.exists()) cargoPath.absolutePath else cargoExecutableName
+val cargoNdkExeName = if (isWindows) "cargo-ndk.exe" else "cargo-ndk"
+val hasCargoNdk: Boolean = file("$cargoHome/bin/$cargoNdkExeName").isFile ||
+    (System.getenv("PATH") ?: "")
+        .split(File.pathSeparator)
+        .any { dir -> dir.isNotBlank() && file("$dir/$cargoNdkExeName").isFile }
 
 // Optional flags for safe local development:
-//   -Pponify.skipRustCore=true   skip cargo-ndk compilation tasks
-//   CARGO_BUILD_JOBS=<n>         override parallel cargo job count (defaults to availableProcessors)
-val skipRustCore = providers.gradleProperty("ponify.skipRustCore")
-    .getOrElse("false")
-    .toBoolean()
+//   -Pponify.skipRustCore=true   skip Rust compilation tasks
+//   -Pponify.abis=arm64-v8a,...  restrict ABIs built and packaged
+//   -Pponify.universalApk=true   enable splits.abi.isUniversalApk
+//   CARGO_BUILD_JOBS=<n>         override parallel cargo job count (defaults to 1 when cargo-ndk absent)
+val skipRustCoreProvider = providers.gradleProperty("ponify.skipRustCore")
+    .map { it.toBoolean() }
+    .orElse(false)
+val skipRustCore = skipRustCoreProvider.get()
 val cargoBuildJobs = System.getenv("CARGO_BUILD_JOBS")
     ?.trim()
     ?.toIntOrNull()
     ?.takeIf { it > 0 }
-    ?: Runtime.getRuntime().availableProcessors()
+    ?: 1
 
 // Dynamically register an individual Gradle 'Exec' task for each specified architecture
 targets.forEach { target ->
+    val abiSpec = rustAbiMap[target] ?: error("Unsupported Rust ABI: $target")
+    val skipProp = skipRustCoreProvider
+    val useCargoNdk = hasCargoNdk
+    val localCargoCmd = cargoCommand
+    val localJobs = cargoBuildJobs.toString()
+    val localTriple = abiSpec.rustTriple
+    val localClangPrefix = abiSpec.clangPrefix
+    val localSysrootLibDir = abiSpec.sysrootLibDir
+
     tasks.register<Exec>("buildRustCore_${target}") {
         group = "rust"
-        description = "Compiles the Rust core_engine for $target architecture via cargo-ndk"
+        description = "Compiles the Rust core_engine for $target architecture"
         workingDir = file("../core_engine")
-        onlyIf { !skipRustCore }
+        onlyIf { !skipProp.get() }
 
-        // Retrieve the NDK path from Android components
         val androidComponents = project.extensions.getByType<com.android.build.api.variant.ApplicationAndroidComponentsExtension>()
         val ndkDir = androidComponents.sdkComponents.ndkDirectory.get().asFile
         val sdkDir = androidComponents.sdkComponents.sdkDirectory.get().asFile
 
-        // Bindgen and cargo-ndk on Windows often fail if the NDK path contains spaces (e.g., in the user profile).
-        // To fix this universally, we create a Junction (symlink) in the build directory (which usually has no spaces).
-        val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+        val isWin = System.getProperty("os.name").lowercase().contains("windows")
+        val isMac = System.getProperty("os.name").lowercase().contains("mac")
+        val hostTag = if (isWin) "windows-x86_64" else if (isMac) "darwin-x86_64" else "linux-x86_64"
         val noSpaceNdkDir = file("${project.layout.buildDirectory.get().asFile.absolutePath}/ndk_link")
-        val needsJunction = isWindows && ndkDir.absolutePath.contains(" ")
+        val needsJunction = isWin && ndkDir.absolutePath.contains(" ")
         val effectiveNdkDir = if (needsJunction) noSpaceNdkDir else ndkDir
 
-        // Set the environment variables required by cargo-ndk
+        val targetDir = file("../core_engine/target/ndk-$target")
+        val toolchainBin = file("${effectiveNdkDir.absolutePath}/toolchains/llvm/prebuilt/$hostTag/bin")
+        val apiLevel = 29
+        val linkerExt = if (isWin) ".cmd" else ""
+        val clangBinary = file("${toolchainBin.absolutePath}/${localClangPrefix}${apiLevel}-clang$linkerExt")
+        val clangxxBinary = file("${toolchainBin.absolutePath}/${localClangPrefix}${apiLevel}-clang++$linkerExt")
+        val arBinary = file("${toolchainBin.absolutePath}/llvm-ar${if (isWin) ".exe" else ""}")
+        val tripleUpper = localTriple.uppercase().replace('-', '_')
+        val tripleSnake = localTriple.replace('-', '_')
+
         environment("ANDROID_NDK_HOME", effectiveNdkDir.absolutePath)
         environment("ANDROID_HOME", sdkDir.absolutePath)
-        // One target directory per ABI. With the configuration cache Gradle already starts the three
-        // tasks together, but cargo locks a shared target directory, so they used to queue behind
-        // each other: ~60 s each after a one-file change (crate + fat LTO, mostly one thread), three
-        // minutes in all on a 32-thread machine that sat idle.
-        environment("CARGO_TARGET_DIR", file("../core_engine/target/ndk-$target").absolutePath)
+        environment("CARGO_TARGET_DIR", targetDir.absolutePath)
 
-        // Find libclang statically to avoid I/O during Gradle's configuration phase (supports Configuration Cache)
-        val hostTag = if (isWindows) "windows-x86_64" else if (System.getProperty("os.name").lowercase().contains("mac")) "darwin-x86_64" else "linux-x86_64"
-        val clangDir = if (isWindows) {
-            file("${effectiveNdkDir.absolutePath}/toolchains/llvm/prebuilt/$hostTag/bin")
-        } else {
-            file("${effectiveNdkDir.absolutePath}/toolchains/llvm/prebuilt/$hostTag/lib64")
+        // Resolve a host-compatible libclang (NDK 27.x ships only musl/lib/libclang.so on Linux,
+        // which cannot be loaded into a glibc Rust build-script process).
+        val ndkLib64 = file("${effectiveNdkDir.absolutePath}/toolchains/llvm/prebuilt/$hostTag/lib64")
+        val sysLib64 = file("/usr/lib64")
+        val sysLib = file("/usr/lib")
+        val resolvedLibclangDir = when {
+            isWin -> toolchainBin
+            file("${ndkLib64.absolutePath}/libclang.so").exists() || file("${ndkLib64.absolutePath}/libclang.dylib").exists() -> ndkLib64
+            file("${sysLib64.absolutePath}/libclang.so").exists() -> sysLib64
+            file("${sysLib.absolutePath}/libclang.so").exists() -> sysLib
+            else -> ndkLib64
         }
-
-        environment("LIBCLANG_PATH", clangDir.absolutePath)
-        if (isWindows) {
-            // On Windows, libclang.dll depends on other DLLs in the same folder. We append it to PATH.
+        environment("LIBCLANG_PATH", resolvedLibclangDir.absolutePath)
+        if (isWin) {
             val currentPath = System.getenv("PATH") ?: ""
-            environment("PATH", "${clangDir.absolutePath};$currentPath")
+            environment("PATH", "${toolchainBin.absolutePath};$currentPath")
         }
+
+        if (!useCargoNdk) {
+            environment("CARGO_TARGET_${tripleUpper}_LINKER", clangBinary.absolutePath)
+            environment("CC_$tripleSnake", clangBinary.absolutePath)
+            environment("CXX_$tripleSnake", clangxxBinary.absolutePath)
+            environment("AR_$tripleSnake", arBinary.absolutePath)
+            environment("RANLIB_$tripleSnake", file("${toolchainBin.absolutePath}/llvm-ranlib${if (isWin) ".exe" else ""}").absolutePath)
+            // Keep rustc/bindgen targeting NDK headers cleanly.
+            val sysroot = file("${effectiveNdkDir.absolutePath}/toolchains/llvm/prebuilt/$hostTag/sysroot")
+            environment("BINDGEN_EXTRA_CLANG_ARGS_$tripleSnake", "--sysroot=${sysroot.absolutePath} --target=${localClangPrefix}$apiLevel")
+        }
+
+        val outAbiDir = file("src/main/jniLibs/$target")
+        val builtSo = file("${targetDir.absolutePath}/$localTriple/release/libcore_engine.so")
+        val sysrootCppSo = file("${effectiveNdkDir.absolutePath}/toolchains/llvm/prebuilt/$hostTag/sysroot/usr/lib/$localSysrootLibDir/libc++_shared.so")
+        val ndkDirPath = ndkDir.absolutePath
+        val noSpaceNdkPath = noSpaceNdkDir.absolutePath
 
         doFirst {
-            // Create the symlink right before the task executes (fully supports Configuration Cache)
-            if (needsJunction && !noSpaceNdkDir.exists()) {
-                noSpaceNdkDir.parentFile.mkdirs()
-                Runtime.getRuntime().exec(arrayOf("cmd", "/c", "mklink", "/J", noSpaceNdkDir.absolutePath, ndkDir.absolutePath)).waitFor()
+            if (needsJunction && !File(noSpaceNdkPath).exists()) {
+                File(noSpaceNdkPath).parentFile?.mkdirs()
+                Runtime.getRuntime().exec(arrayOf("cmd", "/c", "mklink", "/J", noSpaceNdkPath, ndkDirPath)).waitFor()
             }
+            outAbiDir.mkdirs()
         }
 
         inputs.dir("../core_engine/src")
         inputs.files("../core_engine/Cargo.toml", "../core_engine/Cargo.lock", "../core_engine/.cargo/config.toml")
-        outputs.dir("src/main/jniLibs/$target")
+        outputs.dir(outAbiDir)
 
-        // Execute the cargo-ndk command with explicit job parallelism and specific architecture target
-        commandLine(
-            cargoCommand, "ndk",
-            "-t", target,
-            "-o", "../app/src/main/jniLibs",
-            "build", "--release",
-            "-j", cargoBuildJobs.toString()
-        )
+        if (useCargoNdk) {
+            commandLine(
+                localCargoCmd, "ndk",
+                "-t", target,
+                "-o", "../app/src/main/jniLibs",
+                "build", "--release",
+                "-j", localJobs
+            )
+        } else {
+            commandLine(
+                localCargoCmd, "build",
+                "--target", localTriple,
+                "--release",
+                "-j", localJobs
+            )
+        }
+
+        doLast {
+            if (!useCargoNdk) {
+                if (!builtSo.isFile) {
+                    throw GradleException("Expected Rust output not found: ${builtSo.absolutePath}")
+                }
+                builtSo.copyTo(File(outAbiDir, "libcore_engine.so"), overwrite = true)
+                if (sysrootCppSo.isFile && !File(outAbiDir, "libc++_shared.so").isFile) {
+                    sysrootCppSo.copyTo(File(outAbiDir, "libc++_shared.so"), overwrite = true)
+                }
+            }
+        }
     }
 }
 
-// Orchestrator task that triggers the compilation of all defined Rust architectures in parallel
-tasks.register("buildRustCoreAll") {
-    group = "rust"
-    description = "Compiles the Rust core_engine for all supported Android ABIs (in parallel)"
-    onlyIf { !skipRustCore }
-
-    // Each architecture task will run in parallel with others
-    dependsOn(targets.map { "buildRustCore_${it}" })
+// Orchestrator task that triggers the compilation of all defined Rust architectures
+run {
+    val skipProp = skipRustCoreProvider
+    val deps = targets.map { "buildRustCore_${it}" }
+    tasks.register("buildRustCoreAll") {
+        group = "rust"
+        description = "Compiles the Rust core_engine for all configured Android ABIs"
+        onlyIf { !skipProp.get() }
+        dependsOn(deps)
+    }
 }
 
 // Hook into the Android build lifecycle to automate Rust compilation
