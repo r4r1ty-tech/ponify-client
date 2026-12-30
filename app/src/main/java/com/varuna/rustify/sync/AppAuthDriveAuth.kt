@@ -38,8 +38,8 @@ class AppAuthDriveAuth(private val appContext: Context) {
     companion object {
         val AUTH_ENDPOINT: Uri = "https://accounts.google.com/o/oauth2/v2/auth".toUri()
         val TOKEN_ENDPOINT: Uri = "https://oauth2.googleapis.com/token".toUri()
-        // Spotik P0: upstream host removed; Drive OAuth is hidden/disabled in Spotik mode.
-        const val REDIRECT_URI = "https://spotik.invalid/oauth2redirect"
+        // Ponify P0: upstream host removed; Drive OAuth is hidden/disabled in Ponify mode.
+        const val REDIRECT_URI = "https://ponify.invalid/oauth2redirect"
         private const val PREFS = "rustify_settings"
         private const val K_STATE = "drive_appauth_state"
     }

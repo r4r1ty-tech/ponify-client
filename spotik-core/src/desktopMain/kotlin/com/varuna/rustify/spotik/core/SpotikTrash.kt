@@ -6,7 +6,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /**
- * Tombstone trash manager: moves files under `AppDirs.data/spotik/trash/<track_id>/<basename>`
+ * Tombstone trash manager: moves files under `AppDirs.data/ponify/trash/<track_id>/<basename>`
  * (strictly outside the library), records 30-day expiry in `trash_index` and restores/cleans up.
  */
 class TrashManager(
@@ -38,12 +38,20 @@ class TrashManager(
 
     /** Move a library file into trash. Returns null when source is missing (best-effort). */
     fun moveToTrash(trackId: String, relPath: String, nowMs: Long, reason: String = "tombstone"): MoveResult? {
+        if (!SpotikValidation.isValidTrackId(trackId)) {
+            log("trash_refused_invalid_track_id")
+            return null
+        }
         val src = safeLibraryPath(relPath) ?: run {
-            log("trash_refused_invalid_path track=$trackId rel=$relPath")
+            log("trash_refused_invalid_path track=$trackId")
             return null
         }
         if (!Files.isRegularFile(src)) return null
-        val trackDir = trashDir.resolve(trackId)
+        val trackDir = trashDir.resolve(trackId).normalize()
+        if (!trackDir.startsWith(trashDir) || trackDir == trashDir) {
+            log("trash_refused_invalid_track_id")
+            return null
+        }
         Files.createDirectories(trackDir)
         var dest = trackDir.resolve(src.fileName.toString())
         if (Files.exists(dest)) {
@@ -92,6 +100,10 @@ class TrashManager(
         for (track in tracks) {
             if (!track.deleted) continue
             if (only != null && !matchesTrackKey(track, only)) continue
+            if (!SpotikValidation.isValidTrackId(track.id)) {
+                log("trash_refused_invalid_track_id")
+                continue
+            }
             val localRows = local.values.filter { it.trackId == track.id }
             val candidateRels = LinkedHashSet<String>()
             localRows.forEach { candidateRels += it.relPath }
@@ -109,12 +121,17 @@ class TrashManager(
                 didMove = true
                 break
             }
-            if (!didMove && localRows.isNotEmpty()) {
+            if (!didMove) {
                 val stillThere = candidateRels.any { rel -> safeLibraryPath(rel)?.let { Files.exists(it) } == true }
                 if (stillThere) {
                     // File exists but could not be moved (permissions/busy): keep the row, do not lose it.
-                    runCatching { store.setMeta("last_error", "trash_move_failed:${track.id}") }
-                    log("trash_failed track=${track.id}")
+                    if (localRows.isNotEmpty()) {
+                        runCatching { store.setMeta("last_error", SpotikLog.redact("trash_move_failed:${track.id}")) }
+                        log("trash_failed track=${track.id}")
+                    }
+                } else if (localRows.isNotEmpty()) {
+                    // The file is already gone: drop stale local rows so the tombstone is clean.
+                    store.atomic { deleteLocalTrackByTrackIdUnsafe(track.id) }
                 }
             }
         }
@@ -127,17 +144,21 @@ class TrashManager(
         val tracksById = store.loadTracks().associateBy { it.id }
         for (row in store.loadTrash()) {
             if (row.state != "trashed") continue
+            if (!SpotikValidation.isValidTrackId(row.trackId)) {
+                log("restore_refused_invalid_track_id")
+                continue
+            }
             val track = tracksById[row.trackId]
             if (track == null || track.deleted) continue
             val rel = track.path ?: row.relPath
             val dest = safeLibraryPath(rel)
             if (dest == null) {
                 log("restore_invalid_path track=${row.trackId} rel=$rel")
-                store.setMeta("last_error", "restore_invalid_path:${row.trackId}")
+                store.setMeta("last_error", SpotikLog.redact("restore_invalid_path:${row.trackId}"))
                 continue
             }
-            val src = Path.of(row.trashPath)
-            if (!Files.isRegularFile(src)) {
+            val src = runCatching { Path.of(row.trashPath).toAbsolutePath().normalize() }.getOrNull()
+            if (src == null || !src.startsWith(trashDir) || !Files.isRegularFile(src)) {
                 log("trash_file_missing track=${row.trackId} path=${row.trashPath}")
                 store.deleteTrash(row.relPath)
                 continue
@@ -151,7 +172,7 @@ class TrashManager(
                 }
             } catch (e: Exception) {
                 log("restore_move_failed track=${row.trackId} error=${e.javaClass.simpleName}: ${e.message}")
-                store.setMeta("last_error", "restore_move_failed:${row.trackId}")
+                store.setMeta("last_error", SpotikLog.redact("restore_move_failed:${row.trackId}"))
                 continue
             }
             val sizeBytes = Files.size(dest)

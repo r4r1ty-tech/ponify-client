@@ -4,7 +4,7 @@ import com.varuna.rustify.platform.SpotikMode
 import kotlin.test.Test
 import kotlin.test.assertFalse
 
-/** Spotik Linux P0 disables URL-scheme registration entirely (no `rustify://`, no `xdg-mime`). */
+/** Ponify P0 disables URL-scheme registration entirely (no `rustify://`, no `xdg-mime`). */
 class UrlSchemeTest {
     @Test
     fun urlSchemeRegistrationIsDisabledInSpotikMode() {

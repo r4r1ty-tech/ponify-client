@@ -59,7 +59,9 @@ data class TrashRow(
  * Production SQLite store for the Linux CLI/GUI sync (`docs/spec/03-DATA-AND-SYNC.md` §12).
  *
  * WAL mode, `busy_timeout=5000`, transactional multi-row writes and idempotent schema migrations.
- * Tokens are never written here.
+ * Tokens are never written here. The on-disk file is `ponify.sqlite`; internal module/class and
+ * table names (`spotik-core`, `SqliteSpotikStore`, `tracks`, `local_tracks`, `outbox_ops`, ...)
+ * are legacy internal identifiers kept unchanged for compatibility.
  */
 class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     private val connection: Connection
@@ -347,6 +349,22 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
             ps.executeUpdate() > 0
         }
 
+    /**
+     * Insert a new outbox op or coalesce it into an existing pending op (same op_id) only when
+     * that op has never been attempted (`attempts == 0`). An attempted op may have reached the
+     * server with a lost response, so its payload must stay immutable under its op_id.
+     */
+    fun upsertPendingOutboxUnsafe(op: WireOp, createdAt: String): Boolean =
+        connection.prepareStatement("""INSERT INTO outbox_ops(op_id,track_id,ts_hlc,payload,created_at,state,attempts)
+            VALUES(?,?,?,?,?,'pending',0)
+            ON CONFLICT(op_id) DO UPDATE SET track_id=excluded.track_id, ts_hlc=excluded.ts_hlc,
+                payload=excluded.payload, created_at=excluded.created_at, last_error=NULL
+            WHERE outbox_ops.state='pending' AND outbox_ops.attempts=0""").use { ps ->
+            ps.setString(1, op.opId); ps.setString(2, op.trackId); ps.setString(3, op.ts)
+            ps.setString(4, CanonicalJson.compact(op.set)); ps.setString(5, createdAt)
+            ps.executeUpdate() > 0
+        }
+
     fun enqueueOutboxIfNoPending(trackId: String, op: WireOp, createdAt: String): Boolean = transaction {
         val existing = connection.prepareStatement("SELECT 1 FROM outbox_ops WHERE track_id=? AND state IN ('pending','sending') LIMIT 1").use { ps ->
             ps.setString(1, trackId); ps.executeQuery().use { it.next() }
@@ -392,6 +410,17 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     fun pendingOutboxCount(): Int =
         connection.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM outbox_ops WHERE state='pending'").use { rs -> if (rs.next()) rs.getInt(1) else 0 } }
 
+    /** Record that a batch was about to be posted (may reach the server even if the reply is lost). */
+    fun markOutboxAttempt(opIds: List<String>) {
+        if (opIds.isEmpty()) return
+        transaction {
+            connection.prepareStatement("UPDATE outbox_ops SET attempts=attempts+1 WHERE op_id=? AND state='pending'").use { ps ->
+                for (id in opIds) { ps.setString(1, id); ps.addBatch() }
+                ps.executeBatch()
+            }
+        }
+    }
+
     fun markOutboxAcked(opIds: List<String>, nowIso: String) {
         if (opIds.isEmpty()) return
         transaction {
@@ -413,13 +442,16 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     fun markOutboxFailure(opId: String, error: String, state: String = "pending") {
         transaction {
             connection.prepareStatement("UPDATE outbox_ops SET attempts=attempts+1, last_error=?, state=? WHERE op_id=?").use { ps ->
-                ps.setString(1, error.take(500)); ps.setString(2, state); ps.setString(3, opId); ps.executeUpdate()
+                ps.setString(1, SpotikLog.redact(error).take(500)); ps.setString(2, state); ps.setString(3, opId); ps.executeUpdate()
             }
         }
     }
 
-    fun cancelPendingOutboxUnsafe(trackId: String, action: String) {
-        val rows = pendingOutbox().filter { it.trackId == trackId && SpotikScanner.actionOf(it.payload) == action }
+    fun cancelPendingOutboxUnsafe(trackId: String, action: String, onlyUnattempted: Boolean = false) {
+        val rows = pendingOutbox().filter {
+            it.trackId == trackId && SpotikScanner.actionOf(it.payload) == action &&
+                (!onlyUnattempted || it.attempts == 0)
+        }
         if (rows.isEmpty()) return
         connection.prepareStatement("DELETE FROM outbox_ops WHERE op_id=?").use { ps ->
             for (row in rows) { ps.setString(1, row.opId); ps.addBatch() }

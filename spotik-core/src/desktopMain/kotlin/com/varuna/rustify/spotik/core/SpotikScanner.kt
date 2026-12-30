@@ -62,6 +62,7 @@ data class ScanPlan(
     val tombstoneFiles: List<TombstoneFile>,
     val cancelPendingAddForTracks: Set<String>,
     val cancelPendingDeleteForTracks: Set<String>,
+    val cancelPendingUpdateForTracks: Set<String> = emptySet(),
     val warnings: List<String>,
     val stats: ScanStats,
 )
@@ -235,6 +236,7 @@ class SpotikScanner(
         val tombstoneFiles = ArrayList<TombstoneFile>()
         val cancelPendingAdds = HashSet<String>()
         val cancelPendingDeletes = HashSet<String>()
+        val cancelPendingUpdates = HashSet<String>()
         var adds = 0
         var updates = 0
         var deletes = 0
@@ -298,27 +300,40 @@ class SpotikScanner(
             for (old in oldRowsForTrack) localDeletes += old.relPath
 
             if (known == null) {
-                if (!pendingHas(resolvedTrackId, "add")) {
-                    val fields = buildAddFields(audio, known, nowIso, warnings)
-                    if (fields == null) {
-                        skipped += 1
-                        upserts.removeAt(upserts.size - 1)
-                        continue
-                    }
+                val pendingAdds = pendingByTrack[resolvedTrackId].orEmpty().filter { actionOf(it.payload) == "add" }
+                val fields = buildAddFields(audio, known, nowIso, warnings)
+                if (fields == null) {
+                    skipped += 1
+                    upserts.removeAt(upserts.size - 1)
+                    continue
+                }
+                val samePayload = pendingAdds.any { (it.payload["add"] as? JsonObject) == fields }
+                if (!samePayload) {
                     val ts = if (dryRun) Hlc.format(now) else clock.next()
-                    val op = WireOp(opId(deviceId, ts), deviceId, resolvedTrackId, ts, Sets.add(fields))
+                    // Coalesce only into a never-attempted pending op; an attempted op keeps its payload/op_id.
+                    val reusable = pendingAdds.lastOrNull { it.attempts == 0 }
+                    val op = WireOp(reusable?.opId ?: opId(deviceId, ts), deviceId, resolvedTrackId, ts, Sets.add(fields))
                     outboxOps += op
-                    adds += 1
+                    if (reusable == null) adds += 1
                 }
             } else {
                 val fields = buildUpdateFields(audio, known)
+                val pendingUpdates = pendingByTrack[known.id].orEmpty().filter { actionOf(it.payload) == "update" }
                 if (fields.isNotEmpty()) {
-                    if (!pendingHas(known.id, "add") && !pendingHas(known.id, "update")) {
-                        val ts = if (dryRun) Hlc.format(now) else clock.next()
-                        val op = WireOp(opId(deviceId, ts), deviceId, known.id, ts, Sets.update(fields))
-                        outboxOps += op
-                        updates += 1
+                    if (!pendingHas(known.id, "add")) {
+                        val samePayload = pendingUpdates.any { (it.payload["update"] as? JsonObject) == fields }
+                        if (!samePayload) {
+                            val ts = if (dryRun) Hlc.format(now) else clock.next()
+                            // Never rewrite an attempted op under the same op_id (reply may be lost).
+                            val reusable = pendingUpdates.lastOrNull { it.attempts == 0 }
+                            val op = WireOp(reusable?.opId ?: opId(deviceId, ts), deviceId, known.id, ts, Sets.update(fields))
+                            outboxOps += op
+                            if (reusable == null) updates += 1
+                        }
                     }
+                } else if (pendingUpdates.any { it.attempts == 0 }) {
+                    // Only an unattempted stale update can be cancelled safely.
+                    cancelPendingUpdates += known.id
                 }
             }
         }
@@ -332,6 +347,7 @@ class SpotikScanner(
                 // Disappeared before the add was ever accepted: cancel pending add and forget row.
                 localDeletes += row.relPath
                 cancelPendingAdds += row.trackId
+                cancelPendingUpdates += row.trackId
                 continue
             }
             if (known.deleted) {
@@ -385,6 +401,7 @@ class SpotikScanner(
             tombstoneFiles = tombstoneFiles,
             cancelPendingAddForTracks = cancelPendingAdds,
             cancelPendingDeleteForTracks = cancelPendingDeletes,
+            cancelPendingUpdateForTracks = cancelPendingUpdates,
             warnings = warnings,
             stats = stats,
         )
@@ -409,7 +426,7 @@ class SpotikScanner(
                 candidate.previous?.let { extraLocalDeletes += it.relPath }
             } else {
                 warnings += "trash_move_failed ${candidate.trackId} ${candidate.relPath}"
-                store.setMeta("last_error", "trash_move_failed:${candidate.trackId}")
+                store.setMeta("last_error", SpotikLog.redact("trash_move_failed:${candidate.trackId}"))
             }
         }
         var enqueued = 0
@@ -417,10 +434,11 @@ class SpotikScanner(
             for (row in plan.upserts) upsertLocalTrackUnsafe(row)
             for (rel in (plan.localDeletes + extraLocalDeletes).distinct()) deleteLocalTrackUnsafe(rel)
             for (op in plan.outboxOps) {
-                if (enqueueOutboxUnsafe(op, nowIso)) enqueued += 1
+                if (upsertPendingOutboxUnsafe(op, nowIso)) enqueued += 1
             }
             for (trackId in plan.cancelPendingAddForTracks) cancelPendingOutboxUnsafe(trackId, "add")
             for (trackId in plan.cancelPendingDeleteForTracks) cancelPendingOutboxUnsafe(trackId, "delete")
+            for (trackId in plan.cancelPendingUpdateForTracks) cancelPendingOutboxUnsafe(trackId, "update", onlyUnattempted = true)
             for (row in trashRows) insertTrashUnsafe(row)
         }
         return ScanApplySummary(plan.stats, enqueued, moved, warnings)
@@ -443,20 +461,23 @@ class SpotikScanner(
         knownByPath[audio.relPath]?.let { return it.id }
         knownBySha[audio.sha256]?.let { return it.id }
         prevBySha[audio.sha256]?.let { return it.trackId }
-        // Fallback manifest match: size + duration ±2.5s + title/artist/album.
-        if (audio.titleKnown && !audio.title.isNullOrBlank()) {
+        // Fallback manifest match: title + artists (+ album when both known), duration ±3s when
+        // both known, size only when the manifest has it; only a unique match is accepted.
+        if (audio.titleKnown && !audio.title.isNullOrBlank() && audio.artists.any { it.isNotBlank() }) {
+            val titleNorm = norm(audio.title)
+            val artistNorms = audio.artists.map(::norm).filter { it.isNotEmpty() }
             val matches = knownTracks.filter { t ->
                 if (t.deleted) return@filter false
-                val sizeOk = t.sizeBytes != null && t.sizeBytes == audio.sizeBytes
-                val durOk = t.durationMs != null && audio.durationMs != null &&
-                    kotlin.math.abs(t.durationMs - audio.durationMs) <= 2500
-                val titleOk = norm(t.title) == norm(audio.title)
-                val artistOk = t.artists.isNotEmpty() && audio.artists.isNotEmpty() &&
-                    t.artists.map(::norm) == audio.artists.map(::norm)
-                val albumOk = t.album == null || audio.album == null || norm(t.album) == norm(audio.album)
-                val anyMeta = titleOk && artistOk && albumOk
-                (sizeOk && durOk && titleOk) || (anyMeta && t.sizeBytes == null && t.durationMs == null) ||
-                    (titleOk && artistOk && t.isrc == null && prev == null && false)
+                if (t.isrc != null) return@filter false
+                if (norm(t.title) != titleNorm) return@filter false
+                val knownArtists = t.artists.map(::norm).filter { it.isNotEmpty() }
+                if (knownArtists != artistNorms) return@filter false
+                if (t.album != null && audio.album != null && norm(t.album) != norm(audio.album)) return@filter false
+                if (t.sizeBytes != null && t.sizeBytes != audio.sizeBytes) return@filter false
+                if (t.durationMs != null && audio.durationMs != null &&
+                    kotlin.math.abs(t.durationMs - audio.durationMs) > 3000L
+                ) return@filter false
+                true
             }
             if (matches.size == 1) return matches[0].id
         }
@@ -488,6 +509,7 @@ class SpotikScanner(
             put("format", audio.format)
             put("size_bytes", audio.sizeBytes.coerceAtLeast(0L))
             put("sha256", audio.sha256)
+            put("source", buildJsonObject { put("type", "local") })
             put("added_at", nowIso)
         }
         if (SpotikValidation.hasSecretKey(fields)) {

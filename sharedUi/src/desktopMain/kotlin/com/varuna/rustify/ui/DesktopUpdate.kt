@@ -8,10 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.varuna.rustify.update.VerifiedDownload
 
-/** Spotik Linux P0: the upstream GitHub updater is disabled (no check/download/open, no upstream URLs).
+/** Ponify P0: the upstream GitHub updater is disabled (no check/download/open, no upstream URLs).
  *  Pure version/selection helpers stay for the existing unit tests only. */
 object DesktopUpdate {
-    /** Disabled in Spotik mode; kept as a constant for tests/UI guards. */
+    /** Disabled in Ponify mode; kept as a constant for tests/UI guards. */
     val ENABLED: Boolean = SpotikMode.UPDATES
 
     /** A published release, as much of it as the check reads. */
@@ -41,7 +41,7 @@ object DesktopUpdate {
         val file: Package? = null,
     )
 
-    /** Disabled in Spotik mode: never touches the network or upstream GitHub. */
+    /** Disabled in Ponify mode: never touches the network or upstream GitHub. */
     suspend fun check(installed: String): UpdateInfo? {
         if (!ENABLED) return null
         return null

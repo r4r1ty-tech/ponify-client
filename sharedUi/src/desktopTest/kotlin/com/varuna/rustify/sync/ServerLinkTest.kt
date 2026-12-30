@@ -76,6 +76,6 @@ class ServerLinkTest {
         val base = fakeServer(seen)
         val outcome = ServerLink.link(base, "pablo", "hells bells", "good-cookie")
         assertTrue(outcome is ServerLink.Outcome.Failed && outcome.reason.contains("disabled"), outcome.toString())
-        assertTrue(seen.isEmpty(), "ServerLink must not send anything in Spotik mode")
+        assertTrue(seen.isEmpty(), "ServerLink must not send anything in Ponify mode")
     }
 }

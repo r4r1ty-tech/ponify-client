@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -55,6 +56,7 @@ import coil3.compose.AsyncImage
 import com.varuna.rustify.bridge.LyricLine
 import com.varuna.rustify.bridge.effectiveCoverUrl
 import com.varuna.rustify.platform.KeyValueStore
+import com.varuna.rustify.platform.SpotikUiScaleResolver
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.player.shownState
 import com.varuna.rustify.ui.resources.*
@@ -98,7 +100,13 @@ object FloatingPlayer {
     fun Show(player: PlayerController, icon: Painter, onRaise: () -> Unit) {
         if (!open) return
         val prefs = LocalAppPlatform.current.prefs()
-        val window = rememberWindowState(size = SIZE, position = remember { place(prefs) })
+        // SpotikTheme may provide an absolute UI density (niri/XWayland HiDPI); WindowState is
+        // actualized with the AWT density, so convert the logical 400x112 dp window size.
+        val density = LocalDensity.current.density
+        val awt = SpotikUiScaleResolver.awtScale()
+        val ratio = (density / awt).takeIf { it.isFinite() && it > 0f } ?: 1f
+        val logicalSize = remember(ratio) { DpSize((SIZE.width.value * ratio).dp, (SIZE.height.value * ratio).dp) }
+        val window = rememberWindowState(size = logicalSize, position = remember { place(prefs) })
         LaunchedEffect(window) {
             snapshotFlow { window.position }.collectLatest { at ->
                 delay(500)

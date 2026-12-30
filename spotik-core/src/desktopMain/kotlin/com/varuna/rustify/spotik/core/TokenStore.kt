@@ -8,7 +8,7 @@ import java.security.MessageDigest
 
 /**
  * Token storage for the headless CLI and the GUI fallback when Secret Service is unavailable
- * (`docs/spec/06-LINUX-APP.md` §12): `~/.config/spotik/token`, mode 0600, never passed via argv.
+ * (`docs/spec/06-LINUX-APP.md` §12): `~/.config/ponify/token`, mode 0600, never passed via argv.
  */
 object TokenStore {
     /** Exact file mode expected for token files: owner read+write only. */

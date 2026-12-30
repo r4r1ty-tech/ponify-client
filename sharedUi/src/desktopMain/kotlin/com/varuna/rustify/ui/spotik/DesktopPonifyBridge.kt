@@ -1,0 +1,298 @@
+package com.varuna.rustify.ui.spotik
+
+import com.varuna.rustify.platform.AppDirs
+import com.varuna.rustify.platform.Log
+import com.varuna.rustify.spotik.core.SpotikApi
+import com.varuna.rustify.spotik.core.SpotikConfig
+import com.varuna.rustify.spotik.core.SpotikConfigFile
+import com.varuna.rustify.spotik.core.SpotikConfigLoader
+import com.varuna.rustify.spotik.core.SpotikJson
+import com.varuna.rustify.spotik.core.SpotikPaths
+import com.varuna.rustify.spotik.core.SpotikSyncRunner
+import com.varuna.rustify.spotik.core.SqliteSpotikStore
+import com.varuna.rustify.spotik.core.TokenStore
+import com.varuna.rustify.spotik.core.defaultRuntimePaths
+import com.varuna.rustify.spotik.core.newSpotikHttpClient
+import com.varuna.rustify.spotik.core.RuntimeOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.time.Instant
+
+/** Desktop implementation of the Ponify sync bridge (spotik-core SQLite/config/token/runner). */
+class DesktopPonifyBridge(
+    private val log: (String) -> Unit = { Log.i("PonifySync", it) },
+    private val configPath: java.nio.file.Path = SpotikPaths.configFile,
+    private val tokenPath: java.nio.file.Path = SpotikPaths.tokenFile,
+    private val dbPath: java.nio.file.Path = SpotikPaths.database,
+    private val defaultLibraryRoot: java.nio.file.Path = SpotikConfigLoader.defaultLibraryRoot(),
+) : PonifyBridge {
+
+    private companion object {
+        const val UNKNOWN_ALBUM_KEY = "__unknown_album__"
+        const val UNKNOWN_ARTIST_KEY = "__unknown_artist__"
+    }
+
+    override suspend fun load(): PonifySyncStatus = withContext(Dispatchers.IO) {
+        val raw = runCatching { SpotikConfigLoader.readFile(configPath) }.getOrNull()
+        val config = raw?.let { runCatching { SpotikConfigLoader.resolve(it, configPath) }.getOrNull() }
+        val hasToken = Files.isRegularFile(tokenPath)
+        val libraryRoot = config?.libraryRoot ?: defaultLibraryRoot
+        var cursor = 0L
+        var pending = 0
+        var lastSync: String? = null
+        var lastError: String? = null
+        val tracks = ArrayList<PonifyTrackInfo>()
+        val albums = ArrayList<PonifyAlbumInfo>()
+        val wanted = ArrayList<PonifyWantedInfo>()
+        if (Files.isRegularFile(dbPath)) {
+            runCatching {
+                SqliteSpotikStore(dbPath).use { store ->
+                    cursor = store.cursorValue()
+                    pending = store.pendingOutboxCount()
+                    lastSync = store.getMeta("last_sync_at")
+                    lastError = store.getMeta("last_error")
+                    val localRows = store.loadLocalTracks()
+                    val active = store.loadTracks().filter { !it.deleted }
+                    active.forEach { t ->
+                        val rel = t.path
+                        val abs = rel?.takeIf { it.isNotBlank() }?.let { libraryRoot.resolve(it).normalize() }
+                        val onDevice = (abs != null && Files.isRegularFile(abs)) || localRows.containsKey(rel)
+                        val albumKey = t.album?.takeIf { it.isNotBlank() }?.let { album ->
+                            (t.albumArtist?.takeIf { it.isNotBlank() } ?: t.artists.firstOrNull() ?: "") + "|" + album
+                        }
+                        tracks += PonifyTrackInfo(
+                            id = t.id,
+                            title = t.title.orEmpty(),
+                            artists = t.artists,
+                            album = t.album,
+                            albumKey = albumKey,
+                            addedAt = t.addedAt,
+                            topRank = t.topRank,
+                            contexts = t.contexts,
+                            relPath = rel,
+                            localPath = abs?.toString(),
+                            durationMs = t.durationMs,
+                            onDevice = onDevice,
+                            isLiked = "liked" in t.contexts,
+                        )
+                    }
+                    val byAlbum = active.groupBy { t ->
+                        val album = t.album?.takeIf { it.isNotBlank() } ?: UNKNOWN_ALBUM_KEY
+                        val artist = t.albumArtist?.takeIf { it.isNotBlank() } ?: t.artists.firstOrNull() ?: UNKNOWN_ARTIST_KEY
+                        "$artist|$album"
+                    }
+                    byAlbum.forEach { (key, list) ->
+                        val completion = list.mapNotNull { it.albumCompletion }.maxByOrNull { it.expectedTotal }
+                        val title = list.firstNotNullOfOrNull { it.album?.takeIf { a -> a.isNotBlank() } }.orEmpty()
+                        val artist = list.firstNotNullOfOrNull { it.albumArtist?.takeIf { a -> a.isNotBlank() } }
+                            ?: list.firstOrNull()?.artists?.firstOrNull().orEmpty()
+                        val ids = list.map { it.id }
+                        val present = tracks.count { it.albumKey == key && it.onDevice }
+                        albums += PonifyAlbumInfo(
+                            key = key,
+                            title = title,
+                            artist = artist,
+                            complete = completion?.complete ?: false,
+                            expectedTotal = completion?.expectedTotal ?: list.size,
+                            expectedTrackIds = completion?.expectedTrackIds ?: ids,
+                            trackIds = ids,
+                            presentCount = present,
+                            legacyV1 = completion == null,
+                        )
+                    }
+                    store.loadWanted().forEach { w ->
+                        wanted += PonifyWantedInfo(w.trackId, w.relPath, w.state, w.recipeJson, w.attempts, w.lastError)
+                    }
+                }
+            }.onFailure { Log.w("PonifySync", "could not read SQLite ${dbPath}: ${it.message}") }
+        }
+        val playlistsDir = libraryRoot.resolve(".ponify/playlists")
+        val m3uFiles = runCatching {
+            playlistsDir.toFile().listFiles { f -> f.isFile && f.extension == "m3u8" }?.map { it.name }?.sorted().orEmpty()
+        }.getOrDefault(emptyList())
+        PonifySyncStatus(
+            configured = raw != null,
+            serverUrl = raw?.serverUrl ?: raw?.baseUrl ?: "",
+            deviceId = raw?.deviceId ?: "",
+            hasToken = hasToken,
+            libraryRoot = libraryRoot.toString(),
+            cursor = cursor,
+            pendingOps = pending,
+            lastSyncAt = lastSync,
+            lastError = lastError,
+            protocol = null,
+            features = emptyList(),
+            tracks = tracks,
+            albums = albums.sortedBy { it.title.lowercase() },
+            wanted = wanted,
+            playlistsDir = playlistsDir.toString(),
+            m3uFiles = m3uFiles,
+        )
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun writeConfig(file: SpotikConfigFile) {
+        val json = kotlinx.serialization.json.Json {
+            encodeDefaults = true
+            explicitNulls = false
+            prettyPrint = true
+        }
+        val text = json.encodeToString(SpotikConfigFile.serializer(), file) + "\n"
+        val dir = configPath.parent
+        Files.createDirectories(dir)
+        val tmp = Files.createTempFile(dir, ".config-", ".tmp")
+        Files.writeString(tmp, text)
+        Files.move(tmp, configPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        runCatching { Files.setPosixFilePermissions(configPath, PosixFilePermissions.fromString("rw-r--r--")) }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    override suspend fun saveConfig(serverUrl: String, deviceId: String): PonifyMessage? = withContext(Dispatchers.IO) {
+        val url = serverUrl.trim()
+        val device = deviceId.trim()
+        if (url.isEmpty()) return@withContext PonifyMessage(PonifyMessageCode.MISSING_SERVER)
+        if (!device.matches(Regex("^[A-Za-z0-9_.-]{1,64}$"))) return@withContext PonifyMessage(PonifyMessageCode.INVALID_DEVICE_ID)
+        val loopback = runCatching { SpotikApi.validateBaseUrl(url, allowInsecureHttp = false) }.isSuccess
+        if (!loopback) {
+            val insecureOk = runCatching { SpotikApi.validateBaseUrl(url, allowInsecureHttp = true) }.isSuccess
+            if (!insecureOk) return@withContext PonifyMessage(PonifyMessageCode.INVALID_SERVER_URL)
+        }
+        val previous = runCatching { SpotikConfigLoader.readFile(configPath) }.getOrNull() ?: SpotikConfigFile()
+        val updated = previous.copy(
+            serverUrl = url,
+            baseUrl = null,
+            deviceId = device,
+            libraryRoot = previous.libraryRoot ?: defaultLibraryRoot.toString(),
+            tokenFile = previous.tokenFile ?: tokenPath.toString(),
+            fetcherPath = previous.fetcherPath ?: "ponify-fetcher",
+        )
+        runCatching { writeConfig(updated) }.fold(
+            onSuccess = { log("config saved device=$device server=${url.substringBefore('?')}"); null },
+            onFailure = { log("config save failed: ${it.javaClass.simpleName}"); PonifyMessage(PonifyMessageCode.SAVE_CONFIG_FAILED, it.message) },
+        )
+    }
+
+    override suspend fun saveToken(token: String): PonifyMessage? = withContext(Dispatchers.IO) {
+        val value = token.trim()
+        if (value.isEmpty()) return@withContext PonifyMessage(PonifyMessageCode.EMPTY_TOKEN)
+        runCatching {
+            TokenStore.writeTokenFile(tokenPath, value)
+            val perms = Files.getPosixFilePermissions(tokenPath)
+            val expected = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")
+            if (perms != expected) {
+                Files.deleteIfExists(tokenPath)
+                error("unsafe token permissions $perms (expected rw-------)")
+            }
+            log("token saved to ${tokenPath.fileName} (0600 fallback file; keyring unavailable)")
+        }.fold(
+            onSuccess = { null },
+            onFailure = { PonifyMessage(PonifyMessageCode.SAVE_TOKEN_FAILED, it.message) },
+        )
+    }
+
+    override suspend fun clearToken() = withContext(Dispatchers.IO) {
+        runCatching { Files.deleteIfExists(tokenPath) }
+        log("token cleared")
+        Unit
+    }
+
+    private fun loadedConfig(): SpotikConfig? = runCatching {
+        SpotikConfigLoader.resolve(SpotikConfigLoader.readFile(configPath), configPath)
+    }.getOrNull()
+
+    override suspend fun testConnection(): PonifyTestResult = withContext(Dispatchers.IO) {
+        val config = loadedConfig() ?: return@withContext PonifyTestResult(false, PonifyMessage(PonifyMessageCode.CONNECTION_CONFIG_MISSING))
+        val token = runCatching { TokenStore.readTokenFile(tokenPath) }.getOrNull()
+            ?: return@withContext PonifyTestResult(false, PonifyMessage(PonifyMessageCode.CONNECTION_TOKEN_MISSING))
+        val started = System.currentTimeMillis()
+        val client = newSpotikHttpClient()
+        try {
+            runBlocking {
+                val api = SpotikApi(client, config.serverUrl, { token }, maxAttempts = 2)
+                val health = api.healthz()
+                api.time()
+                log("health ok protocol=${health.protocolVersion} ms=${System.currentTimeMillis() - started}")
+                PonifyTestResult(
+                    true,
+                    PonifyMessage(
+                        PonifyMessageCode.CONNECTED,
+                        health.protocolVersion.toString(),
+                        (System.currentTimeMillis() - started).toString(),
+                        health.features.joinToString().ifBlank { "—" },
+                    ),
+                )
+            }
+        } catch (e: Exception) {
+            PonifyTestResult(false, PonifyMessage(PonifyMessageCode.CONNECTION_ERROR, e.message ?: e.javaClass.simpleName))
+        } finally {
+            runCatching { client.close() }
+        }
+    }
+
+    private fun runSync(runFetcher: Boolean, writeM3u: Boolean = true): PonifyMessage {
+        val config = loadedConfig() ?: return PonifyMessage(PonifyMessageCode.SYNC_NOT_CONFIGURED)
+        val token = runCatching { TokenStore.readTokenFile(tokenPath) }.getOrNull()
+            ?: return PonifyMessage(PonifyMessageCode.TOKEN_NOT_SAVED, tokenPath.toString())
+        val options = RuntimeOptions(runFetcher = runFetcher, writeM3u = writeM3u, fetcherPath = config.fetcherPath)
+        val paths = defaultRuntimePaths(config, options)
+        val lines = ArrayList<String>()
+        val outcome = try {
+            SpotikSyncRunner(config, paths, token, options, log = { msg ->
+                val safe = msg.replace(token, "<скрыто>")
+                lines += safe
+                log(safe)
+            }).run()
+        } catch (e: Exception) {
+            log("sync failed ${e.javaClass.simpleName}: ${e.message}")
+            return PonifyMessage(PonifyMessageCode.SYNC_ERROR, e.message ?: e.javaClass.simpleName)
+        }
+        return when (outcome.exitCode) {
+            0 -> PonifyMessage(PonifyMessageCode.SYNC_DONE, Instant.now().toString())
+            3 -> PonifyMessage(PonifyMessageCode.SYNC_OFFLINE)
+            else -> PonifyMessage(PonifyMessageCode.SYNC_FAILED_CODE, outcome.exitCode.toString())
+        }
+    }
+
+    override suspend fun syncNow(runFetcher: Boolean, writeM3u: Boolean): PonifyMessage =
+        withContext(Dispatchers.IO) { runSync(runFetcher, writeM3u) }
+
+    override suspend fun downloadMissing(writeM3u: Boolean): PonifyMessage = withContext(Dispatchers.IO) {
+        val config = loadedConfig() ?: return@withContext PonifyMessage(PonifyMessageCode.SYNC_NOT_CONFIGURED)
+        val fetcher = config.fetcherPath?.let { File(it) }
+        if (fetcher == null || !fetcher.isFile) {
+            log("fetcher_missing path=${fetcher?.path ?: "-"}")
+            return@withContext PonifyMessage(PonifyMessageCode.FETCHER_MISSING)
+        }
+        runSync(runFetcher = true, writeM3u = writeM3u)
+    }
+
+    override suspend fun downloadAlbum(albumKey: String, writeM3u: Boolean): PonifyMessage = downloadMissing(writeM3u)
+
+    override suspend fun updateWanted(trackId: String, action: String): PonifyMessage = withContext(Dispatchers.IO) {
+        if (!Files.isRegularFile(dbPath)) return@withContext PonifyMessage(PonifyMessageCode.DB_NOT_CREATED)
+        runCatching {
+            SqliteSpotikStore(dbPath).use { store ->
+                val row = store.loadWanted().firstOrNull { it.trackId == trackId }
+                    ?: return@use PonifyMessage(PonifyMessageCode.WANTED_NOT_FOUND)
+                val rows = when (action) {
+                    "retry" -> store.loadWanted().map { if (it.trackId == trackId) it.copy(state = "pending", attempts = 0, lastError = null) else it }
+                    "manual" -> store.loadWanted().map { if (it.trackId == trackId) it.copy(state = "needs_manual") else it }
+                    "cancel" -> store.loadWanted().filterNot { it.trackId == trackId }
+                    else -> return@use PonifyMessage(PonifyMessageCode.WANTED_UNKNOWN_ACTION)
+                }
+                store.replaceWanted(rows)
+                when (action) {
+                    "retry" -> PonifyMessage(PonifyMessageCode.WANTED_RETRY)
+                    "manual" -> PonifyMessage(PonifyMessageCode.WANTED_MANUAL)
+                    else -> PonifyMessage(PonifyMessageCode.WANTED_CANCEL)
+                }
+            }
+        }.getOrElse { PonifyMessage(PonifyMessageCode.WANTED_UPDATE_FAILED, it.message) }
+    }
+}

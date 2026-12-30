@@ -12,15 +12,16 @@ import java.time.Instant
 data class CliOutcome(val exitCode: Int, val report: SyncReport? = null)
 
 /**
- * Headless `Spotik --spotik-sync` entry point for systemd timers and tests.
+ * Headless `Ponify --ponify-sync` entry point for systemd timers and tests.
  *
  * Production usage:
- *   Spotik --spotik-sync --config ~/.config/spotik/config.json [--token-file PATH] [--once|--watch]
+ *   Ponify --ponify-sync --config ~/.config/ponify/config.json [--token-file PATH] [--once|--watch]
  *          [--dry-run] [--only TRACK_ID|ISRC] [--library PATH] [--server URL] [--device-id ID]
  *          [--fetcher PATH] [--run-fetcher] [--restore TRACK] [--delete TRACK]
  *
- * Legacy spike options (`--base-url --ops-file --state-out`) are kept for the in-memory contract
- * tests. Tokens are read only from a 0600 file, never from argv, config or SQLite.
+ * Test-only legacy spike options (`--legacy-in-memory --base-url --ops-file --state-out`) are kept
+ * for the in-memory contract tests and never run without the explicit `--legacy-in-memory` flag.
+ * Tokens are read only from a 0600 file, never from argv, config or SQLite.
  */
 object SpotikSyncCli {
     data class Options(
@@ -47,17 +48,19 @@ object SpotikSyncCli {
         val playlistsDir: Path? = null,
         val restoreTrack: String? = null,
         val deleteTrack: String? = null,
+        /** Explicit opt-in to the legacy in-memory spike store (tests only). */
+        val legacyInMemory: Boolean = false,
     )
 
     data object HelpRequested : RuntimeException()
 
     private val usage = """
-        Spotik Linux headless sync:
-          Spotik --spotik-sync --config ~/.config/spotik/config.json
+        Ponify headless sync:
+          Ponify --ponify-sync --config ~/.config/ponify/config.json
             [--server URL] [--device-id ID] [--library PATH] [--token-file PATH]
             [--once | --watch] [--dry-run] [--only TRACK_ID|ISRC]
             [--fetcher PATH] [--run-fetcher] [--restore TRACK_ID|ISRC] [--delete TRACK_ID|ISRC]
-        Legacy spike: --base-url URL --device-id ID [--token-file PATH] [--ops-file FILE] [--state-out FILE]
+        Tests only (in-memory legacy spike): --legacy-in-memory --base-url URL --device-id ID [--ops-file FILE] [--state-out FILE]
         Exit codes: 0 ok, 1 sync error, 2 config/token/args, 3 offline.
     """.trimIndent()
 
@@ -82,6 +85,7 @@ object SpotikSyncCli {
         var playlistsDir: Path? = null
         var restoreTrack: String? = null
         var deleteTrack: String? = null
+        var legacyInMemory = false
 
         var i = 0
         while (i < args.size) {
@@ -120,6 +124,7 @@ object SpotikSyncCli {
                 "--dry-run" -> { dryRun = true; if (inline != null) throw IllegalArgumentException("--dry-run takes no value") }
                 "--run-fetcher" -> { runFetcher = true; if (inline != null) throw IllegalArgumentException("--run-fetcher takes no value") }
                 "--allow-insecure-http" -> { allowInsecure = true; if (inline != null) throw IllegalArgumentException("--allow-insecure-http takes no value") }
+                "--legacy-in-memory" -> { legacyInMemory = true; if (inline != null) throw IllegalArgumentException("--legacy-in-memory takes no value") }
                 else -> throw IllegalArgumentException("unknown argument: $key")
             }
             i += 1
@@ -146,15 +151,16 @@ object SpotikSyncCli {
             playlistsDir = playlistsDir,
             restoreTrack = restoreTrack,
             deleteTrack = deleteTrack,
+            legacyInMemory = legacyInMemory,
         )
     }
 
     private fun isLegacy(options: Options): Boolean =
-        options.baseUrl != null && options.server == null && options.configFile == null &&
-            options.libraryRoot == null && !options.dryRun && options.only == null &&
-            !options.runFetcher && options.restoreTrack == null && options.deleteTrack == null &&
-            options.stateDir == null && options.databasePath == null && options.trashDir == null &&
-            options.playlistsDir == null && !options.watch
+        options.legacyInMemory && options.baseUrl != null && options.server == null &&
+            options.configFile == null && options.libraryRoot == null && !options.dryRun &&
+            options.only == null && !options.runFetcher && options.restoreTrack == null &&
+            options.deleteTrack == null && options.stateDir == null && options.databasePath == null &&
+            options.trashDir == null && options.playlistsDir == null && !options.watch
 
     // --- Legacy spike path (in-memory store; used by LiveContractTest) -------------------------
 
@@ -162,7 +168,7 @@ object SpotikSyncCli {
         if (isLegacy(options)) return runLegacy(options, log)
         val outcome = execute(options, log)
         if (outcome.exitCode != 0) {
-            throw IllegalStateException("spotik-sync failed with exit code ${outcome.exitCode}")
+            throw IllegalStateException("ponify-sync failed with exit code ${outcome.exitCode}")
         }
         return outcome.report ?: SyncReport(
             protocol = 1, serverTime = TimeResponse(Hlc.format(spotikNowMs()), spotikNowMs()),
@@ -176,6 +182,8 @@ object SpotikSyncCli {
         val token = TokenStore.readTokenFile(tokenFile)
         val deviceId = options.deviceId ?: throw IllegalArgumentException("--device-id is required")
         val baseUrl = options.baseUrl ?: throw IllegalArgumentException("--base-url is required")
+        // Validate before logging: the URL must never be echoed if it contains userinfo.
+        SpotikApi.validateBaseUrl(baseUrl, options.allowInsecureHttp)
         log(SpotikLog.line("start device=$deviceId server=$baseUrl token=${TokenStore.fingerprint(token)}"))
         val client = HttpClient(io.ktor.client.engine.okhttp.OkHttp) {
             install(io.ktor.client.plugins.HttpTimeout) {
@@ -185,7 +193,7 @@ object SpotikSyncCli {
             }
         }
         try {
-            val api = SpotikApi(client, baseUrl, { TokenStore.readTokenFile(tokenFile) })
+            val api = SpotikApi(client, baseUrl, { TokenStore.readTokenFile(tokenFile) }, allowInsecureHttp = options.allowInsecureHttp)
             val store = InMemorySpotikStore()
             val engine = SpotikSyncEngine(api, store, deviceId, System::currentTimeMillis)
             val outbox = options.opsFile?.let { path ->
@@ -332,7 +340,7 @@ object SpotikSyncCli {
 
         if (!options.watch) return runOne()
         val intervalSeconds = config.intervalSeconds
-            ?: System.getenv("SPOTIK_SYNC_INTERVAL_SECONDS")?.toLongOrNull()?.takeIf { it > 0 }
+            ?: System.getenv("PONIFY_SYNC_INTERVAL_SECONDS")?.toLongOrNull()?.takeIf { it > 0 }
             ?: 300L
         var last = CliOutcome(0)
         while (true) {

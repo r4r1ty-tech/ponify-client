@@ -33,7 +33,7 @@ data class SpotikDesignSpec(
  * P9/PixelPlayer theme work; until then the same JSON is copied verbatim into that fork.
  */
 object SpotikDesignTokens {
-    const val SEED_HEX: String = "#1DB954"
+    const val SEED_HEX: String = "#6C4FF5"
 
     // Radii 4/8/12/16/20/28/32/48.
     const val RADIUS_XS: Int = 4
@@ -44,6 +44,17 @@ object SpotikDesignTokens {
     const val RADIUS_XXL: Int = 28
     const val RADIUS_XXXL: Int = 32
     const val RADIUS_HUGE: Int = 48
+    const val RADIUS_CARD: Int = 24
+    const val RADIUS_ROW: Int = 20
+    const val RADIUS_ROW_SMALL: Int = 18
+    const val RADIUS_COVER_SM: Int = 12
+    const val RADIUS_COVER_MD: Int = 18
+    const val RADIUS_COVER_LG: Int = 22
+    const val RADIUS_GROUP: Int = 24
+    const val RADIUS_SEGMENTED_ROW: Int = 10
+    const val RADIUS_SEGMENTED_GAP: Int = 2
+    const val RADIUS_SHEET: Int = 28
+    const val RADIUS_DIALOG: Int = 28
 
     // Spacing 4/8/12/16/24.
     const val SPACE_XS: Int = 4
@@ -61,6 +72,17 @@ object SpotikDesignTokens {
         "xxl" to RADIUS_XXL,
         "xxxl" to RADIUS_XXXL,
         "huge" to RADIUS_HUGE,
+        "card" to RADIUS_CARD,
+        "row" to RADIUS_ROW,
+        "rowSmall" to RADIUS_ROW_SMALL,
+        "coverSm" to RADIUS_COVER_SM,
+        "coverMd" to RADIUS_COVER_MD,
+        "coverLg" to RADIUS_COVER_LG,
+        "group" to RADIUS_GROUP,
+        "segmentedRow" to RADIUS_SEGMENTED_ROW,
+        "segmentedGap" to RADIUS_SEGMENTED_GAP,
+        "sheet" to RADIUS_SHEET,
+        "dialog" to RADIUS_DIALOG,
     )
 
     val spacing: Map<String, Int> = linkedMapOf(
@@ -72,12 +94,21 @@ object SpotikDesignTokens {
     )
 
     val typography: Map<String, TypographyToken> = linkedMapOf(
-        "headlineSmall" to TypographyToken(24.0, 32.0, 500, 0.0),
-        "titleLarge" to TypographyToken(22.0, 28.0, 600, 0.0),
-        "titleMedium" to TypographyToken(16.0, 24.0, 500, 0.15),
+        "displayLarge" to TypographyToken(48.0, 56.0, 700, 0.0),
+        "displayMedium" to TypographyToken(36.0, 44.0, 700, 0.0),
+        "displaySmall" to TypographyToken(30.0, 38.0, 400, 0.0),
+        "headlineLarge" to TypographyToken(32.0, 40.0, 600, 0.0),
+        "headlineMedium" to TypographyToken(28.0, 36.0, 600, 0.0),
+        "headlineSmall" to TypographyToken(24.0, 32.0, 600, 0.0),
+        "titleLarge" to TypographyToken(22.0, 28.0, 400, 0.0),
+        "titleMedium" to TypographyToken(18.0, 24.0, 500, 0.15),
+        "titleSmall" to TypographyToken(14.0, 20.0, 500, 0.1),
         "bodyLarge" to TypographyToken(16.0, 24.0, 400, 0.5),
         "bodyMedium" to TypographyToken(14.0, 20.0, 400, 0.25),
-        "labelLarge" to TypographyToken(14.0, 20.0, 500, 0.1),
+        "bodySmall" to TypographyToken(12.0, 16.0, 400, 0.4),
+        "labelLarge" to TypographyToken(16.0, 20.0, 500, 0.1),
+        "labelMedium" to TypographyToken(14.0, 16.0, 500, 0.5),
+        "labelSmall" to TypographyToken(11.0, 16.0, 500, 0.5),
     )
 
     val colorRoles: List<String> = listOf(
@@ -88,9 +119,12 @@ object SpotikDesignTokens {
         "surfaceTint", "inverseSurface", "inverseOnSurface",
         "error", "onError", "errorContainer", "onErrorContainer",
         "outline", "outlineVariant", "scrim",
-        "surfaceDim", "surfaceBright",
+        "surfaceBright", "surfaceDim",
         "surfaceContainerLowest", "surfaceContainerLow", "surfaceContainer",
         "surfaceContainerHigh", "surfaceContainerHighest",
+        "primaryFixed", "primaryFixedDim", "onPrimaryFixed", "onPrimaryFixedVariant",
+        "secondaryFixed", "secondaryFixedDim", "onSecondaryFixed", "onSecondaryFixedVariant",
+        "tertiaryFixed", "tertiaryFixedDim", "onTertiaryFixed", "onTertiaryFixedVariant",
     )
 
     /** Parses the shared JSON contract; throws on missing/malformed tokens. */

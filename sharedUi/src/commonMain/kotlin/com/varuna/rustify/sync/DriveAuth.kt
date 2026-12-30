@@ -161,8 +161,8 @@ class DriveOAuth(
 
     companion object {
         /** The phone's redirect (AppAuthDriveAuth.REDIRECT_URI), registered in the client. */
-        // Spotik P0: upstream host removed; Drive OAuth is hidden/disabled in Spotik mode.
-        const val REDIRECT_URI = "https://spotik.invalid/oauth2redirect"
+        // Ponify P0: upstream host removed; Drive OAuth is hidden/disabled in Ponify mode.
+        const val REDIRECT_URI = "https://ponify.invalid/oauth2redirect"
 
         private const val K_REFRESH = "drive_oauth_refresh"
         private const val K_ACCESS = "drive_oauth_access"

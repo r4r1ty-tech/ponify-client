@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * The desktop's settings stores: one file store per named store under `AppDirs.data/settings`
- * (`~/.local/share/spotik/settings` on Linux). No `java.util.prefs` node from upstream Rustify and
+ * (`~/.local/share/ponify/settings` on Linux). No `java.util.prefs` node from upstream Rustify and
  * no shared `~/.local/share/rustify` directory is read or written.
  */
 object DesktopStores {

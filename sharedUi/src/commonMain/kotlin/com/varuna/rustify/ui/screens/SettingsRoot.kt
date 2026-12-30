@@ -297,7 +297,7 @@ private fun CategorySections(slot: SettingsSlot, shell: AppShell, host: ShellHos
         }
         SettingsSlot.DOWNLOADS -> {
             shell.SettingsSections(slot, host)
-            // A browser keeps nothing: the server has its own cache. Spotik hides upstream auto-downloads.
+            // A browser keeps nothing: the server has its own cache. Ponify hides upstream auto-downloads.
             if (here && SpotikUiPolicy.showAutoDownloads()) SmartDownloadsSection()
             CacheStorageSection()
             shell.SettingsSections(SettingsSlot.STORAGE, host)

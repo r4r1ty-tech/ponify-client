@@ -89,6 +89,104 @@ class SyncApiL3Test {
     }
 
     @Test
+    fun validateBaseUrlRejectsUserinfoAndOnlyAllowsExactLoopbackHttp() {
+        val rejectedWithoutOptIn = listOf(
+            "http://127.0.0.1@evil.example",
+            "http://localhost:80@evil.example",
+            "http://[::1]@evil.example",
+            "http://127.0.0.1:8080@evil.example/",
+            "http://localhost:8080@evil.example/?x=1",
+            "https://user:super-secret-pass@example.com",
+            "https://example.com@evil.example",
+            "http://127.0.0.1.evil.example",
+            "http://localhost.evil.example",
+            "http://evil.example/?next=http://localhost:80",
+            "http://example.com",
+            "http://[2001:db8::1]",
+            "ftp://example.com",
+            "http:///no-host",
+            " http://localhost:8080",
+            "localhost:8080",
+        )
+        for (raw in rejectedWithoutOptIn) {
+            val err = assertFailsWith<IllegalArgumentException>(raw) { SpotikApi.validateBaseUrl(raw, false) }
+            assertFalse("super-secret-pass" in err.message.orEmpty(), "URL error must not leak credentials")
+            assertFalse("@evil.example" in err.message.orEmpty(), "URL error must not echo authority: ${err.message}")
+        }
+        // Explicit opt-in allows non-local plain http, but never userinfo or non-http(s) schemes.
+        SpotikApi.validateBaseUrl("http://example.com", true)
+        SpotikApi.validateBaseUrl("http://203.0.113.10:8080", true)
+        for (raw in rejectedWithoutOptIn.filter { '@' in it || it.startsWith("ftp://") || it.startsWith(" http") || !it.contains("://") }) {
+            assertFailsWith<IllegalArgumentException>(raw) { SpotikApi.validateBaseUrl(raw, true) }
+        }
+        // Exact loopback hosts (including bracketed IPv6) keep working without opt-in.
+        SpotikApi.validateBaseUrl("http://localhost:8080", false)
+        SpotikApi.validateBaseUrl("http://127.0.0.1:8080", false)
+        SpotikApi.validateBaseUrl("http://[::1]:8080", false)
+        SpotikApi.validateBaseUrl("http://[::1]", false)
+        SpotikApi.validateBaseUrl("https://[2001:db8::1]:8443/api", false)
+        SpotikApi.validateBaseUrl("https://player.r4r1ty.fun", false)
+        // The constructor enforces the same validation (no bypass through base URL).
+        val client = newClient()
+        try {
+            assertFailsWith<IllegalArgumentException> { SpotikApi(client, "http://127.0.0.1@evil.example", { "tok" }) }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun snapshotAndOpsRejectInvalidTrackAndOpIdsFromServer() {
+        val badTrack = Track(id = "trk_../escape", title = "Bad", updatedAt = tsBase, updatedBy = "srv")
+        val badSnapshot = SpotikStorageJson.encodeToString(Snapshot.serializer(), Snapshot(seq = 1, tracks = listOf(badTrack)))
+        val badOp = StoredOp(
+            seq = 1, opId = "op-1", deviceId = "dev", trackId = "trk_../escape", ts = tsBase,
+            set = Sets.update(buildJsonObject { put("title", "Bad") }),
+        )
+        val badPage = SpotikStorageJson.encodeToString(OpsPage.serializer(), OpsPage(listOf(badOp), 1, false))
+        val badOpId = badOp.copy(opId = "../op").let { SpotikStorageJson.encodeToString(OpsPage.serializer(), OpsPage(listOf(it), 1, false)) }
+        MockSpotikServer { req, _ ->
+            when (req.path) {
+                "/v1/snapshot" -> MockResponse(200, badSnapshot)
+                "/v1/ops" -> {
+                    if (req.query["since"] == "1") MockResponse(200, badOpId) else MockResponse(200, badPage)
+                }
+                else -> MockResponse(404, """{"error":{"code":"not_found","message":"x"}}""")
+            }
+        }.use { server ->
+            val client = newClient()
+            try {
+                val api = SpotikApi(client, server.url, { "tok" }, maxAttempts = 1, sleep = { })
+                val snapErr = assertFailsWith<SpotikApiException> { runBlocking { api.snapshot() } }
+                assertEquals(422, snapErr.status)
+                assertEquals("invalid_response", snapErr.code)
+                val opsErr = assertFailsWith<SpotikApiException> { runBlocking { api.ops(0) } }
+                assertEquals(422, opsErr.status)
+                val opIdErr = assertFailsWith<SpotikApiException> { runBlocking { api.ops(1) } }
+                assertEquals(422, opIdErr.status)
+            } finally {
+                client.close()
+            }
+        }
+    }
+
+    @Test
+    fun reducerRejectsInvalidTrackIdsInSnapshotAndOps() {
+        val badTrack = Track(id = "trk_../escape", title = "Bad", updatedAt = tsBase, updatedBy = "srv")
+        assertFailsWith<IllegalArgumentException> {
+            ReducerState.fromSnapshot(Snapshot(seq = 1, tracks = listOf(badTrack)))
+        }
+        val valid = Track(id = "trk_VALID00000001", title = "Ok", updatedAt = tsBase, updatedBy = "srv")
+        assertFailsWith<IllegalArgumentException> {
+            ReducerState.fromSnapshot(Snapshot(seq = 1, tracks = listOf(valid)), listOf(FieldClock("trk_../x", "title", tsBase, "d", "o")))
+        }
+        val badOp = StoredOp(1, "op-1", "dev", "trk_../escape", tsBase, Sets.add(buildJsonObject { put("title", "Bad") }))
+        assertFailsWith<IllegalArgumentException> { ReducerState().apply(badOp) }
+        val badOpId = StoredOp(1, "../op", "dev", "trk_VALID00000001", tsBase, Sets.add(buildJsonObject { put("title", "Bad") }))
+        assertFailsWith<IllegalArgumentException> { ReducerState().apply(badOpId) }
+    }
+
+    @Test
     fun retryPolicyHandles429Date5xxNetworkAndNoRetryOn401() {
         val dateMs = Instant.parse("1994-11-06T08:49:37Z").toEpochMilli()
         assertEquals(6L, SpotikApi.parseRetryAfter("Sun, 06 Nov 1994 08:49:37 GMT", dateMs - 5500))
@@ -271,8 +369,8 @@ class SyncApiL3Test {
     fun firstSyncReplaysExactClocksAndIncrementalPullAppliesOps() {
         val ops = sampleOps().toMutableList()
         val server = FakeStateServer(ops)
-        val dir = Files.createTempDirectory("spotik-sync-first")
-        val db = dir.resolve("spotik.sqlite")
+        val dir = Files.createTempDirectory("ponify-sync-first")
+        val db = dir.resolve("ponify.sqlite")
         val client = newClient()
         try {
             val api = SpotikApi(client, server.url, { "tok" }, maxAttempts = 1, sleep = { })
@@ -334,7 +432,7 @@ class SyncApiL3Test {
     @Test
     fun replayMismatchErrorAndLimitsFallBackToSeededClocksWithWarning() {
         val ops = sampleOps().toMutableList()
-        val dir = Files.createTempDirectory("spotik-sync-fallback")
+        val dir = Files.createTempDirectory("ponify-sync-fallback")
         val client = newClient()
         try {
             // Mismatch -> seeded fallback.

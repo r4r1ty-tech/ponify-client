@@ -1,15 +1,15 @@
-Spotik Linux
-============
+Ponify
+======
 
-Spotik Linux is a fork of Rustify (https://github.com/PabloSoage/Rustify) at tag v6.1.2-beta,
+Ponify is a fork of Rustify (https://github.com/PabloSoage/Rustify) at tag v6.1.2-beta,
 licensed under GPL-3.0-only. Upstream Rustify is Copyright (C) 2026 Pablo Soage Rodas and
 contributors; the original LICENSE file is preserved in this repository.
 
-Modifications for Spotik Linux (2026): rebranding to Spotik Linux (`fun.r4r1ty.spotik`), separate
-data/config/state directories (`~/.local/share/spotik`, `~/.config/spotik`, `~/.local/state/spotik`),
+Modifications for Ponify (2026): rebranding to Ponify (`fun.r4r1ty.ponify`), separate
+data/config/state directories (`~/.local/share/ponify`, `~/.config/ponify`, `~/.local/state/ponify`),
 P0 disabling of upstream integrations (GitHub updater, problem-report relay, loopback MCP,
 rustify-server link, voice model download, upstream URL scheme), Opus decoding via opus-pure,
-Spotik sync core (`spotik-core`) and Spotik Material 3 Expressive theme (OKLCH palette, light/dark/AMOLED, Roboto Flex, Material Symbols).
+Ponify sync core (internal module name `spotik-core`) and Ponify Material 3 Expressive theme (OKLCH palette, light/dark/AMOLED, Roboto Flex, Material Symbols).
 
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
 even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the

@@ -138,7 +138,7 @@ Ogg Opus, нормальным масштабированием на HiDPI-эк�
 | Докачка недостающих треков | **Встроена в сам APK** (`SpotikDownloadEngine`): **HTTP** с Range/верификацией MediaStore готов (P7); YouTube/торрент (P8) пока в статусе разработки (`needs_manual`) | Через внешний **`ponify-fetcher`** (из репо `ponify`): **HTTP**, **YouTube/SoundCloud** (yt-dlp), **torrent** (qBittorrent Web API), **Soulseek** — с проверкой `ffprobe` / `flac -t` / `sha256` |
 | Фоновое выполнение | WorkManager (учитывает сеть, заряд батареи и свободное место Android) | systemd user service + timer (`ponify-sync.timer`, раз в 5 мин, `Persistent=true`) или режим `--watch` |
 | Плейлисты M3U | Те же 3 `.m3u8` в **SAF-папку**, выбранную в UI телефона | Те же 3 `.m3u8` в `<library>/.ponify/playlists/` на файловой системе + `wanted.json` |
-| Где живёт токен | **Android Keystore** (при сбое — только RAM до конца сессии) | GUI: **Secret Service keyring** (`service=fun.r4r1ty.ponify`, `username=<device_id>`). CLI: файл `token` с правами **`0600`** |
+| Где живёт токен | **Android Keystore** (при сбое — только RAM до конца сессии) | GUI и CLI сейчас: файл `~/.config/ponify/token` с правами **`0600`** (GUI проверяет права при сохранении). **Secret Service keyring** (`service=fun.r4r1ty.ponify`, `username=<device_id>`) — запланированный gate, пока не подключён |
 | Текущий статус | P0 принят; P1–P6 и P7 реализованы, идёт финальная приёмка и фиксы; P8 в разработке | P0 принят; M3E-тема (L2), `spotik-core` (L3) и HiDPI niri проверены тестами и локальным E2E; фиксация коммитов и приёмка в работе |
 
 ---
@@ -233,7 +233,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 appimagetool "$OUT/Ponify.AppDir" "$OUT/ponify-linux-
 - После установки RPM: команда **`ponify-linux`** или ярлык **Ponify** в меню приложений (один экземпляр на профиль данных — повторный запуск передаёт фокус уже открытому окну).
 - Из распакованного дистрибутива без установки: `desktopApp/build/compose/binaries/main/app/Ponify/bin/Ponify`.
 - Каталог музыки по умолчанию — **`~/Music/Ponify`** (в настройках «Источники музыки — Локальная музыка и папки» и в `config.json` можно указать свой путь).
-- Токен для GUI хранится в системном keyring (**Secret Service / KWallet / gnome-keyring**) под ключом `service=fun.r4r1ty.ponify`, `username=<device_id>`. Резервный путь — файл `~/.config/ponify/token` с правами `0600`.
+- Токен GUI сейчас сохраняется в файл `~/.config/ponify/token` с правами `0600` (мост `DesktopPonifyBridge` проверяет права после записи и честно пишет об этом в интерфейсе). Интеграция с **Secret Service / KWallet / gnome-keyring** (`service=fun.r4r1ty.ponify`, `username=<device_id>`) — оставшийся gate: на машине разработки Secret Service отсутствует, поэтому keyring-путь ещё не подключён.
 
 ### Конфигурация `~/.config/ponify/config.json`
 
@@ -380,13 +380,13 @@ cd fetcher && CGO_ENABLED=0 go build -o ~/.local/bin/ponify-fetcher ./cmd/ponify
 ### Ограничения и что ещё в работе
 
 1. **AppImage-скрипт апстрима** (`tools/desktop/make-appimage.sh`) ещё ссылается на папку/бинарь `Rustify` и `rustify.desktop` — для форка используйте RPM или ручную сборку AppImage через `appimagetool` из блока выше. Адаптация скрипта под `Ponify` запланирована.
-2. **Headless JVM CLI читает токен только из файла** (`--token-file` / `token_file` с правами ровно `0600`): у JVM-ядра нет прямой привязки к Secret Service keyring — ключевое кольцо использует GUI (Rust keyring). При правах `0644` или пустом файле CLI отказывается работать с кодом `2`.
+2. **Токен сейчас только в файле `0600`** (`--token-file` / `token_file`): и headless JVM CLI, и GUI-мост `DesktopPonifyBridge` читают токен из `~/.config/ponify/token`; GUI проверяет права `0600` после записи. Secret Service keyring (`service=fun.r4r1ty.ponify`) пока не подключён — это оставшийся gate (на машине разработки нет Secret Service). При правах `0644` или пустом файле CLI отказывается работать с кодом `2`.
 3. **Opus-ограничения:**
    - путь `opus-pure` рассчитан на **Ogg Opus** (`.opus`/`.ogg` с `OpusHead`); Opus внутри контейнера Matroska/WebM отдельно не демультиплексируется этим бэкендом;
    - seek в Ogg Opus выполняется перемоткой в начало и декодированием/пропуском кадров до целевой позиции (пакеты по 20 мс, поэтому для обычных треков быстро, но сложность линейна по времени и позиции seek'а; полноценный byte-level seek index и часть edge-case'ов длительности/crossfade дорабатываются).
 4. **`ui_scale` фиксируется при старте окна** по scale focused output niri. Если перетащить окно на внешний монитор с другим масштабом (например, с `1.75` на `1.0`), задайте `ui_scale` или `PONIFY_UI_SCALE` под этот монитор и перезапустите приложение.
 5. **Внутренние имена `com.varuna.rustify.*`, `spotik-core`, `Spotik*`** сохранены (Kotlin namespace и классы `SpotikMode`, `SpotikUiPolicy`, `SpotikTheme`, `SpotikUiScaleResolver`, `SpotikPaths`, `SpotikLog` не переименовывались — осознанное решение, чтобы не трогать тысячи импортов); это внутренняя реализация, а продукт называется **Ponify**. На видимое имя окна, desktop-файл, пакет, MPRIS и пути данных это не влияет.
-6. **Связка GUI ↔ фоновая синхронизация:** плановый и пакетный синк, сканер, trash и докачка сейчас полноценно работают через **prod CLI `--ponify-sync` и systemd-таймер** (общие с GUI базовые каталоги/библиотека). Глубокой визуализации очереди `spotik-core` прямо внутри окон плеера (как экран «Синхронизация» на Android) в Linux-UI пока нет — управление ведётся через конфиг, CLI и таймер.
+6. **Связка GUI ↔ фоновая синхронизация:** экран «Синхронизация» в GUI читает SQLite/`config.json`/`token` через `DesktopPonifyBridge`, умеет onboarding, проверку соединения, `syncNow`, очередь `wanted` (retry/manual/cancel), докачку и настройки M3U; плановый синк по-прежнему доступен через **prod CLI `--ponify-sync` и systemd-таймер** (общие каталоги). Докачка GUI вызывает `ponify-fetcher`, если он установлен; встроенной визуализации прогресса каждого файла и выбора отдельного источника пока нет.
 7. **Flatpak** пока не собран (открытый вопрос упаковки O11; на данный момент поддерживаются RPM и распакованный дистрибутив).
 
 ---

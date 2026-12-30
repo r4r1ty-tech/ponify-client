@@ -47,11 +47,14 @@ class DesktopAppServices(
     private val inJam: @Composable () -> Boolean = { false },
     override val jamRoom: com.varuna.rustify.jam.JamRoom? = null,
 ) : AppServices {
+    private val ponifyBridgeLazy by lazy { com.varuna.rustify.ui.spotik.DesktopPonifyBridge() }
+    override fun ponifyBridge(): com.varuna.rustify.ui.spotik.PonifyBridge = ponifyBridgeLazy
+
     override fun matugenAccent(): androidx.compose.ui.graphics.Color? {
         val file = File(AppDirs.config, "matugen.properties")
         if (!file.isFile) return null
         return runCatching { parseMatugenAccent(file.readText()) }
-            .onFailure { com.varuna.rustify.platform.Log.w("SpotikTheme", "could not read matugen.properties", it) }
+            .onFailure { com.varuna.rustify.platform.Log.w("PonifyTheme", "could not read matugen.properties", it) }
             .getOrNull()
     }
 

@@ -16,15 +16,36 @@ val AppBackground: Color get() = SpotikPalette.current.surface
  * How the app looks (Settings, Appearance). [accent], [black], [dark], [choice] and [matugen] are
  * snapshot state: whatever drew with them is drawn again when they change.
  *
- * Palette sources: a fixed Spotik seed/preset, the current cover colour, the system accent (where
- * the platform exposes one) and `~/.config/spotik/matugen.properties` (parsed primary/accent).
+ * PixelPlayer parity: default seed #6C4FF5 (Tonal Spot), Pixel preset seeds, follow-system theme
+ * mode (with migration from the old `look_dark` boolean), AMOLED black surfaces, cover/matugen.
  */
 object Look {
+    /** PixelPlayer Tonal Spot brand seed. */
+    val DEFAULT = Color(0xFF6C4FF5)
+    /** Legacy Spotik green, kept as an optional preset. */
     val GREEN = Color(0xFF1DB954)
-    /** Offered in Settings; palette generation derives accessible light/dark roles from each seed. */
-    val COLOURS = listOf(GREEN, Color(0xFF4FC3F7), Color(0xFF7C9CFF), Color(0xFFB388FF), Color(0xFFFF80AB), Color(0xFFFF8A65), Color(0xFFFFB74D), Color(0xFFFFEB3B), Color(0xFF64FFDA), Color(0xFFE0E0E0))
 
-    /** Kept as `#AARRGGBB`, or one of these sources. */
+    enum class ThemeMode(val key: String, val label: String) {
+        SYSTEM("system", "Системная"),
+        LIGHT("light", "Светлая"),
+        DARK("dark", "Тёмная"),
+    }
+
+    /** Named PixelPlayer preset seeds in UI order (Russian names). */
+    val PRESETS: List<Pair<String, Color>> = listOf(
+        "Океан" to Color(0xFF1565C0),
+        "Мята" to Color(0xFF00A88A),
+        "Лес" to Color(0xFF2E7D32),
+        "Янтарный" to Color(0xFFF2A900),
+        "Закат" to Color(0xFFE8590C),
+        "Роза" to Color(0xFFD81B60),
+        "Лаванда" to Color(0xFF7E57C2),
+        "Графит" to Color(0xFF6B6E73),
+    )
+
+    /** Palette tiles: default #6C4FF5 first, then Pixel preset seeds (legacy green last). */
+    val COLOURS: List<Color> = listOf(DEFAULT) + PRESETS.map { it.second }
+
     const val COVER = "cover"
     const val SYSTEM = "system"
     const val MATUGEN = "matugen"
@@ -32,33 +53,54 @@ object Look {
     private const val KEY_ACCENT = "look_accent"
     private const val KEY_BLACK = "look_black"
     private const val KEY_DARK = "look_dark"
+    private const val KEY_MODE = "look_theme_mode"
 
-    var accent by mutableStateOf(GREEN)
+    var accent by mutableStateOf(DEFAULT)
         private set
     var black by mutableStateOf(false)
         private set
-    /** Spotik M3 theme: true = dark, false = light. */
+    /** Resolved dark state for the active mode. */
     var dark by mutableStateOf(true)
         private set
-    /** Empty for the green it always was. */
+    var mode by mutableStateOf(ThemeMode.SYSTEM)
+        private set
+    /** Empty for the default #6C4FF5. */
     var choice by mutableStateOf("")
         private set
-    /** Accent parsed from `~/.config/spotik/matugen.properties`, when the desktop found one. */
+    /** Accent parsed from `~/.config/ponify/matugen.properties`, when the desktop found one. */
     var matugen by mutableStateOf<Color?>(null)
         private set
 
-    fun load(prefs: KeyValueStore, system: Color?, matugen: Color? = null) {
+    private fun resolveDark(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    fun load(prefs: KeyValueStore, system: Color?, matugen: Color? = null, systemDark: Boolean = true) {
         black = prefs.getBoolean(KEY_BLACK, false)
-        dark = prefs.getBoolean(KEY_DARK, true)
         choice = prefs.getString(KEY_ACCENT).orEmpty()
+        val storedMode = prefs.getString(KEY_MODE)?.let { key -> ThemeMode.entries.firstOrNull { it.key == key } }
+        // Migrate old boolean when no explicit mode was stored yet.
+        val migrated = if (storedMode != null) storedMode else if (prefs.contains(KEY_DARK)) {
+            if (prefs.getBoolean(KEY_DARK, true)) ThemeMode.DARK else ThemeMode.LIGHT
+        } else ThemeMode.SYSTEM
+        mode = migrated
+        dark = resolveDark(mode, systemDark)
         this.matugen = matugen
-        accent = colourOf(choice, system, matugen) ?: GREEN
+        accent = colourOf(choice, system, matugen) ?: DEFAULT
+    }
+
+    fun setMode(prefs: KeyValueStore, newMode: ThemeMode, systemDark: Boolean = dark) {
+        mode = newMode
+        prefs.putString(KEY_MODE, newMode.key)
+        dark = resolveDark(newMode, systemDark)
     }
 
     fun choose(prefs: KeyValueStore, chosen: String, system: Color?, matugen: Color? = Look.matugen) {
         prefs.putString(KEY_ACCENT, chosen)
         choice = chosen
-        accent = colourOf(chosen, system, matugen) ?: GREEN
+        accent = colourOf(chosen, system, matugen) ?: DEFAULT
     }
 
     fun setBlack(prefs: KeyValueStore, on: Boolean) {
@@ -66,15 +108,15 @@ object Look {
         black = on
     }
 
-    /** Switches between the dark and light Spotik M3 schemes; persisted as `look_dark`. */
+    /** Legacy helper: switches between dark and light explicitly. */
     fun setDark(prefs: KeyValueStore, on: Boolean) {
+        setMode(prefs, if (on) ThemeMode.DARK else ThemeMode.LIGHT)
         prefs.putBoolean(KEY_DARK, on)
-        dark = on
     }
 
-    /** The cover's colour, when that is the choice; null (a grey cover, nothing playing) is the green. */
+    /** The cover's colour, when that is the choice; null (a grey cover, nothing playing) is the default. */
     fun fromCover(colour: Color?) {
-        if (choice == COVER) accent = colour ?: GREEN
+        if (choice == COVER) accent = colour ?: DEFAULT
     }
 
     fun named(colour: Color): String = "#" + colour.value.shr(32).toString(16).padStart(8, '0')
@@ -84,10 +126,13 @@ object Look {
         SYSTEM -> system
         MATUGEN -> matugen
         else -> choice.removePrefix("#").takeIf { it.length == 8 && choice != it }?.toLongOrNull(16)?.let { Color(it) }
+            ?: PRESETS.firstOrNull { named(it.second).equals(choice, ignoreCase = true) }?.second
     }
 }
 
-/** Parses `~/.config/spotik/matugen.properties`: first primary/accent key=value colour. */
+/**
+ * Parses `~/.config/ponify/matugen.properties`: first primary/accent key=value colour.
+ */
 fun parseMatugenAccent(text: String): Color? {
     for (rawLine in text.lineSequence()) {
         val line = rawLine.trim()

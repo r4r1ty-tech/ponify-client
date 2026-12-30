@@ -1,7 +1,6 @@
 package com.varuna.rustify.ui
 
 import com.varuna.rustify.Screen
-import com.varuna.rustify.platform.AppDirs
 import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.platform.SpotikSecrets
 import com.varuna.rustify.ui.screens.LibraryTab
@@ -67,12 +66,12 @@ class SpotikP0ContractTest {
 
     @Test
     fun spotikIdentifiersAndIntegrationSwitches() {
-        assertEquals("Spotik Linux", SpotikMode.APP_NAME)
-        assertEquals("fun.r4r1ty.spotik", SpotikMode.APP_ID)
-        assertEquals("fun.r4r1ty.spotik.desktop", SpotikMode.DESKTOP_FILE)
-        assertEquals("fun.r4r1ty.spotik", SpotikMode.MPRIS_DBUS_NAME)
-        assertEquals("org.mpris.MediaPlayer2.fun.r4r1ty.spotik", SpotikMode.MPRIS_BUS_NAME)
-        assertEquals("fun.r4r1ty.spotik", SpotikMode.KEYRING_SERVICE)
+        assertEquals("Ponify", SpotikMode.APP_NAME)
+        assertEquals("fun.r4r1ty.ponify", SpotikMode.APP_ID)
+        assertEquals("fun.r4r1ty.ponify.desktop", SpotikMode.DESKTOP_FILE)
+        assertEquals("fun.r4r1ty.ponify", SpotikMode.MPRIS_DBUS_NAME)
+        assertEquals("org.mpris.MediaPlayer2.fun.r4r1ty.ponify", SpotikMode.MPRIS_BUS_NAME)
+        assertEquals("fun.r4r1ty.ponify", SpotikMode.KEYRING_SERVICE)
         assertFalse(SpotikMode.UPDATES)
         assertFalse(SpotikMode.PROBLEM_REPORT)
         assertFalse(SpotikMode.MCP)
@@ -90,58 +89,84 @@ class SpotikP0ContractTest {
 
     @Test
     fun dataConfigStateAndTokenPathsAreSpotikOwned() {
-        val home = File(System.getProperty("user.home"))
-        fun expected(env: String, fallback: String): File {
-            val base = System.getenv(env)?.takeIf { it.isNotBlank() } ?: File(home, fallback).path
-            return File(base, "spotik")
-        }
-        val expectedData = expected("XDG_DATA_HOME", ".local/share")
-        val expectedConfig = expected("XDG_CONFIG_HOME", ".config")
-        val expectedState = expected("XDG_STATE_HOME", ".local/state")
+        // Resolve AppDirs in an isolated child JVM with temporary XDG/HOME so no real ~/.config/ponify
+        // (or ~/.local/share/ponify etc.) is ever created by this test.
+        val tmp = Files.createTempDirectory("ponify-p0-paths")
+        try {
+            val home = File(tmp.toFile(), "home").apply { mkdirs() }
+            val dataBase = File(tmp.toFile(), "xdg-data")
+            val configBase = File(tmp.toFile(), "xdg-config")
+            val stateBase = File(tmp.toFile(), "xdg-state")
+            val cacheBase = File(tmp.toFile(), "xdg-cache")
+            val expectedData = File(dataBase, "ponify")
+            val expectedConfig = File(configBase, "ponify")
+            val expectedState = File(stateBase, "ponify")
+            val expectedCache = File(cacheBase, "ponify")
 
-        if (System.getenv("SPOTIK_PORTABLE_DIR").isNullOrBlank()) {
-            assertEquals(expectedData, AppDirs.data)
-            assertEquals(expectedConfig, AppDirs.config)
-            assertEquals(expectedState, AppDirs.state)
-            assertEquals("spotik", AppDirs.data.name)
-            assertEquals("spotik", AppDirs.config.name)
-            assertEquals("spotik", AppDirs.state.name)
-            assertEquals(expectedData.parentFile, AppDirs.data.parentFile)
-            assertEquals(expectedConfig.parentFile, AppDirs.config.parentFile)
-            assertEquals(expectedState.parentFile, AppDirs.state.parentFile)
-            assertEquals(File(expectedData, "cache"), AppDirs.cache)
-            assertEquals(File(expectedData, "spotik.sqlite"), AppDirs.database)
-            assertEquals(File(expectedConfig, "token"), AppDirs.tokenFile)
-            assertEquals(File(expectedConfig, "config.json"), AppDirs.configFile)
-            assertEquals(File(expectedState, "sync.lock"), AppDirs.syncLock)
-            assertEquals(File(expectedState, "app.log"), AppDirs.appLog)
-            assertFalse(AppDirs.data.path.contains("/rustify"))
-            assertFalse(AppDirs.config.path.contains("/rustify"))
-            assertFalse(AppDirs.state.path.contains("/rustify"))
+            val java = File(System.getProperty("java.home"), "bin/java").absolutePath
+            val classpath = System.getProperty("java.class.path")
+            val pb = ProcessBuilder(java, "-Duser.home=${home.absolutePath}", "-cp", classpath, "com.varuna.rustify.ui.PonifyPathsProbeKt")
+            pb.redirectErrorStream(true)
+            pb.environment().apply {
+                remove("PONIFY_PORTABLE_DIR")
+                remove("XDG_DATA_HOME"); remove("XDG_CONFIG_HOME"); remove("XDG_STATE_HOME"); remove("XDG_CACHE_HOME")
+                put("HOME", home.absolutePath)
+                put("XDG_DATA_HOME", dataBase.absolutePath)
+                put("XDG_CONFIG_HOME", configBase.absolutePath)
+                put("XDG_STATE_HOME", stateBase.absolutePath)
+                put("XDG_CACHE_HOME", cacheBase.absolutePath)
+            }
+            val process = pb.start()
+            val output = process.inputStream.bufferedReader().readText()
+            val code = process.waitFor()
+            assertEquals(0, code, "probe failed:\n$output")
+            val values = output.lineSequence().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+            fun check(key: String, expected: File) = assertEquals(expected.absolutePath, values[key], "AppDirs.$key")
+
+            check("data", expectedData)
+            check("config", expectedConfig)
+            check("state", expectedState)
+            check("cache", expectedCache)
+            assertEquals("ponify", values["dataName"])
+            assertEquals("ponify", values["configName"])
+            assertEquals("ponify", values["stateName"])
+            assertEquals("ponify", values["cacheName"])
+            check("database", File(File(expectedData, "ponify"), "ponify.sqlite"))
+            check("tokenFile", File(expectedConfig, "token"))
+            check("configFile", File(expectedConfig, "config.json"))
+            check("syncLock", File(expectedState, "sync.lock"))
+            check("appLog", File(expectedState, "app.log"))
+            assertTrue(expectedData.isDirectory && expectedConfig.isDirectory && expectedState.isDirectory && expectedCache.isDirectory)
+            val all = values.values.joinToString("\n")
+            assertFalse("/rustify" in all, "rustify path leaked: $all")
+            assertFalse("/spotik" in all, "spotik path leaked: $all")
+            assertFalse(File(home, ".config/ponify").exists(), "XDG override must avoid real home config")
+            assertFalse(File(home, ".local/share/ponify").exists(), "XDG override must avoid real home data")
+        } finally {
+            tmp.toFile().deleteRecursively()
         }
     }
 
     @Test
     fun tokenFallbackIs0600AndMissingErrorExplainsKeyringFallback() {
-        assertEquals("fun.r4r1ty.spotik", SpotikSecrets.SERVICE)
+        assertEquals("fun.r4r1ty.ponify", SpotikSecrets.SERVICE)
         assertEquals("service", SpotikSecrets.SERVICE_ATTRIBUTE)
         assertEquals("username", SpotikSecrets.USERNAME_ATTRIBUTE)
-        assertEquals(AppDirs.tokenFile, SpotikSecrets.tokenFile())
 
         val dir = Files.createTempDirectory("spotik-p0-contract-token")
         try {
-            val target = dir.resolve("nested/spotik/token").toFile()
+            val target = dir.resolve("nested/ponify/token").toFile()
             val missing = runCatching { SpotikSecrets.readTokenFallback(target) }.exceptionOrNull()
             assertTrue(missing is IllegalStateException, "missing token should be IllegalStateException")
             val msg = missing.message.orEmpty()
             assertTrue("Secret Service" in msg && "0600" in msg && "token" in msg, msg)
 
-            SpotikSecrets.writeTokenFallback("spotik-test-token", target)
+            SpotikSecrets.writeTokenFallback("ponify-test-token", target)
             val ownerOnly = setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
             val dirOwnerOnly = ownerOnly + PosixFilePermission.OWNER_EXECUTE
             assertEquals(ownerOnly, Files.getPosixFilePermissions(target.toPath()))
             assertEquals(dirOwnerOnly, Files.getPosixFilePermissions(target.parentFile.toPath()))
-            assertEquals("spotik-test-token", SpotikSecrets.readTokenFallback(target))
+            assertEquals("ponify-test-token", SpotikSecrets.readTokenFallback(target))
 
             Files.setPosixFilePermissions(
                 target.toPath(),
@@ -171,15 +196,15 @@ class SpotikP0ContractTest {
         assertTrue(SpotikUiPolicy.showSettingsShortcutInLibrary)
         assertEquals(Screen.Library, SpotikUiPolicy.startScreen)
         assertTrue(SpotikUiPolicy.showNavDestination(Screen.Library))
-        assertFalse(SpotikUiPolicy.showNavDestination(Screen.Home))
-        assertFalse(SpotikUiPolicy.showNavDestination(Screen.Search))
+        assertTrue(SpotikUiPolicy.showNavDestination(Screen.Home))
+        assertTrue(SpotikUiPolicy.showNavDestination(Screen.Search))
         assertTrue(SpotikUiPolicy.showPaletteDestination(Screen.Library))
         assertTrue(SpotikUiPolicy.showPaletteDestination(Screen.Settings))
-        assertTrue(SpotikUiPolicy.showPaletteDestination(Screen.LogViewer))
-        assertFalse(SpotikUiPolicy.showPaletteDestination(Screen.Home))
-        assertFalse(SpotikUiPolicy.showPaletteDestination(Screen.Search))
+        assertFalse(SpotikUiPolicy.showPaletteDestination(Screen.LogViewer))
+        assertTrue(SpotikUiPolicy.showPaletteDestination(Screen.Home))
+        assertTrue(SpotikUiPolicy.showPaletteDestination(Screen.Search))
         assertFalse(SpotikUiPolicy.showPaletteDestination(Screen.Dj))
-        assertFalse(SpotikUiPolicy.showPaletteGlobalSearch())
+        assertTrue(SpotikUiPolicy.showPaletteGlobalSearch())
         assertFalse(SpotikUiPolicy.showUpstreamOverlays())
         assertFalse(SpotikUiPolicy.showCrashPrompt())
         assertFalse(SpotikUiPolicy.showStartupEffects())
@@ -252,6 +277,36 @@ class SpotikP0ContractTest {
     }
 
     @Test
+    fun userVisibleResourcesUsePonifyBranding() {
+        val root = repoRoot()
+        val bad = mutableListOf<String>()
+        for (dir in listOf("sharedUi/src/commonMain/composeResources", "app/src/main/res")) {
+            val base = File(root, dir)
+            base.walkTopDown().filter { it.isFile && it.extension == "xml" }.forEach { file ->
+                val text = file.readText()
+                val rel = file.relativeTo(root).path
+                if ("Spotik" in text || "fun.r4r1ty.spotik" in text) bad += rel
+                if (file.name == "strings.xml" && file.parentFile.name.startsWith("values")) {
+                    val appName = Regex("""<string name="app_name">([^<]*)</string>""")
+                        .find(text)?.groupValues?.get(1)
+                    if (appName != null && appName != "Ponify") bad += "$rel: app_name=$appName"
+                }
+            }
+        }
+        assertTrue(bad.isEmpty(), "old branding in user-visible resources:\n" + bad.joinToString("\n"))
+        val resRoot = File(root, "sharedUi/src/commonMain/composeResources")
+        for (dir in listOf("values", "values-ru", "values-de", "values-es", "values-fr", "values-it", "values-ja", "values-pt", "values-zh")) {
+            val f = File(resRoot, "$dir/strings_ponify.xml")
+            assertTrue(f.isFile, "missing $dir/strings_ponify.xml")
+            val text = f.readText()
+            assertTrue("Ponify" in text && "Spotik" !in text, "$dir/strings_ponify.xml branding")
+            assertTrue("ponify_liked_title" in text && "ponify_sync_title" in text, "$dir/strings_ponify.xml keys")
+        }
+        assertTrue("Liked songs" in File(resRoot, "values/strings_ponify.xml").readText(), "English base strings")
+        assertTrue("Любимые песни" in File(resRoot, "values-ru/strings_ponify.xml").readText(), "Russian translations")
+    }
+
+    @Test
     fun runtimeSourcesHaveNoUpstreamIdentifiersOrUrls() {
         val root = repoRoot()
         val files = listOf(
@@ -268,6 +323,8 @@ class SpotikP0ContractTest {
             "github.com/PabloSoage/Rustify",
             "github.com/sponsors/PabloSoage",
             "org.mpris.MediaPlayer2.rustify",
+            "fun.r4r1ty.spotik",
+            "Spotik Linux",
             "COM.VARUNA.RUSTIFY",
             "rustify-music.github.io",
             "pablosoage.github.io",
@@ -292,26 +349,26 @@ class SpotikP0ContractTest {
         assertEquals("", AppLinksHosts.DEFAULT_HOST)
 
         val appGradle = File(root, "app/build.gradle.kts").readText()
-        assertTrue("applicationId = \"fun.r4r1ty.spotik\"" in appGradle, "Android applicationId must be Spotik's")
+        assertTrue("applicationId = \"fun.r4r1ty.ponify\"" in appGradle, "Android applicationId must be Ponify's")
         assertTrue("namespace = \"com.varuna.rustify\"" in appGradle, "Kotlin namespace must stay unchanged")
         val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
         assertFalse("android:scheme=\"rustify\"" in manifest, "rustify:// registration must be removed")
         assertFalse("rustify-music.github.io" in manifest, "upstream App Link host must be removed")
         assertFalse("pablosoage.github.io" in manifest, "upstream App Link host must be removed")
         val desktopBuild = File(root, "desktopApp/build.gradle.kts").readText()
-        assertTrue("fun.r4r1ty.spotik.desktop" in desktopBuild)
-        assertTrue("packageName = \"spotik-linux\"" in desktopBuild)
+        assertTrue("fun.r4r1ty.ponify.desktop" in desktopBuild)
+        assertTrue("packageName = \"ponify-linux\"" in desktopBuild)
         assertTrue("hicolor/512x512/apps" in desktopBuild)
-        assertTrue("bundleID = \"fun.r4r1ty.spotik\"" in desktopBuild)
+        assertTrue("bundleID = \"fun.r4r1ty.ponify\"" in desktopBuild)
         assertFalse("bundleID = \"com.varuna.rustify.desktop\"" in desktopBuild)
         assertFalse("CFBundleURLSchemes" in desktopBuild)
         val notice = File(root, "NOTICE").readText()
         assertTrue("opus-pure 0.2.7" in notice && "BSD-3-Clause" in notice && "Stephen Berry" in notice)
         val media = File(root, "core_engine/src/media_controls.rs").readText()
-        assertTrue("dbus_name: \"fun.r4r1ty.spotik\"" in media)
+        assertTrue("dbus_name: \"fun.r4r1ty.ponify\"" in media)
         assertFalse("dbus_name: \"rustify\"" in media)
         val secrets = File(root, "core_engine/src/secrets.rs").readText()
-        assertTrue("pub const SERVICE: &str = \"fun.r4r1ty.spotik\"" in secrets)
+        assertTrue("pub const SERVICE: &str = \"fun.r4r1ty.ponify\"" in secrets)
         val voice = File(root, "core_engine/src/voice/mod.rs").readText()
         assertTrue("MODEL_DOWNLOAD_ENABLED: bool = false" in voice)
         assertFalse("PabloSoage" in voice)

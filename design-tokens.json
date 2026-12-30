@@ -1,5 +1,5 @@
 {
-  "seed": "#1DB954",
+  "seed": "#6C4FF5",
   "radii": {
     "xs": 4,
     "sm": 8,
@@ -8,7 +8,18 @@
     "xl": 20,
     "xxl": 28,
     "xxxl": 32,
-    "huge": 48
+    "huge": 48,
+    "card": 24,
+    "row": 20,
+    "rowSmall": 18,
+    "coverSm": 12,
+    "coverMd": 18,
+    "coverLg": 22,
+    "group": 24,
+    "segmentedRow": 10,
+    "segmentedGap": 2,
+    "sheet": 28,
+    "dialog": 28
   },
   "spacing": {
     "xs": 4,
@@ -18,22 +29,145 @@
     "xl": 24
   },
   "typography": {
-    "headlineSmall": { "size": 24, "lineHeight": 32, "weight": 500, "tracking": 0.0 },
-    "titleLarge": { "size": 22, "lineHeight": 28, "weight": 600, "tracking": 0.0 },
-    "titleMedium": { "size": 16, "lineHeight": 24, "weight": 500, "tracking": 0.15 },
-    "bodyLarge": { "size": 16, "lineHeight": 24, "weight": 400, "tracking": 0.5 },
-    "bodyMedium": { "size": 14, "lineHeight": 20, "weight": 400, "tracking": 0.25 },
-    "labelLarge": { "size": 14, "lineHeight": 20, "weight": 500, "tracking": 0.1 }
+    "displayLarge": {
+      "size": 48,
+      "lineHeight": 56,
+      "weight": 700,
+      "tracking": 0.0
+    },
+    "displayMedium": {
+      "size": 36,
+      "lineHeight": 44,
+      "weight": 700,
+      "tracking": 0.0
+    },
+    "displaySmall": {
+      "size": 30,
+      "lineHeight": 38,
+      "weight": 400,
+      "tracking": 0.0
+    },
+    "headlineLarge": {
+      "size": 32,
+      "lineHeight": 40,
+      "weight": 600,
+      "tracking": 0.0
+    },
+    "headlineMedium": {
+      "size": 28,
+      "lineHeight": 36,
+      "weight": 600,
+      "tracking": 0.0
+    },
+    "headlineSmall": {
+      "size": 24,
+      "lineHeight": 32,
+      "weight": 600,
+      "tracking": 0.0
+    },
+    "titleLarge": {
+      "size": 22,
+      "lineHeight": 28,
+      "weight": 400,
+      "tracking": 0.0
+    },
+    "titleMedium": {
+      "size": 18,
+      "lineHeight": 24,
+      "weight": 500,
+      "tracking": 0.15
+    },
+    "titleSmall": {
+      "size": 14,
+      "lineHeight": 20,
+      "weight": 500,
+      "tracking": 0.1
+    },
+    "bodyLarge": {
+      "size": 16,
+      "lineHeight": 24,
+      "weight": 400,
+      "tracking": 0.5
+    },
+    "bodyMedium": {
+      "size": 14,
+      "lineHeight": 20,
+      "weight": 400,
+      "tracking": 0.25
+    },
+    "bodySmall": {
+      "size": 12,
+      "lineHeight": 16,
+      "weight": 400,
+      "tracking": 0.4
+    },
+    "labelLarge": {
+      "size": 16,
+      "lineHeight": 20,
+      "weight": 500,
+      "tracking": 0.1
+    },
+    "labelMedium": {
+      "size": 14,
+      "lineHeight": 16,
+      "weight": 500,
+      "tracking": 0.5
+    },
+    "labelSmall": {
+      "size": 11,
+      "lineHeight": 16,
+      "weight": 500,
+      "tracking": 0.5
+    }
   },
   "colorRoles": [
-    "primary", "onPrimary", "primaryContainer", "onPrimaryContainer", "inversePrimary",
-    "secondary", "onSecondary", "secondaryContainer", "onSecondaryContainer",
-    "tertiary", "onTertiary", "tertiaryContainer", "onTertiaryContainer",
-    "background", "onBackground", "surface", "onSurface", "surfaceVariant", "onSurfaceVariant",
-    "surfaceTint", "inverseSurface", "inverseOnSurface",
-    "error", "onError", "errorContainer", "onErrorContainer",
-    "outline", "outlineVariant", "scrim",
-    "surfaceDim", "surfaceBright",
-    "surfaceContainerLowest", "surfaceContainerLow", "surfaceContainer", "surfaceContainerHigh", "surfaceContainerHighest"
+    "primary",
+    "onPrimary",
+    "primaryContainer",
+    "onPrimaryContainer",
+    "inversePrimary",
+    "secondary",
+    "onSecondary",
+    "secondaryContainer",
+    "onSecondaryContainer",
+    "tertiary",
+    "onTertiary",
+    "tertiaryContainer",
+    "onTertiaryContainer",
+    "background",
+    "onBackground",
+    "surface",
+    "onSurface",
+    "surfaceVariant",
+    "onSurfaceVariant",
+    "surfaceTint",
+    "inverseSurface",
+    "inverseOnSurface",
+    "error",
+    "onError",
+    "errorContainer",
+    "onErrorContainer",
+    "outline",
+    "outlineVariant",
+    "scrim",
+    "surfaceBright",
+    "surfaceDim",
+    "surfaceContainerLowest",
+    "surfaceContainerLow",
+    "surfaceContainer",
+    "surfaceContainerHigh",
+    "surfaceContainerHighest",
+    "primaryFixed",
+    "primaryFixedDim",
+    "onPrimaryFixed",
+    "onPrimaryFixedVariant",
+    "secondaryFixed",
+    "secondaryFixedDim",
+    "onSecondaryFixed",
+    "onSecondaryFixedVariant",
+    "tertiaryFixed",
+    "tertiaryFixedDim",
+    "onTertiaryFixed",
+    "onTertiaryFixedVariant"
   ]
 }

@@ -102,6 +102,9 @@ kotlin {
         getByName("desktopMain").dependencies {
             // As on Android (above).
             implementation(libs.coil.network.okhttp)
+            if (rootProject.findProject(":spotik-core") != null) {
+                implementation(project(":spotik-core"))
+            }
             implementation(libs.okhttp)
             // The desktop's own code (DesktopUpdate) reads with it; Android has it in the platform.
             implementation(libs.org.json)
@@ -111,6 +114,9 @@ kotlin {
         }
         getByName("desktopTest").dependencies {
             implementation(kotlin("test-junit"))
+            if (rootProject.findProject(":spotik-core") != null) {
+                implementation(project(":spotik-core"))
+            }
             // Dispatchers.Main, as the window has it: the MCP endpoint runs its tools there (McpTest).
             implementation(libs.kotlinx.coroutines.swing)
             // Compose Multiplatform 1.13: ui/foundation (from commonMain) carry every OS's natives.

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Spotik log lines carry the `Spotik` tag and never contain secrets: every known secret value is
+ * Ponify log lines carry the `Ponify` tag and never contain secrets: every known secret value is
  * replaced with `<скрыто>` before the line leaves the process.
  */
 object SpotikLog {
@@ -26,7 +26,7 @@ object SpotikLog {
         return result
     }
 
-    fun line(message: String): String = "[Spotik] ${redact(message)}"
+    fun line(message: String): String = "[Ponify] ${redact(message)}"
 
     fun reportJson(report: SyncReport): JsonObject = buildJsonObject {
         put("protocol", report.protocol)

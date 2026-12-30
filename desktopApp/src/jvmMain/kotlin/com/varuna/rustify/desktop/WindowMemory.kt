@@ -51,17 +51,22 @@ object WindowMemory {
         return Saved(placement, position, size)
     }
 
-    fun save(state: WindowState) {
+    /**
+     * [geometryRatio] converts Compose window-state dp (already multiplied by the AWT density) back
+     * to logical dp: state = logical * uiScale / awtScale, so stored prefs stay logical.
+     */
+    fun save(state: WindowState, geometryRatio: Float = 1f, saveGeometry: Boolean = true) {
         val maximised = state.placement != WindowPlacement.Floating
         store.putBoolean(MAXIMISED, maximised)
         // A minimised or maximised window's size and place are not the ones to come back to.
-        if (maximised || state.isMinimized) return
-        store.putFloat(WIDTH, state.size.width.value)
-        store.putFloat(HEIGHT, state.size.height.value)
+        if (maximised || state.isMinimized || !saveGeometry) return
+        val ratio = geometryRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
+        store.putFloat(WIDTH, state.size.width.value / ratio)
+        store.putFloat(HEIGHT, state.size.height.value / ratio)
         val position = state.position
         if (position is WindowPosition.Absolute) {
-            store.putString(X, position.x.value.toString())
-            store.putString(Y, position.y.value.toString())
+            store.putString(X, (position.x.value / ratio).toString())
+            store.putString(Y, (position.y.value / ratio).toString())
         }
     }
 

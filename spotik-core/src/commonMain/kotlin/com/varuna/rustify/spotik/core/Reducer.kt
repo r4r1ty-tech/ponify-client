@@ -76,7 +76,9 @@ class ReducerState {
     }
 
     fun apply(op: StoredOp) {
-        if (!Hlc.isValid(op.ts)) throw IllegalArgumentException("invalid stored op ts: ${op.opId}")
+        if (!Hlc.isValid(op.ts)) throw IllegalArgumentException("invalid stored op ts")
+        require(SpotikValidation.isValidTrackId(op.trackId)) { "invalid track id" }
+        require(SpotikValidation.isValidOpId(op.opId)) { "invalid op id" }
         val parsed = parseSet(op.set)
         val stamp = Stamp(op.ts, op.deviceId, op.opId)
         val state = tracks.getOrPut(op.trackId) { TrackState(op.trackId) }
@@ -132,6 +134,12 @@ class ReducerState {
         fun fromSnapshot(snapshot: Snapshot, clocks: List<FieldClock> = emptyList()): ReducerState {
             val state = ReducerState()
             state.maxSeq = snapshot.seq
+            for (track in snapshot.tracks) {
+                require(SpotikValidation.isValidTrackId(track.id)) { "invalid track id in snapshot" }
+            }
+            for (clock in clocks) {
+                require(SpotikValidation.isValidTrackId(clock.trackId)) { "invalid track id in field clock" }
+            }
             val byKey = clocks.associateBy { it.trackId to it.field }
             for (track in snapshot.tracks) state.tracks[track.id] = seed(track, byKey)
             return state

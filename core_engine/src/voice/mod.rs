@@ -53,7 +53,7 @@ pub const ENDING: &str = ".sing.flac";
 
 const MODEL_FILE: &str = "scnet-1.onnx";
 const MODEL_SHA256: &str = "98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845";
-/// Disabled in Spotik Linux (P0): no upstream model download, no external URLs baked in.
+/// Disabled in Ponify (P0): no upstream model download, no external URLs baked in.
 pub const MODEL_DOWNLOAD_ENABLED: bool = false;
 const MODEL_URLS: &[&str] = &[];
 
@@ -74,12 +74,12 @@ pub fn has_model(dir: &Path) -> bool {
 /// Brings the network to `dir` when it is not there. A file that is not the one expected is never kept.
 pub async fn fetch_model<E: Env>(dir: &Path) -> Result<(), EnvError> {
     if !MODEL_DOWNLOAD_ENABLED {
-        return Err(EnvError::Other("voice model download is disabled in Spotik Linux".into()));
+        return Err(EnvError::Other("voice model download is disabled in Ponify".into()));
     }
     if has_model(dir) {
         return Ok(());
     }
-    let mut last = EnvError::Other("voice model download is disabled in Spotik Linux".into());
+    let mut last = EnvError::Other("voice model download is disabled in Ponify".into());
     for url in MODEL_URLS {
         match E::fetch(HttpRequest::get(*url).timeout_ms(120_000)).await {
             Ok(answer) if answer.is_success() => {
@@ -548,7 +548,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let err = fetch_model::<crate::env::mock::MockEnv>(&dir)
             .await
-            .expect_err("voice model download must be disabled in Spotik");
+            .expect_err("voice model download must be disabled in Ponify");
         assert!(err.to_string().contains("disabled"), "{err}");
         assert!(
             crate::env::mock::state().requests.is_empty(),

@@ -10,16 +10,16 @@
 
 use keyring::Entry;
 
-/// Spotik Secret Service service attribute (`service=fun.r4r1ty.spotik`, `username=<key>`).
-/// Spotik device tokens use `username=<device_id>`; upstream Rustify entries are not read.
-pub const SERVICE: &str = "fun.r4r1ty.spotik";
+/// Ponify Secret Service service attribute (`service=fun.r4r1ty.ponify`, `username=<key>`).
+/// Ponify device tokens use `username=<device_id>`; upstream Rustify entries are not read.
+pub const SERVICE: &str = "fun.r4r1ty.ponify";
 
 fn entry(key: &str) -> Result<Entry, String> {
     Entry::new(SERVICE, key).map_err(|e| format!("credential store: {e}"))
 }
 
-/// Spotik device bearer token: `service=fun.r4r1ty.spotik`, `username=<device_id>`.
-/// Callers fall back to `~/.config/spotik/token` (0600) when Secret Service is unavailable.
+/// Ponify device bearer token: `service=fun.r4r1ty.ponify`, `username=<device_id>`.
+/// Callers fall back to `~/.config/ponify/token` (0600) when Secret Service is unavailable.
 pub fn spotik_token_get(device_id: &str) -> Result<Option<String>, String> {
     match Entry::new(SERVICE, device_id).map_err(|e| format!("credential store: {e}"))?.get_password() {
         Ok(value) => Ok(Some(value)),

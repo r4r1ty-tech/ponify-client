@@ -128,8 +128,8 @@ object SpotikPlaylistWriter {
 
     /**
      * Compute and write M3U playlists + wanted.json and return wanted DB rows.
-     * `playlistDir` is normally `<libraryRoot>/.spotik/playlists`;
-     * `wantedJsonPath` is normally `<AppDirs.data>/spotik/playlists/wanted.json`.
+     * `playlistDir` is normally `<libraryRoot>/.ponify/playlists`;
+     * `wantedJsonPath` is normally `<AppDirs.data>/ponify/playlists/wanted.json`.
      */
     fun generate(
         tracks: List<Track>,
@@ -137,6 +137,7 @@ object SpotikPlaylistWriter {
         playlistDir: Path,
         wantedJsonPath: Path,
         previousWanted: Map<String, WantedRow> = emptyMap(),
+        writePlaylists: Boolean = true,
     ): PlaylistResult {
         val root = libraryRoot.toAbsolutePath().normalize()
         val active = tracks.filter { !it.deleted }
@@ -156,14 +157,16 @@ object SpotikPlaylistWriter {
         val likedOldest = liked.sortedWith(
             compareBy<Track> { it.addedAt ?: "" }.thenBy { it.id },
         )
-        val top = existing.filter { it.topRank != null || "top2026" in trackContexts(it) }
+        val top = existing.filter { it.topRank != null && it.topRank in 1L..99L }
             .sortedWith(compareBy<Track> { it.topRank ?: Long.MAX_VALUE }.thenBy { it.id })
 
         val files = ArrayList<Path>()
         val playlistDirAbs = playlistDir.toAbsolutePath().normalize()
-        atomicWrite(playlistDirAbs.resolve("liked_newest.m3u8"), renderPlaylist(root, likedNewest))
-        atomicWrite(playlistDirAbs.resolve("liked_oldest.m3u8"), renderPlaylist(root, likedOldest))
-        atomicWrite(playlistDirAbs.resolve("top_2026.m3u8"), renderPlaylist(root, top))
+        if (writePlaylists) {
+            atomicWrite(playlistDirAbs.resolve("liked_newest.m3u8"), renderPlaylist(root, likedNewest))
+            atomicWrite(playlistDirAbs.resolve("liked_oldest.m3u8"), renderPlaylist(root, likedOldest))
+            atomicWrite(playlistDirAbs.resolve("top_2026.m3u8"), renderPlaylist(root, top))
+        }
 
         val wantedTracks = missing.sortedBy { it.first.id }.map { (track, reason) ->
             val validRel = try {
@@ -223,9 +226,14 @@ object SpotikPlaylistWriter {
         val absolute = path.toAbsolutePath().normalize()
         val parent = absolute.parent ?: throw IllegalArgumentException("no parent directory for $path")
         Files.createDirectories(parent)
+        val bytes = text.toByteArray(StandardCharsets.UTF_8)
+        // Keep identical files untouched (stable mtime, no needless rewrite/fsync).
+        if (Files.isRegularFile(absolute)) {
+            val existing = runCatching { Files.readAllBytes(absolute) }.getOrNull()
+            if (existing != null && existing.contentEquals(bytes)) return
+        }
         val tmp = Files.createTempFile(parent, ".${absolute.fileName}.", ".tmp")
         try {
-            val bytes = text.toByteArray(StandardCharsets.UTF_8)
             FileChannel.open(
                 tmp,
                 StandardOpenOption.WRITE,

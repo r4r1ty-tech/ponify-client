@@ -46,7 +46,7 @@ object DesktopLinks {
      * are not links and are ignored without a word.
      */
     fun offer(raw: String): Boolean {
-        // Spotik P0: no upstream deep links or wrappers are handled.
+        // Ponify P0: no upstream deep links or wrappers are handled.
         if (SpotikMode.ENABLED) return false
         val text = raw.trim()
         if (text.isEmpty() || text.startsWith("-")) return false

@@ -281,7 +281,7 @@ class DesktopAppShell(private val onLanguage: (String) -> Unit = {}) : AppShell 
         }
     }
 
-    // The phone's refresh button in Settings' top bar: hidden with updates in Spotik mode.
+    // The phone's refresh button in Settings' top bar: hidden with updates in Ponify mode.
     @Composable
     override fun SettingsActions(host: ShellHost) {
         if (SpotikUiPolicy.showDesktopSection("updates")) DesktopUpdateAction()

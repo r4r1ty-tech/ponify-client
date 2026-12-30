@@ -22,7 +22,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "fun.r4r1ty.spotik"
+        applicationId = "fun.r4r1ty.ponify"
         minSdk = 29
         targetSdk = 37
         versionCode = 1

@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
  */
 object AppUpdate {
 
-    /** Spotik Linux P0: the Android-module updater is disabled as well (no upstream URLs/requests). */
+    /** Ponify P0: the Android-module updater is disabled as well (no upstream URLs/requests). */
     const val ENABLED = false
     const val OWNER = ""
     const val REPO = ""
@@ -109,11 +109,11 @@ object AppUpdate {
 
     /** GET [url] as JSON text, throwing on a non-2xx response. */
     private fun getJson(url: String): String {
-        check(ENABLED) { "updates are disabled in Spotik Linux" }
+        check(ENABLED) { "updates are disabled in Ponify" }
         val req = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Spotik-Updater")
+            .header("User-Agent", "Ponify-Updater")
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("GitHub HTTP ${resp.code}")
@@ -205,7 +205,7 @@ object AppUpdate {
      */
     suspend fun download(context: Context, info: UpdateInfo, onProgress: (Float) -> Unit): File =
         withContext(Dispatchers.IO) {
-            check(ENABLED) { "updates are disabled in Spotik Linux" }
+            check(ENABLED) { "updates are disabled in Ponify" }
             val url = info.apkUrl ?: error("No APK asset for this device")
             val sha256 = info.apkSha256 ?: throw VerifiedDownload.Refused("GitHub gives no SHA-256 for this file")
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }

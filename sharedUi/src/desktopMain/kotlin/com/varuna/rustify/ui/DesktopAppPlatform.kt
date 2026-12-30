@@ -40,9 +40,9 @@ class DesktopAppPlatform(override val systemCountry: String) : AppPlatform {
     override fun prefs(name: String): KeyValueStore = synchronized(stores) {
         stores.getOrPut(name) {
             val node = DesktopStores.named(name)
-            // Spotik mode: hidden upstream accounts never run, so plain file settings are used and
-            // no upstream Secret Service probe/plain-pref fallback happens. Spotik's own token lives
-            // only in Secret Service (service=fun.r4r1ty.spotik) or ~/.config/spotik/token (0600).
+            // Ponify mode: hidden upstream accounts never run, so plain file settings are used and
+            // no upstream Secret Service probe/plain-pref fallback happens. Ponify's own token lives
+            // only in Secret Service (service=fun.r4r1ty.ponify) or ~/.config/ponify/token (0600).
             if (SpotikMode.ENABLED) return@getOrPut node
             // The Spotify session's cookie and token go to the system's credential store, as
             // SpotifyLibrary kept them (same key names, so a session saved there carries over).

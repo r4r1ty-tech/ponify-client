@@ -10,11 +10,11 @@ plugins {
 }
 
 val liveEnvKeys = listOf(
-    "SPOTIK_TEST_URL",
-    "SPOTIK_TEST_TOKEN_FILE",
-    "SPOTIK_TEST_TOKEN_FILE_B",
-    "SPOTIK_TEST_URL_429",
-    "SPOTIK_TEST_TOKEN_FILE_429",
+    "PONIFY_TEST_URL",
+    "PONIFY_TEST_TOKEN_FILE",
+    "PONIFY_TEST_TOKEN_FILE_B",
+    "PONIFY_TEST_URL_429",
+    "PONIFY_TEST_TOKEN_FILE_429",
 )
 
 kotlin {
@@ -67,26 +67,26 @@ tasks.withType<Test>().configureEach {
 }
 
 // Explicit live-contract entry point. `desktopTest` keeps LiveContractTest in the suite and reports
-// it as SKIPPED when the SPOTIK_TEST_* env vars are absent; this task refuses to run without them
+// it as SKIPPED when the PONIFY_TEST_* env vars are absent; this task refuses to run without them
 // so CI/scripts can never mistake a skipped live run for a green contract check.
 val desktopTestCompilation = kotlin.jvm("desktop").compilations.getByName("test")
 tasks.register<Test>("spotikLiveTest") {
     group = "verification"
-    description = "Runs LiveContractTest against local spotik-syncd (needs SPOTIK_TEST_* env vars)"
+    description = "Runs LiveContractTest against local ponify-syncd (needs PONIFY_TEST_* env vars)"
     dependsOn("desktopTestClasses")
-    // The task checks SPOTIK_TEST_* environment variables in doFirst and must not poison the
+    // The task checks PONIFY_TEST_* environment variables in doFirst and must not poison the
     // configuration cache when they are absent (the normal build stays cacheable).
-    notCompatibleWithConfigurationCache("spotikLiveTest requires SPOTIK_TEST_* env vars at execution time")
+    notCompatibleWithConfigurationCache("spotikLiveTest requires PONIFY_TEST_* env vars at execution time")
     testClassesDirs = desktopTestCompilation.output.classesDirs
     classpath = desktopTestCompilation.output.allOutputs + desktopTestCompilation.runtimeDependencyFiles
     include("**/LiveContractTest.class")
     doFirst {
         val required = listOf(
-            "SPOTIK_TEST_URL",
-            "SPOTIK_TEST_TOKEN_FILE",
-            "SPOTIK_TEST_TOKEN_FILE_B",
-            "SPOTIK_TEST_URL_429",
-            "SPOTIK_TEST_TOKEN_FILE_429",
+            "PONIFY_TEST_URL",
+            "PONIFY_TEST_TOKEN_FILE",
+            "PONIFY_TEST_TOKEN_FILE_B",
+            "PONIFY_TEST_URL_429",
+            "PONIFY_TEST_TOKEN_FILE_429",
         )
         val missing = required.filter { System.getenv(it).isNullOrBlank() }
         if (missing.isNotEmpty()) {

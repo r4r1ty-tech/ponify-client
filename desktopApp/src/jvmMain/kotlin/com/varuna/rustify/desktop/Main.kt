@@ -12,8 +12,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.varuna.rustify.bridge.NativeEngine
@@ -36,7 +38,9 @@ import com.varuna.rustify.ui.UrlScheme
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -75,8 +79,16 @@ private class DesktopMcpHost(
     }
 }
 
+private fun scaleWindowPosition(position: WindowPosition, ratio: Float): WindowPosition = when (position) {
+    is WindowPosition.Absolute -> WindowPosition(
+        (position.x.value * ratio).dp,
+        (position.y.value * ratio).dp,
+    )
+    else -> position
+}
+
 fun main(args: Array<String>) {
-    // `--mcp`: disabled in Spotik mode (P0) — never serve the loopback/stdin relay.
+    // `--mcp`: disabled in Ponify mode (P0) — never serve the loopback/stdin relay.
     if ("--mcp" in args) {
         if (!SpotikMode.MCP) {
             System.err.println("${SpotikMode.APP_NAME}: MCP is disabled")
@@ -87,15 +99,15 @@ fun main(args: Array<String>) {
         exitProcess(0)
     }
 
-    // Spotik headless sync (`--spotik-sync`, spike T11R): runs without a window and without the Rust
+    // Ponify headless sync (`--ponify-sync`, spike T11R): runs without a window and without the Rust
     // core, so the app-image launcher doubles as the systemd timer entry point (no `java` in jlink).
-    if (args.firstOrNull() == "--spotik-sync") {
+    if (args.firstOrNull() == "--ponify-sync") {
         com.varuna.rustify.spotik.core.SpotikSyncCli.main(args.drop(1).toTypedArray())
         return
     }
 
-    // Spotik M3 Expressive theme gallery for the spike: `--spotik-theme-demo --light|--dark [--amoled]`.
-    if (args.firstOrNull() == "--spotik-theme-demo") {
+    // Ponify M3 Expressive theme gallery for the spike: `--ponify-theme-demo --light|--dark [--amoled]`.
+    if (args.firstOrNull() == "--ponify-theme-demo") {
         runSpotikThemeDemo(args.drop(1).toTypedArray())
         return
     }
@@ -140,10 +152,17 @@ fun main(args: Array<String>) {
         }.onFailure { e -> Log.w("Main", "a second launch will not reach this one", e) }
     }
     if (SpotikMode.URL_SCHEME) {
-        thread(name = "spotik-url-scheme", isDaemon = true) { UrlScheme.registerIfNeeded() }
+        thread(name = "ponify-url-scheme", isDaemon = true) { UrlScheme.registerIfNeeded() }
     }
 
+    val display = com.varuna.rustify.platform.SpotikUiScaleResolver.resolve()
+    val geometryRatio = display.windowStateRatio
+    val niriHiDpi = display.isNiri && display.scale > 1.05f
+
     application {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.varuna.rustify.ui.theme.LocalSpotikUiScale provides display.scale,
+        ) {
         val scope = rememberCoroutineScope()
         val player = remember {
             QueuePlayer(scope, CorePlayerBackend, FileStore(File(AppDirs.data, "player"))).also { it.restore() }
@@ -155,7 +174,7 @@ fun main(args: Array<String>) {
             com.varuna.rustify.ui.DesktopAppPlatform(systemCountry = systemLocale.country).also { DesktopLinks.toasts = it }
         }
         val controller = remember { com.varuna.rustify.player.DesktopPlayerController(player, scope, appPlatform) }
-        // AI agents' tools over the same player: disabled in Spotik mode (no endpoint, no port).
+        // AI agents' tools over the same player: disabled in Ponify mode (no endpoint, no port).
         val mcpHost = remember {
             if (SpotikMode.MCP) {
                 DesktopMcpHost(controller, player).also { host ->
@@ -208,12 +227,26 @@ fun main(args: Array<String>) {
             })
         }
 
-        // Size, place and maximised as the last run left them (WindowMemory).
+        // Size, place and maximised as the last run left them (WindowMemory). On HiDPI niri the
+        // requested window covers the monitor (tile is maximized via IPC); elsewhere logical dp are
+        // converted to Compose window-state dp (state = logical * uiScale / awtScale).
         val savedWindow = remember { WindowMemory.load() }
+        val niriLogicalW = display.niriLogicalWidth
+        val niriLogicalH = display.niriLogicalHeight
+        val initialLogicalSize = if (niriHiDpi && niriLogicalW != null && niriLogicalH != null) {
+            DpSize(niriLogicalW.dp, niriLogicalH.dp)
+        } else {
+            savedWindow.size
+        }
+        val initialPosition = if (display.isNiri) WindowPosition.PlatformDefault
+        else scaleWindowPosition(savedWindow.position, geometryRatio)
         val windowState = rememberWindowState(
             placement = savedWindow.placement,
-            position = savedWindow.position,
-            size = savedWindow.size,
+            position = initialPosition,
+            size = DpSize(
+                (initialLogicalSize.width.value * geometryRatio).dp,
+                (initialLogicalSize.height.value * geometryRatio).dp,
+            ),
         )
         // Hidden, not closed, when closing keeps the music playing: the tray brings it back.
         var windowVisible by remember { mutableStateOf(true) }
@@ -222,7 +255,7 @@ fun main(args: Array<String>) {
         // Closing waits, briefly, for the last listen to be stored and scrobbled and the Jam room to
         // be told: launched and then exited, all three were lost.
         fun quit() {
-            runCatching { WindowMemory.save(windowState) }
+            runCatching { WindowMemory.save(windowState, geometryRatio, saveGeometry = !niriHiDpi) }
             // The next launch is the first again.
             instance?.close()
             if (SpotikMode.MCP) com.varuna.rustify.mcp.DesktopMcp.stop()
@@ -271,7 +304,7 @@ fun main(args: Array<String>) {
         // to come back from).
         fun closeRequested() {
             if (traySupported && appPlatform.prefs().getBoolean(DesktopSettings.CLOSE_TO_TRAY, false)) {
-                runCatching { WindowMemory.save(windowState) }
+                runCatching { WindowMemory.save(windowState, geometryRatio, saveGeometry = !niriHiDpi) }
                 windowVisible = false
             } else {
                 quit()
@@ -279,7 +312,7 @@ fun main(args: Array<String>) {
         }
 
         // The phone's launcher icon, in the title bar, the taskbar and the tray.
-        val icon = androidx.compose.ui.res.painterResource("spotik.png")
+        val icon = androidx.compose.ui.res.painterResource("ponify.png")
 
         // The phone's widget, as a tray icon (docs serie-4.x/27 §2.11), in the interface's language.
         if (traySupported) {
@@ -308,16 +341,23 @@ fun main(args: Array<String>) {
             // Narrower or shorter than this and the tablet layout gives way to the phone's.
             LaunchedEffect(Unit) {
                 window.minimumSize = java.awt.Dimension(
-                    WindowMemory.MIN_SIZE.width.value.toInt(),
-                    WindowMemory.MIN_SIZE.height.value.toInt(),
+                    (WindowMemory.MIN_SIZE.width.value * geometryRatio).toInt(),
+                    (WindowMemory.MIN_SIZE.height.value * geometryRatio).toInt(),
                 )
+            }
+            // niri tiles new columns at the default 1/2 width; on HiDPI maximize the column so the
+            // window fills the output (no-op on 1x/X11/Xvfb)
+            LaunchedEffect(Unit) {
+                withContext(Dispatchers.IO) {
+                    com.varuna.rustify.platform.SpotikUiScaleResolver.maximizeNiriWindowIfNeeded(display)
+                }
             }
             // Kept as the user leaves it, a moment after they stop moving it.
             LaunchedEffect(windowState) {
                 snapshotFlow { listOf(windowState.placement, windowState.position, windowState.size, windowState.isMinimized) }
                     .collectLatest {
                         delay(500)
-                        runCatching { WindowMemory.save(windowState) }
+                        runCatching { WindowMemory.save(windowState, geometryRatio, saveGeometry = !niriHiDpi) }
                     }
             }
             // Up and in front: a second launch, a link, the tray, the Dock, the media overlay.
@@ -372,6 +412,7 @@ fun main(args: Array<String>) {
                     }
                 }
             }
+        }
         }
     }
 }

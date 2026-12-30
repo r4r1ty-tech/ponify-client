@@ -8,6 +8,14 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -16,8 +24,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import org.jetbrains.compose.resources.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -42,23 +53,26 @@ import kotlin.math.sin
 /**
  * Spotik Material 3 Expressive design system (L2, `docs/spec/06-LINUX-APP.md` §6, Q7).
  *
- * - Perceptual OKLCH tonal palettes generated from a seed (default Spotik green #1DB954, or the
+ * - Perceptual OKLCH tonal palettes generated from a seed (default PixelPlayer seed #6C4FF5, or the
  *   current cover / matugen accent / system accent), with complete light/dark/AMOLED M3 roles.
  * - Shared `design-tokens.json` contract mirrored in [SpotikDesignTokens] (radii/spacing/type/seed).
  * - Roboto Flex (OFL, Cyrillic) for all text; Material Symbols Rounded for expressive icons.
  * - [MaterialExpressiveTheme] + [MotionScheme.expressive] from Compose Multiplatform 1.13.
  */
 object SpotikTokens {
-    /** Default Spotik seed — same as `design-tokens.json` (`#1DB954`). */
-    val Seed: Color = Color(0xFF1DB954)
+    /** Default PixelPlayer Tonal Spot seed — same as `design-tokens.json` (`#6C4FF5`). */
+    val Seed: Color = Color(0xFF6C4FF5)
 
     /** M3 Expressive shape scale built from the shared radius tokens. */
     val Shapes = Shapes(
         extraSmall = RoundedCornerShape(SpotikDesignTokens.RADIUS_XS.dp),
         small = RoundedCornerShape(SpotikDesignTokens.RADIUS_SM.dp),
-        medium = RoundedCornerShape(SpotikDesignTokens.RADIUS_MD.dp),
-        large = RoundedCornerShape(SpotikDesignTokens.RADIUS_LG.dp),
+        medium = RoundedCornerShape(SpotikDesignTokens.RADIUS_LG.dp),
+        large = RoundedCornerShape(SpotikDesignTokens.RADIUS_CARD.dp),
+        largeIncreased = RoundedCornerShape(SpotikDesignTokens.RADIUS_XXL.dp),
         extraLarge = RoundedCornerShape(SpotikDesignTokens.RADIUS_XXL.dp),
+        extraLargeIncreased = RoundedCornerShape(SpotikDesignTokens.RADIUS_XXXL.dp),
+        extraExtraLarge = RoundedCornerShape(SpotikDesignTokens.RADIUS_HUGE.dp),
     )
 
     /** Spacing scale 4/8/12/16/24 from the shared tokens. */
@@ -71,26 +85,72 @@ object SpotikTokens {
     }
 }
 
-/** Expressive shape cache (cookie/clover/soft-burst analogues used by key Spotik surfaces). */
+/** Expressive shape cache (PixelPlayer MaterialShapes: cookie/clover/soft-burst). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 object SpotikShapeCache {
     val extraSmall = RoundedCornerShape(SpotikDesignTokens.RADIUS_XS.dp)
     val small = RoundedCornerShape(SpotikDesignTokens.RADIUS_SM.dp)
     val medium = RoundedCornerShape(SpotikDesignTokens.RADIUS_MD.dp)
     val large = RoundedCornerShape(SpotikDesignTokens.RADIUS_LG.dp)
-    val cookie = RoundedCornerShape(
-        topStart = SpotikDesignTokens.RADIUS_XL.dp,
-        topEnd = SpotikDesignTokens.RADIUS_XL.dp,
-        bottomEnd = SpotikDesignTokens.RADIUS_XL.dp,
-        bottomStart = SpotikDesignTokens.RADIUS_XS.dp,
-    )
-    val clover = RoundedCornerShape(
-        topStart = SpotikDesignTokens.RADIUS_XXL.dp,
-        topEnd = SpotikDesignTokens.RADIUS_XS.dp,
-        bottomStart = SpotikDesignTokens.RADIUS_XXL.dp,
-        bottomEnd = SpotikDesignTokens.RADIUS_XS.dp,
-    )
-    val softBurst = RoundedCornerShape(SpotikDesignTokens.RADIUS_XXXL.dp)
+    val card = RoundedCornerShape(SpotikDesignTokens.RADIUS_CARD.dp)
+    val row = RoundedCornerShape(SpotikDesignTokens.RADIUS_ROW.dp)
+    val rowSmall = RoundedCornerShape(SpotikDesignTokens.RADIUS_ROW_SMALL.dp)
+    val sheet = RoundedCornerShape(SpotikDesignTokens.RADIUS_SHEET.dp)
+    val cookie: Shape = RoundedPolygonShape(MaterialShapes.Cookie9Sided)
+    val clover: Shape = RoundedPolygonShape(MaterialShapes.Clover8Leaf)
+    val softBurst: Shape = RoundedPolygonShape(MaterialShapes.SoftBurst)
+    val expressiveAvatar: Shape get() = cookie
+    val expressiveClover: Shape get() = clover
+    val expressiveHero: Shape get() = softBurst
+    val emptyCookie: Shape = RoundedPolygonShape(MaterialShapes.Cookie4Sided)
     val huge = RoundedCornerShape(SpotikDesignTokens.RADIUS_HUGE.dp)
+}
+
+/** Cached normalized polygon path with per-size outlines (PixelPlayer ShapeCache approach). */
+private fun buildPolygonPath(polygon: RoundedPolygon): Path {
+    val path = Path()
+    val cubics = polygon.cubics
+    if (cubics.isEmpty()) return path
+    path.moveTo(cubics.first().anchor0X, cubics.first().anchor0Y)
+    for (c in cubics) {
+        path.cubicTo(c.control0X, c.control0Y, c.control1X, c.control1Y, c.anchor1X, c.anchor1Y)
+    }
+    path.close()
+    return path
+}
+
+private class RoundedPolygonShape(private val polygon: RoundedPolygon) : Shape {
+    private val basePath: Path by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { buildPolygonPath(polygon) }
+    private val lock = Any()
+    private var lastSizePacked: Long = Long.MIN_VALUE
+    private var lastOutline: Outline.Generic? = null
+    private val outlineCache = object : LinkedHashMap<Long, Outline.Generic>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Outline.Generic>?): Boolean = size > 4
+    }
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val packed = (size.width.toRawBits().toLong() shl 32) xor (size.height.toRawBits().toLong() and 0xffffffffL)
+        synchronized(lock) {
+            if (packed == lastSizePacked) lastOutline?.let { return it }
+            outlineCache[packed]?.let { cached ->
+                lastSizePacked = packed
+                lastOutline = cached
+                return cached
+            }
+        }
+        val matrix = Matrix()
+        matrix.scale(size.width, size.height)
+        val path = Path()
+        path.addPath(basePath)
+        path.transform(matrix)
+        val outline = Outline.Generic(path)
+        synchronized(lock) {
+            outlineCache[packed] = outline
+            lastSizePacked = packed
+            lastOutline = outline
+        }
+        return outline
+    }
 }
 
 /** The active scheme of the composition; legacy `AccentColor`/`AppBackground` read it. */
@@ -98,80 +158,69 @@ object SpotikPalette {
     var current: ColorScheme by mutableStateOf(spotikColorScheme(SpotikTokens.Seed, dark = true))
 }
 
-/** Roboto Flex (OFL, Cyrillic) registered with variable weight/optical-size axes. */
+/** Roboto Flex (OFL, Cyrillic) with variable weights 300..800 and optical size/width axes. */
 @Composable
 fun spotikFontFamily(): FontFamily = FontFamily(
-    Font(
-        Res.font.roboto_flex,
-        weight = FontWeight.Normal,
-        style = FontStyle.Normal,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(400),
-            FontVariation.Setting("opsz", 16f),
-            FontVariation.Setting("wdth", 100f),
-        ),
-    ),
-    Font(
-        Res.font.roboto_flex,
-        weight = FontWeight.Medium,
-        style = FontStyle.Normal,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(500),
-            FontVariation.Setting("opsz", 16f),
-            FontVariation.Setting("wdth", 100f),
-        ),
-    ),
-    Font(
-        Res.font.roboto_flex,
-        weight = FontWeight.SemiBold,
-        style = FontStyle.Normal,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(600),
-            FontVariation.Setting("opsz", 18f),
-            FontVariation.Setting("wdth", 100f),
-        ),
-    ),
-    Font(
-        Res.font.roboto_flex,
-        weight = FontWeight.Bold,
-        style = FontStyle.Normal,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(700),
-            FontVariation.Setting("opsz", 20f),
-            FontVariation.Setting("wdth", 100f),
-        ),
-    ),
+    *listOf(300, 400, 500, 600, 700, 800).map { w ->
+        Font(
+            Res.font.roboto_flex,
+            weight = FontWeight(w),
+            style = FontStyle.Normal,
+            variationSettings = FontVariation.Settings(
+                FontVariation.weight(w),
+                FontVariation.Setting("opsz", if (w >= 700) 32f else 16f),
+                FontVariation.Setting("wdth", 100f),
+                FontVariation.Setting("GRAD", 0f),
+            ),
+        )
+    }.toTypedArray(),
 )
 
-private fun TextStyle.withToken(token: TypographyToken, family: FontFamily): TextStyle = copy(
+private fun TextStyle.withToken(token: TypographyToken, family: FontFamily, weight: Int = token.weight): TextStyle = copy(
     fontFamily = family,
-    fontWeight = FontWeight(token.weight),
+    fontWeight = FontWeight(weight),
     fontSize = token.size.sp,
     lineHeight = token.lineHeight.sp,
     letterSpacing = token.tracking.sp,
 )
 
-/** Roboto Flex typography scale sourced from `design-tokens.json`. */
+/** PixelPlayer full 15-style typography with M3 Expressive Emphasized weights. */
 fun spotikTypography(family: FontFamily): Typography {
-    val base = Typography()
     val tokens = SpotikDesignTokens.typography
-    fun TextStyle.tok(name: String): TextStyle = tokens.getValue(name).let { withToken(it, family) }
+    fun style(name: String, weight: Int? = null): TextStyle =
+        TextStyle.Default.withToken(tokens.getValue(name), family, weight ?: tokens.getValue(name).weight)
+    fun emph(name: String, weight: Int): TextStyle = style(name, weight)
     return Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = family),
-        displayMedium = base.displayMedium.copy(fontFamily = family),
-        displaySmall = base.displaySmall.copy(fontFamily = family),
-        headlineLarge = base.headlineLarge.copy(fontFamily = family),
-        headlineMedium = base.headlineMedium.copy(fontFamily = family),
-        headlineSmall = base.headlineSmall.tok("headlineSmall"),
-        titleLarge = base.titleLarge.tok("titleLarge"),
-        titleMedium = base.titleMedium.tok("titleMedium"),
-        titleSmall = base.titleSmall.copy(fontFamily = family),
-        bodyLarge = base.bodyLarge.tok("bodyLarge"),
-        bodyMedium = base.bodyMedium.tok("bodyMedium"),
-        bodySmall = base.bodySmall.copy(fontFamily = family),
-        labelLarge = base.labelLarge.tok("labelLarge"),
-        labelMedium = base.labelMedium.copy(fontFamily = family),
-        labelSmall = base.labelSmall.copy(fontFamily = family),
+        displayLarge = style("displayLarge"),
+        displayMedium = style("displayMedium"),
+        displaySmall = style("displaySmall"),
+        headlineLarge = style("headlineLarge"),
+        headlineMedium = style("headlineMedium"),
+        headlineSmall = style("headlineSmall"),
+        titleLarge = style("titleLarge"),
+        titleMedium = style("titleMedium"),
+        titleSmall = style("titleSmall"),
+        bodyLarge = style("bodyLarge"),
+        bodyMedium = style("bodyMedium"),
+        bodySmall = style("bodySmall"),
+        labelLarge = style("labelLarge"),
+        labelMedium = style("labelMedium"),
+        labelSmall = style("labelSmall"),
+        displayLargeEmphasized = emph("displayLarge", 800),
+        displayMediumEmphasized = emph("displayMedium", 800),
+        displaySmallEmphasized = emph("displaySmall", 600),
+        headlineLargeEmphasized = emph("headlineLarge", 700),
+        headlineMediumEmphasized = emph("headlineMedium", 700),
+        headlineSmallEmphasized = emph("headlineSmall", 700),
+        titleLargeEmphasized = emph("titleLarge", 600),
+        titleMediumEmphasized = emph("titleMedium", 700),
+        titleSmallEmphasized = emph("titleSmall", 700),
+        bodyLargeEmphasized = emph("bodyLarge", 500),
+        bodyMediumEmphasized = emph("bodyMedium", 500),
+        bodySmallEmphasized = emph("bodySmall", 500),
+        labelLargeEmphasized = emph("labelLarge", 700),
+        labelMediumEmphasized = emph("labelMedium", 700),
+        labelSmallEmphasized = emph("labelSmall", 700),
     )
 }
 
@@ -180,7 +229,7 @@ fun spotikTypography(family: FontFamily): Typography {
  * ≥ 3:1; AMOLED keeps background/surface/surfaceContainerLowest pure black. Covered by
  * `SpotikThemeTest` across all presets, cover/matugen seeds and arbitrary hues.
  */
-fun spotikColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): ColorScheme {
+private fun oklchColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): ColorScheme {
     val seedLch = srgbToOklch(seed.red, seed.green, seed.blue)
     val h = seedLch.h
     val c = seedLch.c.coerceAtLeast(0.12)
@@ -277,6 +326,29 @@ fun spotikColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): Colo
     }
 }
 
+fun spotikColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): ColorScheme {
+    if (seed.value == SpotikTokens.Seed.value) {
+        val base = if (dark || amoled) PixelDarkColorScheme else PixelLightColorScheme
+        return if (amoled) base.withAmoledSurfaces() else base
+    }
+    val base = oklchColorScheme(seed, dark || amoled, amoled = false)
+    val withFixed = base.copy(
+        primaryFixed = PixelLightColorScheme.primaryFixed,
+        primaryFixedDim = PixelLightColorScheme.primaryFixedDim,
+        onPrimaryFixed = PixelLightColorScheme.onPrimaryFixed,
+        onPrimaryFixedVariant = PixelLightColorScheme.onPrimaryFixedVariant,
+        secondaryFixed = PixelLightColorScheme.secondaryFixed,
+        secondaryFixedDim = PixelLightColorScheme.secondaryFixedDim,
+        onSecondaryFixed = PixelLightColorScheme.onSecondaryFixed,
+        onSecondaryFixedVariant = PixelLightColorScheme.onSecondaryFixedVariant,
+        tertiaryFixed = PixelLightColorScheme.tertiaryFixed,
+        tertiaryFixedDim = PixelLightColorScheme.tertiaryFixedDim,
+        onTertiaryFixed = PixelLightColorScheme.onTertiaryFixed,
+        onTertiaryFixedVariant = PixelLightColorScheme.onTertiaryFixedVariant,
+    )
+    return if (amoled) withFixed.withAmoledSurfaces() else withFixed
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SpotikTheme(
@@ -290,15 +362,40 @@ fun SpotikTheme(
     SideEffect { SpotikPalette.current = colors }
     val family = spotikFontFamily()
     val typography = remember(family) { spotikTypography(family) }
+    val densityOverride = LocalSpotikUiScale.current
+    val parentDensity = LocalDensity.current
+    val appliedDensity = remember(densityOverride, parentDensity) {
+        if (densityOverride != null && densityOverride.isFinite() && densityOverride > 0f) {
+            Density(densityOverride, parentDensity.fontScale)
+        } else {
+            parentDensity
+        }
+    }
     MaterialExpressiveTheme(
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
         shapes = SpotikTokens.Shapes,
         typography = typography,
     ) {
-        CompositionLocalProvider(LocalTextStyle provides typography.bodyLarge) { content() }
+        CompositionLocalProvider(
+            LocalDensity provides appliedDensity,
+            LocalTextStyle provides typography.bodyLarge,
+            LocalRustifyDarkTheme provides (darkTheme || amoled),
+            LocalRustifyAmoledTheme provides amoled,
+        ) { content() }
     }
 }
+
+/** True when the app is in dark mode (also always true for AMOLED). */
+val LocalRustifyDarkTheme = staticCompositionLocalOf { true }
+val LocalRustifyAmoledTheme = staticCompositionLocalOf { false }
+
+/** Background of a group of song rows (visible on pure-black AMOLED). */
+val androidx.compose.material3.ColorScheme.songGroupContainer: Color
+    @Composable get() = if (LocalRustifyAmoledTheme.current) surfaceContainer else surfaceContainerLow.copy(alpha = 0.5f)
+
+/** Absolute desktop UI density override (null = platform default; set by desktopApp Main). */
+val LocalSpotikUiScale = staticCompositionLocalOf<Float?> { null }
 
 /** OKLCH (Björn Ottosson) from sRGB 0..1. */
 private data class Lch(val l: Double, val c: Double, val h: Double)

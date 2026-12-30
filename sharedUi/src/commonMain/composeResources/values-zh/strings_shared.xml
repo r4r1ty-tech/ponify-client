@@ -22,14 +22,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">窗口</string>
     <string name="desktop_close_to_tray">关闭窗口后继续播放</string>
-    <string name="desktop_close_to_tray_desc">Spotik Linux 会留在系统托盘中；在其菜单中选择“退出”即可关闭。</string>
-    <string name="desktop_close_to_tray_unavailable">此桌面没有系统托盘，因此关闭窗口会退出 Spotik Linux。</string>
-    <string name="desktop_logs_desc">Spotik Linux 启动以来写入的内容，关闭前保留在内存中。</string>
+    <string name="desktop_close_to_tray_desc">Ponify 会留在系统托盘中；在其菜单中选择“退出”即可关闭。</string>
+    <string name="desktop_close_to_tray_unavailable">此桌面没有系统托盘，因此关闭窗口会退出 Ponify。</string>
+    <string name="desktop_logs_desc">Ponify 启动以来写入的内容，关闭前保留在内存中。</string>
     <string name="desktop_update_package">适用于这台电脑：%1$s</string>
     <string name="desktop_update_ready">已保存并校验：%1$s</string>
     <string name="desktop_update_open_folder">打开所在文件夹</string>
-    <string name="desktop_link_not_understood">Spotik Linux 无法打开该链接</string>
-    <string name="tray_show">显示 Spotik Linux</string>
+    <string name="desktop_link_not_understood">Ponify 无法打开该链接</string>
+    <string name="tray_show">显示 Ponify</string>
     <string name="tray_quit">退出</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">这台电脑上没有找到语音引擎，因此 DJ 不会说话。在 Linux 上请安装 speech-dispatcher（spd-say）或 espeak-ng。</string>
@@ -359,11 +359,11 @@ Ctrl + ↑ ↓：音量</string>
     <string name="settings_look">外观和语言</string>
     <string name="settings_look_sum">颜色、背景、灯光</string>
     <string name="settings_playback">播放</string>
-    <string name="settings_playback_sum">淡入淡出、跳过、队列、耳机</string>
-    <string name="settings_sound_sum">音量、均衡器、耳机</string>
+    <string name="settings_playback_sum">淡入淡出、跳过、队列</string>
+    <string name="settings_sound_sum">音量、均衡器、立体声</string>
     <string name="settings_dj_sum">选歌方式和声音</string>
     <string name="settings_sources">音乐来源</string>
-    <string name="settings_sources_sum">歌曲和歌词从哪里来</string>
+    <string name="settings_sources_sum">本地音乐和文件夹</string>
     <string name="settings_storage_cat">下载和存储</string>
     <string name="settings_storage_sum">文件夹、离线音乐、缓存</string>
     <string name="settings_accounts">账号</string>
@@ -372,7 +372,7 @@ Ctrl + ↑ ↓：音量</string>
     <string name="settings_devices_sum">控制、投放、Jam</string>
     <string name="settings_backup">备份和数据</string>
     <string name="settings_backup_sum">Google 云端硬盘、导出、导入</string>
-    <string name="settings_advanced_sum">更新、工具、诊断</string>
+    <string name="settings_advanced_sum">诊断与日志</string>
     <string name="settings_search">搜索设置</string>
     <string name="settings_search_none">没有这个名称的设置</string>
     <string name="settings_between_songs">歌曲之间</string>

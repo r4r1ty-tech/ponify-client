@@ -1,7 +1,7 @@
 package com.varuna.rustify.spotik.core
 
 /**
- * Hybrid logical clock helpers for Spotik (`docs/protocol.md` §2).
+ * Hybrid logical clock helpers for Ponify (`docs/protocol.md` §2).
  *
  * Timestamps are canonical 24-character UTC strings (`YYYY-MM-DDTHH:MM:SS.mmmZ`); lexicographic
  * comparison equals chronological order. Kept dependency-free so the same code runs on the JVM

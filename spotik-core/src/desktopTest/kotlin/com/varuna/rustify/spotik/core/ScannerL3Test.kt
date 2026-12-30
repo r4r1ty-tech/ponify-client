@@ -68,6 +68,27 @@ class ScannerL3Test {
         assertEquals("MP3 Song", mt.title)
         assertEquals(listOf("MP3 Artist"), mt.artists)
         assertNotNull(mt.durationMs)
+        val txxx = TestAudio.mp3(dir.resolve("txxx.mp3"), isrc = null, txxxIsrc = "TXXX12345678")
+        assertEquals("TXXX12345678", AudioMetadataParser.read(txxx).isrc)
+        val txxxLower = TestAudio.mp3(dir.resolve("txxx-lower.mp3"), isrc = null, txxxIsrc = "LOWER1234567", txxxDescription = "isrc")
+        assertEquals("LOWER1234567", AudioMetadataParser.read(txxxLower).isrc)
+        val txxxOther = TestAudio.mp3(dir.resolve("txxx-other.mp3"), isrc = null, txxxIsrc = "OTHER1234567", txxxDescription = "OTHER")
+        assertNull(AudioMetadataParser.read(txxxOther).isrc)
+        // UTF-16LE/BE with BOM on both description and value; UTF-8 and Latin-1 keep working.
+        val txxxUtf16Le = TestAudio.mp3(
+            dir.resolve("txxx-utf16le.mp3"), isrc = null, txxxIsrc = "UTF16LE12345",
+            txxxEncoding = 1, txxxUtf16BigEndian = false,
+        )
+        assertEquals("UTF16LE12345", AudioMetadataParser.read(txxxUtf16Le).isrc)
+        val txxxUtf16Be = TestAudio.mp3(
+            dir.resolve("txxx-utf16be.mp3"), isrc = null, txxxIsrc = "UTF16BE12345",
+            txxxDescription = "isrc", txxxEncoding = 1, txxxUtf16BigEndian = true,
+        )
+        assertEquals("UTF16BE12345", AudioMetadataParser.read(txxxUtf16Be).isrc)
+        val txxxLatin1 = TestAudio.mp3(
+            dir.resolve("txxx-latin1.mp3"), isrc = null, txxxIsrc = "LATIN1234567", txxxEncoding = 0,
+        )
+        assertEquals("LATIN1234567", AudioMetadataParser.read(txxxLatin1).isrc)
 
         val ulid = AudioMetadataParser.deterministicUlid("a".repeat(64))
         assertTrue(Regex("^trk_[0-9A-HJKMNP-TV-Z]{26}$").matches(ulid), ulid)
@@ -80,7 +101,7 @@ class ScannerL3Test {
         val root = Files.createTempDirectory("spotik-scan-25")
         val lib = root.resolve("lib")
         val trash = root.resolve("data/trash")
-        val db = root.resolve("spotik.sqlite")
+        val db = root.resolve("ponify.sqlite")
         var now = fixedNow
         for (i in 0 until 20) {
             val isrc = "TST%09d".format(i + 1).takeLast(12)
@@ -90,8 +111,8 @@ class ScannerL3Test {
             val isrc = "OPU%09d".format(i + 1).takeLast(12)
             TestAudio.opus(lib.resolve("Opus/Album/Track%02d.opus".format(i)), isrc = isrc, title = "Opus $i", artist = "Opus Artist")
         }
-        // Ignored entries: dot-directory (.spotik playlists), non-audio, hidden file.
-        TestAudio.flac(lib.resolve(".spotik/playlists/ignored.flac"), isrc = "IGN000000001", title = "Ignored")
+        // Ignored entries: dot-directory (.ponify playlists), non-audio, hidden file.
+        TestAudio.flac(lib.resolve(".ponify/playlists/ignored.flac"), isrc = "IGN000000001", title = "Ignored")
         Files.createDirectories(lib.resolve("notes"))
         Files.writeString(lib.resolve("notes/readme.txt"), "not audio")
         TestAudio.flac(lib.resolve(".hidden.flac"), isrc = "IGN000000002", title = "Hidden")
@@ -112,6 +133,7 @@ class ScannerL3Test {
                 assertTrue(add["isrc"]!!.jsonPrimitive.content.matches(Regex("^[A-Z0-9]{12}$")))
                 assertTrue(add["path"]!!.jsonPrimitive.content.endsWith(".flac") || add["path"]!!.jsonPrimitive.content.endsWith(".opus"))
                 assertTrue(add.containsKey("sha256") && add["sha256"]!!.jsonPrimitive.content.length == 64)
+                assertEquals("local", add["source"]!!.jsonObject["type"]!!.jsonPrimitive.content)
             }
             assertEquals(20, outbox.count { "add" in it.payload && (it.payload["add"] as JsonObject)["format"]!!.jsonPrimitive.content == "flac" })
             assertEquals(5, outbox.count { "add" in it.payload && (it.payload["add"] as JsonObject)["format"]!!.jsonPrimitive.content == "opus" })
@@ -122,7 +144,7 @@ class ScannerL3Test {
             assertEquals(0, scan2.stats.adds)
             assertEquals(0, scan2.stats.updates)
             assertEquals(25, store.pendingOutboxCount(), "pending add must not be duplicated")
-            assertTrue(Files.exists(lib.resolve(".spotik/playlists/ignored.flac")))
+            assertTrue(Files.exists(lib.resolve(".ponify/playlists/ignored.flac")))
 
             // After the ops are accepted, update on content change and rename.
             val snap = promoteOutbox(store)
@@ -372,11 +394,13 @@ class ScannerL3Test {
     fun playlistsAndWantedFollowToolsM3uContract() {
         val root = Files.createTempDirectory("spotik-m3u")
         val lib = root.resolve("lib")
-        val playlistDir = lib.resolve(".spotik/playlists")
-        val wantedFile = root.resolve("data/spotik/playlists/wanted.json")
+        val playlistDir = lib.resolve(".ponify/playlists")
+        val wantedFile = root.resolve("data/ponify/playlists/wanted.json")
         val f1 = TestAudio.flac(lib.resolve("A/one.flac"), isrc = "M3U100000001", title = "One", artist = "Artist A", durationMs = 1250)
         val f2 = TestAudio.flac(lib.resolve("B/two.flac"), isrc = "M3U200000002", title = "Two", artist = "Artist B", durationMs = 2000)
         val f3 = TestAudio.opus(lib.resolve("C/three.opus"), isrc = "M3U300000003", title = "Three", artist = "Artist C", durationMs = 500)
+        val f4 = TestAudio.flac(lib.resolve("D/four.flac"), isrc = "M3U700000007", title = "Four", artist = "Artist D", durationMs = 500)
+        val f5 = TestAudio.flac(lib.resolve("E/five.flac"), isrc = "M3U800000008", title = "Five", artist = "Artist E", durationMs = 500)
         val tracks = listOf(
             Track(id = "trk_M3U100000001", isrc = "M3U100000001", title = "One", artists = listOf("Artist A"), path = "A/one.flac", durationMs = 1250, contexts = listOf("liked"), addedAt = "2026-01-01T00:00:00Z", topRank = 5, deleted = false, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
             Track(id = "trk_M3U200000002", isrc = "M3U200000002", title = "Two", artists = listOf("Artist B"), path = "B/two.flac", durationMs = 2000, contexts = listOf("liked", "top2026"), addedAt = "2026-03-01T00:00:00Z", topRank = 1, source = buildJsonObject { put("type", "http") }, deleted = false, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
@@ -384,6 +408,8 @@ class ScannerL3Test {
             Track(id = "trk_MISSING00004", isrc = "M3U400000004", title = "Missing", artists = listOf("Ghost"), path = "Ghost/missing.flac", durationMs = 1000, contexts = listOf("liked"), addedAt = "2026-04-01T00:00:00Z", source = buildJsonObject { put("type", "http"); put("url", "https://example.invalid/missing.flac") }, deleted = false, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
             Track(id = "trk_MISSING20006", isrc = "M3U600000006", title = "Missing Manual", artists = listOf("Ghost"), path = "Ghost/manual.flac", durationMs = 1000, contexts = listOf("liked"), addedAt = "2026-02-01T00:00:00Z", altSources = listOf(buildJsonObject { put("type", "soulseek"); put("query", "Ghost Missing Manual") }), deleted = false, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
             Track(id = "trk_DELETED00005", isrc = "M3U500000005", title = "Deleted", artists = listOf("Dead"), path = "Dead/deleted.flac", contexts = listOf("liked"), deleted = true, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
+            Track(id = "trk_TOPNULL00007", isrc = "M3U700000007", title = "Four", artists = listOf("Artist D"), path = "D/four.flac", durationMs = 500, contexts = listOf("top2026"), addedAt = "2026-01-01T00:00:00Z", topRank = null, deleted = false, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
+            Track(id = "trk_TOP10000008", isrc = "M3U800000008", title = "Five", artists = listOf("Artist E"), path = "E/five.flac", durationMs = 500, contexts = listOf("top2026"), addedAt = "2026-01-01T00:00:00Z", topRank = 100, deleted = false, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
         )
         val result = SpotikPlaylistWriter.generate(tracks, lib, playlistDir, wantedFile, emptyMap())
         assertEquals(2, result.stats.likedNewest)
@@ -409,6 +435,7 @@ class ScannerL3Test {
         assertTrue("Deleted" !in newest && "Missing" !in newest)
         assertTrue("Three" !in newest, "top2026-only track must not be in liked")
         assertTrue("missing.flac" !in top)
+        assertTrue("Four" !in top && "Five" !in top, "top_2026 only includes top_rank 1..99: $top")
 
         val wantedJson = SpotikJson.parseToJsonElement(Files.readString(wantedFile)).jsonObject
         assertEquals(1, wantedJson["version"]!!.jsonPrimitive.content.toInt())
@@ -424,5 +451,261 @@ class ScannerL3Test {
         // No leftover tmp files.
         assertTrue(Files.list(playlistDir).use { s -> s.noneMatch { it.fileName.toString().endsWith(".tmp") } })
     }
-}
+    @Test
+    fun manifestFallbackNoSizeUses3000msToleranceAndUniqueMatch() {
+        val root = Files.createTempDirectory("spotik-scan-fallback")
+        val now = fixedNow
+        // No size_bytes in manifest, duration difference exactly +3000ms -> matches.
+        val lib1 = root.resolve("lib1")
+        TestAudio.flac(lib1.resolve("Artist/Album/tol.flac"), isrc = null, title = "Tolerance", artist = "Artist", album = "Album", durationMs = 5000)
+        val known1 = Track(
+            id = "trk_MANIFEST000001", isrc = null, title = "Tolerance", artists = listOf("Artist"),
+            album = "Album", durationMs = 2000, sizeBytes = null, deleted = false,
+            updatedAt = Hlc.format(now), updatedBy = "catalog",
+        )
+        SqliteSpotikStore(root.resolve("db1.sqlite")).use { store ->
+            store.saveMaterialized(listOf(known1), emptyList(), 1L)
+            SpotikScanner(lib1, root.resolve("trash1"), { now }).scanAndApply(store, "dev", HlcClock { now })
+            val row = store.loadLocalTracks().getValue("Artist/Album/tol.flac")
+            assertEquals("trk_MANIFEST000001", row.trackId)
+            assertTrue(store.pendingOutbox().single().payload.containsKey("update"))
+        }
+        // +3001ms -> outside tolerance -> deterministic ULID.
+        val lib2 = root.resolve("lib2")
+        TestAudio.flac(lib2.resolve("Artist/Album/tol.flac"), isrc = null, title = "Tolerance", artist = "Artist", album = "Album", durationMs = 5001)
+        val known2 = known1.copy(id = "trk_MANIFEST000002")
+        SqliteSpotikStore(root.resolve("db2.sqlite")).use { store ->
+            store.saveMaterialized(listOf(known2), emptyList(), 1L)
+            SpotikScanner(lib2, root.resolve("trash2"), { now }).scanAndApply(store, "dev", HlcClock { now })
+            val row = store.loadLocalTracks().getValue("Artist/Album/tol.flac")
+            assertEquals(AudioMetadataParser.deterministicUlid(row.sha256!!), row.trackId)
+            assertTrue(row.trackId != "trk_MANIFEST000002")
+        }
+        // Known size mismatch rejects the candidate.
+        val lib3 = root.resolve("lib3")
+        val f3 = TestAudio.flac(lib3.resolve("Artist/Album/tol.flac"), isrc = null, title = "Tolerance", artist = "Artist", album = "Album", durationMs = 2000)
+        val known3 = Track(
+            id = "trk_MANIFEST000003", isrc = null, title = "Tolerance", artists = listOf("Artist"),
+            album = "Album", durationMs = 2000, sizeBytes = Files.size(f3) + 1, deleted = false,
+            updatedAt = Hlc.format(now), updatedBy = "catalog",
+        )
+        SqliteSpotikStore(root.resolve("db3.sqlite")).use { store ->
+            store.saveMaterialized(listOf(known3), emptyList(), 1L)
+            SpotikScanner(lib3, root.resolve("trash3"), { now }).scanAndApply(store, "dev", HlcClock { now })
+            val row = store.loadLocalTracks().getValue("Artist/Album/tol.flac")
+            assertTrue(row.trackId != "trk_MANIFEST000003")
+            assertTrue(row.trackId.startsWith("trk_"))
+        }
+        // Ambiguous: two identical manifest candidates -> unique match required -> ULID.
+        val lib4 = root.resolve("lib4")
+        TestAudio.flac(lib4.resolve("Artist/Album/tol.flac"), isrc = null, title = "Tolerance", artist = "Artist", album = "Album", durationMs = 2000)
+        val known4 = known2.copy(id = "trk_MANIFEST000004", durationMs = 2000)
+        val known5 = known2.copy(id = "trk_MANIFEST000005", durationMs = 2000)
+        SqliteSpotikStore(root.resolve("db4.sqlite")).use { store ->
+            store.saveMaterialized(listOf(known4, known5), emptyList(), 1L)
+            SpotikScanner(lib4, root.resolve("trash4"), { now }).scanAndApply(store, "dev", HlcClock { now })
+            val row = store.loadLocalTracks().getValue("Artist/Album/tol.flac")
+            assertFalse(row.trackId == "trk_MANIFEST000004" || row.trackId == "trk_MANIFEST000005")
+            assertTrue(Regex("^trk_[0-9A-HJKMNP-TV-Z]{26}$").matches(row.trackId), row.trackId)
+        }
+    }
 
+    @Test
+    fun repeatedOfflineScanRefreshesPendingAddAndUpdateWithSameOpIdAndNewHlc() {
+        val root = Files.createTempDirectory("spotik-scan-offline-refresh")
+        val lib = root.resolve("lib")
+        var now = fixedNow
+        val file = TestAudio.flac(lib.resolve("A/offline.flac"), isrc = "OFF123456789", title = "Offline One", durationMs = 2000)
+        SqliteSpotikStore(root.resolve("add.sqlite")).use { store ->
+            val clock = HlcClock { now }
+            val scanner = SpotikScanner(lib, root.resolve("trash"), { now })
+            scanner.scanAndApply(store, "dev", clock)
+            val first = store.pendingOutbox().single()
+            assertEquals("add", SpotikScanner.actionOf(first.payload))
+            assertEquals("Offline One", first.payload["add"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+
+            now += 2000
+            TestAudio.flac(file, isrc = "OFF123456789", title = "Offline Updated", durationMs = 3500)
+            Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(now))
+            scanner.scanAndApply(store, "dev", clock)
+            val second = store.pendingOutbox().single()
+            assertEquals(first.opId, second.opId, "pending add must keep its op_id")
+            assertTrue(second.ts > first.ts, "pending add must get a newer HLC")
+            assertEquals("Offline Updated", second.payload["add"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+            assertEquals(3500L, second.payload["add"]!!.jsonObject["duration_ms"]!!.jsonPrimitive.content.toLong())
+            assertEquals(sha256(file), second.payload["add"]!!.jsonObject["sha256"]!!.jsonPrimitive.content)
+            assertEquals("local", second.payload["add"]!!.jsonObject["source"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+            assertEquals(1, store.pendingOutboxCount())
+
+            // Unchanged rescan is a cache hit: same single pending add, no new op/HLC.
+            now += 1000
+            val rescan = scanner.scanAndApply(store, "dev", clock)
+            assertEquals(1, rescan.stats.cacheHits)
+            val third = store.pendingOutbox().single()
+            assertEquals(second.opId, third.opId)
+            assertEquals(second.ts, third.ts)
+            assertEquals(1, store.pendingOutboxCount())
+        }
+        val lib2 = root.resolve("lib2")
+        val file2 = TestAudio.flac(
+            lib2.resolve("A/upd.flac"), isrc = "UPD123456789", title = "Update Song",
+            artist = "Artist", album = "Album", durationMs = 1000,
+        )
+        val originalSize = Files.size(file2)
+        val originalSha = sha256(file2)
+        val originalMtime = Files.getLastModifiedTime(file2)
+        val known = Track(
+            id = "trk_UPD123456789", isrc = "UPD123456789", title = "Update Song", artists = listOf("Artist"),
+            album = "Album", path = "A/upd.flac", format = "flac", sizeBytes = originalSize,
+            sha256 = originalSha, durationMs = 1000, deleted = false,
+            updatedAt = Hlc.format(fixedNow), updatedBy = "catalog",
+        )
+        SqliteSpotikStore(root.resolve("upd.sqlite")).use { store ->
+            store.saveMaterialized(listOf(known), emptyList(), 1L)
+            var now2 = fixedNow
+            var fileMtime = originalMtime.toMillis()
+            val clock = HlcClock { now2 }
+            val scanner = SpotikScanner(lib2, root.resolve("trash2"), { now2 })
+            // Baseline: file matches server metadata -> no update.
+            scanner.scanAndApply(store, "dev", clock)
+            assertEquals(0, store.pendingOutboxCount())
+
+            // Local file diverges (tags/size/mtime/duration) -> pending update.
+            now2 += 1000
+            fileMtime += 5000
+            TestAudio.flac(
+                file2, isrc = "UPD123456789", title = "Changed Update Song",
+                artist = "Artist", album = "Album", durationMs = 4200,
+            )
+            Files.setLastModifiedTime(file2, java.nio.file.attribute.FileTime.fromMillis(fileMtime))
+            scanner.scanAndApply(store, "dev", clock)
+            val first = store.pendingOutbox().single()
+            assertEquals("update", SpotikScanner.actionOf(first.payload))
+            assertEquals(4200L, first.payload["update"]!!.jsonObject["duration_ms"]!!.jsonPrimitive.content.toLong())
+
+            // Another content change while the update is still unsent coalesces into the same op_id.
+            now2 += 1000
+            fileMtime += 5000
+            TestAudio.flac(
+                file2, isrc = "UPD123456789", title = "Changed Update Song",
+                artist = "Artist", album = "Album", durationMs = 3500,
+            )
+            Files.setLastModifiedTime(file2, java.nio.file.attribute.FileTime.fromMillis(fileMtime))
+            scanner.scanAndApply(store, "dev", clock)
+            val second = store.pendingOutbox().single()
+            assertEquals(first.opId, second.opId, "unsent pending update may keep its op_id")
+            assertTrue(second.ts > first.ts)
+            assertEquals(3500L, second.payload["update"]!!.jsonObject["duration_ms"]!!.jsonPrimitive.content.toLong())
+            assertEquals(sha256(file2), second.payload["update"]!!.jsonObject["sha256"]!!.jsonPrimitive.content)
+            assertEquals(1, store.pendingOutboxCount())
+
+            // Cache-hit rescan with identical payload must not advance the HLC or rewrite the op.
+            now2 += 1000
+            val cacheScan = scanner.scanAndApply(store, "dev", clock)
+            assertEquals(1, cacheScan.stats.cacheHits)
+            val third = store.pendingOutbox().single()
+            assertEquals(second.opId, third.opId)
+            assertEquals(second.ts, third.ts, "unchanged payload must not advance the HLC")
+            assertEquals(second.payload, third.payload)
+            assertEquals(1, store.pendingOutboxCount())
+
+            // Real return to the known server state (original tags/size/hash/mtime/duration):
+            // the stale pending update is canceled, not refreshed.
+            now2 += 1000
+            TestAudio.flac(
+                file2, isrc = "UPD123456789", title = "Update Song",
+                artist = "Artist", album = "Album", durationMs = 1000,
+            )
+            assertEquals(originalSize, Files.size(file2))
+            assertEquals(originalSha, sha256(file2))
+            Files.setLastModifiedTime(file2, originalMtime)
+            val restoredScan = scanner.scanAndApply(store, "dev", clock)
+            assertEquals(0, restoredScan.stats.cacheHits)
+            assertEquals(0, store.pendingOutboxCount(), "stale pending update must be removed after returning to known metadata")
+            assertEquals(1000L, store.loadLocalTracks().getValue("A/upd.flac").durationMs)
+        }
+    }
+
+    @Test
+    fun trashRejectsTraversalAndDropsLocalRowsForMissingTombstoneFiles() {
+        val root = Files.createTempDirectory("spotik-trash-fixes")
+        val lib = root.resolve("lib")
+        val trash = root.resolve("data/trash")
+        val file = TestAudio.flac(lib.resolve("A/song.flac"), isrc = "TRS123456789", title = "Track")
+        val manager = TrashManager(lib, trash, {})
+        assertNull(manager.moveToTrash("../escape", "A/song.flac", fixedNow))
+        assertNull(manager.moveToTrash("trk_BAD/../../escape", "A/song.flac", fixedNow))
+        assertTrue(Files.isRegularFile(file), "invalid track id must not move the file")
+        assertFalse(Files.exists(root.resolve("data/escape")))
+        assertFalse(Files.exists(trash.resolveSibling("escape")))
+
+        // Tombstone whose local file is already gone: stale local_tracks row is removed.
+        SqliteSpotikStore(root.resolve("db.sqlite")).use { store ->
+            val deleted = Track(
+                id = "trk_TRS123456789", isrc = "TRS123456789", title = "Track", path = "A/missing.flac",
+                deleted = true, deletedAt = Hlc.format(fixedNow), updatedAt = Hlc.format(fixedNow), updatedBy = "phone",
+            )
+            store.saveMaterialized(listOf(deleted), emptyList(), 1L)
+            store.upsertLocalTrack(LocalTrackRow("A/missing.flac", deleted.id, lib.resolve("A/missing.flac").toString(), 10, 1, "aa", "flac", 1000, null, Hlc.format(fixedNow)))
+            manager.applyTombstones(store, fixedNow)
+            assertTrue(store.loadLocalTracks().isEmpty(), "missing tombstone file must drop local row")
+            assertTrue(store.loadTrash().isEmpty())
+            assertNull(store.getMeta("last_error"))
+        }
+
+        // Existing file that cannot be moved (read-only directory): keep local row + last_error.
+        val lockedDir = lib.resolve("locked")
+        Files.createDirectories(lockedDir)
+        val lockedFile = TestAudio.flac(lockedDir.resolve("locked.flac"), isrc = "LCK123456789", title = "Locked")
+        Files.setPosixFilePermissions(lockedDir, java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"))
+        try {
+            SqliteSpotikStore(root.resolve("db2.sqlite")).use { store ->
+                val deleted = Track(
+                    id = "trk_LCK123456789", isrc = "LCK123456789", title = "Locked", path = "locked/locked.flac",
+                    deleted = true, deletedAt = Hlc.format(fixedNow), updatedAt = Hlc.format(fixedNow), updatedBy = "phone",
+                )
+                store.saveMaterialized(listOf(deleted), emptyList(), 1L)
+                store.upsertLocalTrack(LocalTrackRow("locked/locked.flac", deleted.id, lockedFile.toString(), Files.size(lockedFile), 1, "aa", "flac", 1000, null, Hlc.format(fixedNow)))
+                manager.applyTombstones(store, fixedNow)
+                if (Files.exists(lockedFile)) {
+                    assertEquals(1, store.loadLocalTracks().size, "failed move must keep local row")
+                    assertNotNull(store.getMeta("last_error"))
+                    assertTrue("trash_move_failed" in store.getMeta("last_error")!!)
+                    assertTrue(store.loadTrash().isEmpty())
+                } else {
+                    // Running as root can bypass directory permissions; accept the successful move.
+                    assertTrue(store.loadLocalTracks().isEmpty())
+                    assertEquals(1, store.loadTrash().size)
+                }
+            }
+        } finally {
+            Files.setPosixFilePermissions(lockedDir, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"))
+        }
+    }
+
+    @Test
+    fun playlistWritesAreSkippedWhenBytesUnchanged() {
+        val root = Files.createTempDirectory("spotik-m3u-mtime")
+        val lib = root.resolve("lib")
+        val playlistDir = lib.resolve(".ponify/playlists")
+        val wantedFile = root.resolve("data/ponify/playlists/wanted.json")
+        val f1 = TestAudio.flac(lib.resolve("A/one.flac"), isrc = "MTM100000001", title = "One", artist = "Artist A")
+        val tracks = listOf(
+            Track(id = "trk_MTM100000001", isrc = "MTM100000001", title = "One", artists = listOf("Artist A"), path = "A/one.flac", durationMs = 1000, contexts = listOf("liked"), addedAt = "2026-01-01T00:00:00Z", deleted = false, updatedAt = Hlc.format(fixedNow), updatedBy = "x"),
+        )
+        val first = SpotikPlaylistWriter.generate(tracks, lib, playlistDir, wantedFile)
+        val old = java.nio.file.attribute.FileTime.fromMillis(1_700_000_000_000L)
+        for (f in first.files + listOf(wantedFile)) Files.setLastModifiedTime(f, old)
+        SpotikPlaylistWriter.generate(tracks, lib, playlistDir, wantedFile)
+        for (f in first.files + listOf(wantedFile)) assertEquals(old.toMillis(), Files.getLastModifiedTime(f).toMillis(), "unchanged $f must not be rewritten")
+
+        val changed = tracks.map { it.copy(title = "One Changed") }
+        SpotikPlaylistWriter.generate(changed, lib, playlistDir, wantedFile)
+        val newest = playlistDir.resolve("liked_newest.m3u8")
+        assertTrue("One Changed" in Files.readString(newest))
+        assertTrue(Files.getLastModifiedTime(newest).toMillis() != old.toMillis(), "changed playlist must be rewritten")
+        assertEquals(old.toMillis(), Files.getLastModifiedTime(wantedFile).toMillis(), "unchanged wanted.json stays untouched")
+        assertTrue(Files.isRegularFile(f1))
+    }
+
+}

@@ -33,7 +33,10 @@ app/release/*.apk
 rustify.github.io/
 rustify-music.github.io/
 
-docs/
+# Upstream ignores docs/ (the App Links site); Ponify UI spec and screenshots are tracked.
+docs/*
+!docs/PIXELPLAYER-UI-SPEC.md
+!docs/screenshots/
 
 # Kotlin compiler IDE session artifacts
 .kotlin/

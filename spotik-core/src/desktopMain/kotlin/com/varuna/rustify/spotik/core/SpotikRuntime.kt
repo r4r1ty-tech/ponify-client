@@ -35,6 +35,8 @@ data class RuntimeOptions(
     val dryRun: Boolean = false,
     val only: String? = null,
     val runFetcher: Boolean = false,
+    /** GUI switch "Писать M3U-плейлисты"; false skips writing .m3u8 files (wanted still maintained). */
+    val writeM3u: Boolean = true,
     val fetcherPath: String? = null,
     val restoreTrack: String? = null,
     val deleteTrack: String? = null,
@@ -46,7 +48,7 @@ data class RuntimeOptions(
 )
 
 fun defaultRuntimePaths(config: SpotikConfig, options: RuntimeOptions = RuntimeOptions()): RuntimePaths {
-    val dataDir = SpotikPaths.spotikDataDir
+    val dataDir = SpotikPaths.ponifyDataDir
     val stateDir = options.stateDir ?: config.stateDir ?: SpotikPaths.stateDir
     val database = options.databasePath ?: SpotikPaths.database
     val trash = options.trashDir ?: SpotikPaths.trashDir
@@ -161,9 +163,11 @@ class SpotikSyncRunner(
         )
 
         val health: HealthResponse
+        val handshakeTime: TimeResponse
         try {
             val (h, time) = engine.handshake()
             health = h
+            handshakeTime = time
             saveClock(store, hlc)
             log("handshake protocol=${h.protocolVersion} version=${h.version} server_time=${time.time}")
         } catch (e: SpotikApiException) {
@@ -214,6 +218,7 @@ class SpotikSyncRunner(
         var lastScan: ScanApplySummary? = null
         var lastPush: PushSummary? = null
         var lastPlaylist: PlaylistStats? = null
+        var pulledOpsTotal = 0
 
         // Scan phase (all diff/outbox/local_tracks in one transaction).
         val scanOutcome = scanPhase(store, hlc, "scan")
@@ -227,7 +232,8 @@ class SpotikSyncRunner(
 
         // Pull incremental ops and reconcile trash/restore.
         val pullOutcome = pullReconcilePhase(store, engine, hlc)
-        if (pullOutcome != null) return pullOutcome
+        pulledOpsTotal += pullOutcome.second
+        if (pullOutcome.first != null) return pullOutcome.first!!
 
         // Wanted + M3U after scan/pull/trash.
         val playlistOutcome = playlistsPhase(store)
@@ -259,20 +265,21 @@ class SpotikSyncRunner(
                     )
                 }
                 val pull2 = pullReconcilePhase(store, engine, hlc)
-                if (pull2 != null) return pull2
+                pulledOpsTotal += pull2.second
+                if (pull2.first != null) return pull2.first!!
                 lastPlaylist = playlistsPhase(store)
             }
         }
 
         val report = SyncReport(
             protocol = health.protocolVersion,
-            serverTime = engine.hlc.let { TimeResponse(Hlc.format(it.serverNowMs()), it.serverNowMs()) },
+            serverTime = handshakeTime,
             firstSync = firstInfo != null,
             snapshotTracks = firstInfo?.snapshotTracks ?: 0,
             tombstones = firstInfo?.tombstones ?: 0,
             accepted = lastPush?.accepted ?: 0,
             duplicates = lastPush?.duplicates ?: 0,
-            pulledOps = 0,
+            pulledOps = pulledOpsTotal,
             cursor = store.cursor,
             warnings = firstInfo?.warnings ?: emptyList(),
             clockSource = firstInfo?.clockSource ?: "existing",
@@ -300,8 +307,10 @@ class SpotikSyncRunner(
 
     private fun isOffline(e: SpotikApiException): Boolean = e.status == 0 && e.code == "network"
 
-    private fun recordError(store: SqliteSpotikStore, message: String) {
-        runCatching { store.setMeta("last_error", message.take(500)) }
+    internal fun safeStoreError(message: String): String = SpotikLog.redact(message).take(500)
+
+    internal fun recordError(store: SqliteSpotikStore, message: String) {
+        runCatching { store.setMeta("last_error", safeStoreError(message)) }
         runCatching { store.setMeta("last_sync_at", nowIso) }
     }
 
@@ -320,7 +329,7 @@ class SpotikSyncRunner(
                     mapOf(
                         "pending_ops" to store.pendingOutboxCount().toString(),
                         "last_sync_at" to nowIso,
-                        "last_error" to "offline: ${e.message}".take(500),
+                        "last_error" to safeStoreError("offline: ${e.message}"),
                     ),
                 )
                 log("sync_offline pending_ops=${store.pendingOutboxCount()}")
@@ -400,6 +409,7 @@ class SpotikSyncRunner(
                     store.markOutboxFailure(op.opId, reason, "failed")
                     log("op_quarantined op=${op.opId} track=${op.trackId} reason=${reason.take(180)}")
                 },
+                onAttempt = { ids -> store.markOutboxAttempt(ids) },
             )
             log(
                 "push_done accepted=${summary.accepted} duplicates=${summary.duplicates} " +
@@ -425,7 +435,11 @@ class SpotikSyncRunner(
         }
     }
 
-    private suspend fun pullReconcilePhase(store: SqliteSpotikStore, engine: SpotikSyncEngine, hlc: HlcClock): RunOutcome? {
+    private suspend fun pullReconcilePhase(
+        store: SqliteSpotikStore,
+        engine: SpotikSyncEngine,
+        hlc: HlcClock,
+    ): Pair<RunOutcome?, Int> {
         return try {
             val pulled = engine.pull()
             saveClock(store, hlc)
@@ -435,9 +449,9 @@ class SpotikSyncRunner(
             val cleaned = trash.cleanupExpired(store, now)
             val trashed = trash.applyTombstones(store, now, options.only)
             log("pull_done ops=${pulled.pulledOps} pages=${pulled.pages} cursor=${pulled.cursor} trashed=$trashed restored=$restored cleaned=$cleaned")
-            null
+            null to pulled.pulledOps
         } catch (e: SpotikApiException) {
-            if (isOffline(e)) {
+            val outcome = if (isOffline(e)) {
                 recordError(store, "offline: ${e.message}")
                 log("pull_offline error=${e.code}")
                 runCatching { playlistsPhase(store) }
@@ -447,10 +461,11 @@ class SpotikSyncRunner(
                 log("pull_failed status=${e.status} code=${e.code}")
                 RunOutcome(1)
             }
+            outcome to 0
         } catch (e: Exception) {
             recordError(store, "pull_failed: ${e.message}")
             log("pull_failed ${e.javaClass.simpleName}: ${e.message}")
-            RunOutcome(1)
+            RunOutcome(1) to 0
         }
     }
 
@@ -458,9 +473,9 @@ class SpotikSyncRunner(
         return try {
             val tracks = store.loadTracks()
             val prev = store.loadWanted().associateBy { it.trackId }
-            val playlistDir = config.libraryRoot.resolve(".spotik").resolve("playlists")
+            val playlistDir = config.libraryRoot.resolve(".ponify").resolve("playlists")
             val wantedJson = paths.playlistsDir.resolve("wanted.json")
-            val result = SpotikPlaylistWriter.generate(tracks, config.libraryRoot, playlistDir, wantedJson, prev)
+            val result = SpotikPlaylistWriter.generate(tracks, config.libraryRoot, playlistDir, wantedJson, prev, writePlaylists = options.writeM3u)
             store.replaceWanted(result.wantedRows)
             log(
                 "playlists_written liked_newest=${result.stats.likedNewest} liked_oldest=${result.stats.likedOldest} " +
@@ -474,7 +489,7 @@ class SpotikSyncRunner(
     }
 
     private fun runFetcherPhase(store: SqliteSpotikStore): Int {
-        val exe = options.fetcherPath ?: config.fetcherPath ?: "spotik-fetcher"
+        val exe = options.fetcherPath ?: config.fetcherPath ?: "ponify-fetcher"
         val snapshotPath = paths.stateDir.resolve("fetcher-snapshot.json")
         return try {
             Files.createDirectories(paths.stateDir)
@@ -495,7 +510,7 @@ class SpotikSyncRunner(
             log("fetcher_run only=${options.only ?: "-"}")
             val pb = ProcessBuilder(command)
             pb.directory(config.libraryRoot.toFile().takeIf { it.isDirectory } ?: paths.stateDir.toFile())
-            pb.environment().remove("SPOTIK_TOKEN")
+            pb.environment().remove("PONIFY_TOKEN")
             pb.redirectErrorStream(true)
             val process = try {
                 pb.start()

@@ -11,6 +11,7 @@ import java.io.RandomAccessFile
 import java.math.BigInteger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -202,7 +203,8 @@ object AudioMetadataParser {
                 headerSize = 10
             }
             if (frameSize <= 0 || pos + headerSize + frameSize > end) break
-            val textFrame = when (id.uppercase()) {
+            val upperId = id.uppercase()
+            val textFrame = when (upperId) {
                 "TIT2", "TT2" -> "title"
                 "TPE1", "TP1" -> "artist"
                 "TALB", "TAL" -> "album"
@@ -213,30 +215,92 @@ object AudioMetadataParser {
                 "TSRC", "TRC" -> "isrc"
                 else -> null
             }
-            if (textFrame != null && frameSize <= 1024 * 1024) {
+            val isUserText = upperId == "TXXX" || upperId == "TXX"
+            if ((textFrame != null || isUserText) && frameSize <= 1024 * 1024) {
                 val data = ByteArray(frameSize)
                 raf.readFully(data)
-                val values = decodeId3Text(data)
-                for (v in values) if (v.isNotEmpty()) out += textFrame to v
+                if (isUserText) {
+                    val (description, value) = decodeTxxx(data)
+                    if (description.equals("ISRC", ignoreCase = true) && value.isNotBlank()) {
+                        out += "isrc" to value.trim()
+                    }
+                } else if (textFrame != null) {
+                    val values = decodeId3Text(data)
+                    for (v in values) if (v.isNotEmpty()) out += textFrame to v
+                }
             }
             pos += headerSize + frameSize
         }
         return out
     }
 
-    private fun decodeId3Text(data: ByteArray): List<String> {
-        if (data.isEmpty()) return emptyList()
+    private fun decodeId3Text(data: ByteArray): List<String> =
+        decodeId3Raw(data).split('\u0000').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun decodeId3Raw(data: ByteArray): String {
+        if (data.isEmpty()) return ""
         val encoding = data[0].toInt() and 0xFF
         val body = data.copyOfRange(1, data.size)
-        val text = when (encoding) {
+        return when (encoding) {
             0 -> String(body, Charsets.ISO_8859_1)
             1 -> decodeUtf16(body, withBom = true)
             2 -> String(body, Charsets.UTF_16BE)
             3 -> String(body, Charsets.UTF_8)
             else -> String(body, Charsets.UTF_8)
         }
-        return text.split('\u0000').map { it.trim() }.filter { it.isNotEmpty() }
     }
+
+    /**
+     * TXXX/TXX: encoding byte, NUL-separated description and value (both in that encoding).
+     * For UTF-16 each string may carry its own BOM: split the raw bytes on the 2-byte NUL
+     * separator and decode description/value independently, stripping BOMs and NUL padding.
+     */
+    private fun decodeTxxx(data: ByteArray): Pair<String, String> {
+        if (data.isEmpty()) return "" to ""
+        val encoding = data[0].toInt() and 0xFF
+        if (encoding == 1) {
+            val body = data.copyOfRange(1, data.size)
+            val sep = findUtf16Nul(body)
+            val descBytes = if (sep >= 0) body.copyOfRange(0, sep) else body
+            val valueBytes = if (sep >= 0) body.copyOfRange(sep + 2, body.size) else ByteArray(0)
+            var fallback: Charset = Charsets.UTF_16LE
+            val (desc, descCharset) = decodeUtf16TxxxPart(descBytes, fallback)
+            fallback = descCharset
+            val (value, _) = decodeUtf16TxxxPart(valueBytes, fallback)
+            return desc.trimTxxx() to value.trimTxxx()
+        }
+        val raw = decodeId3Raw(data)
+        val parts = raw.split('\u0000')
+        val description = parts.firstOrNull().orEmpty().trimTxxx()
+        val value = parts.drop(1).joinToString("\u0000").trimTxxx()
+        return description to value
+    }
+
+    private fun findUtf16Nul(bytes: ByteArray): Int {
+        var i = 0
+        while (i + 1 < bytes.size) {
+            if (bytes[i].toInt() == 0 && bytes[i + 1].toInt() == 0) return i
+            i += 2
+        }
+        return -1
+    }
+
+    private fun decodeUtf16TxxxPart(bytes: ByteArray, fallback: Charset): Pair<String, Charset> {
+        if (bytes.size >= 2) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 0xFF && b1 == 0xFE) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE) to Charsets.UTF_16LE
+            }
+            if (b0 == 0xFE && b1 == 0xFF) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE) to Charsets.UTF_16BE
+            }
+        }
+        return String(bytes, fallback) to fallback
+    }
+
+    private fun String.trimTxxx(): String =
+        trim { it == '\u0000' || it == '\uFEFF' || it.isWhitespace() }
 
     private fun decodeUtf16(bytes: ByteArray, withBom: Boolean): String {
         if (withBom && bytes.size >= 2) {

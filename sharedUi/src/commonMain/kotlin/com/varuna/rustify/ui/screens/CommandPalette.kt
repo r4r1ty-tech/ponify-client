@@ -214,18 +214,31 @@ private fun commandsOf(shell: AppShell, host: ShellHost): List<Command> {
     ).filter { (_, screen) -> SpotikUiPolicy.showPaletteDestination(screen) }
         .map { (name, screen) -> Command(stringResource(name), "", Icons.Default.Home) { host.navigate(screen) } }
     val repo = host.spotifyRepo
+    val ponifyMode = SpotikUiPolicy.usePonifyDesktopShell()
     val playlists = stringResource(Res.string.library_tab_playlists)
     val albums = stringResource(Res.string.library_tab_albums)
     val artists = stringResource(Res.string.library_tab_artists)
-    val library = repo.localPlaylists.map { Command(it.name, playlists, Icons.Default.LibraryMusic) { host.navigate(Screen.PlaylistDetail(it.id, it.name, emptyList())) } } +
-        repo.savedPlaylists.map { Command(it.name, playlists, Icons.Default.LibraryMusic) { host.navigate(Screen.PlaylistDetail(it.id, it.name, it.images)) } } +
-        repo.savedAlbums.map { Command(it.name, albums, Icons.Default.Album) { host.navigate(Screen.AlbumDetail(it.id, it.name, it.images)) } } +
-        repo.followedArtists.map { Command(it.name, artists, Icons.Default.Person) { host.navigate(Screen.ArtistDetail(it.id)) } }
-    return playing + screens + library + names.map { (name, slot) ->
+    // Detail screens have no Ponify-shell counterpart, so they are only offered outside it.
+    val library = if (ponifyMode) emptyList() else
+        repo.localPlaylists.map { Command(it.name, playlists, Icons.Default.LibraryMusic) { host.navigate(Screen.PlaylistDetail(it.id, it.name, emptyList())) } } +
+            repo.savedPlaylists.map { Command(it.name, playlists, Icons.Default.LibraryMusic) { host.navigate(Screen.PlaylistDetail(it.id, it.name, it.images)) } } +
+            repo.savedAlbums.map { Command(it.name, albums, Icons.Default.Album) { host.navigate(Screen.AlbumDetail(it.id, it.name, it.images)) } } +
+            repo.followedArtists.map { Command(it.name, artists, Icons.Default.Person) { host.navigate(Screen.ArtistDetail(it.id)) } }
+    val ponify = if (ponifyMode) listOf(
+        Command(stringResource(Res.string.ponify_liked_title), "", Icons.Default.LibraryMusic) { com.varuna.rustify.ui.spotik.PonifyNavigation.request("liked") },
+        Command(stringResource(Res.string.library_tab_albums), "", Icons.Default.Album) { com.varuna.rustify.ui.spotik.PonifyNavigation.request("albums") },
+        Command(stringResource(Res.string.ponify_sync_title), "", Icons.Default.Search) { com.varuna.rustify.ui.spotik.PonifyNavigation.request("sync") },
+        Command(stringResource(Res.string.appearance), "", Icons.Default.Settings) { com.varuna.rustify.ui.spotik.PonifyNavigation.request("appearance") },
+    ) else emptyList()
+    return playing + ponify + screens + library + names.map { (name, slot) ->
         Command(name, settings, Icons.Default.Settings) {
-            Overlays.setting = name
-            host.onSettingsCategory(slot.name)
-            host.navigate(Screen.Settings)
+            if (ponifyMode) {
+                com.varuna.rustify.ui.spotik.PonifyNavigation.requestSettings(slot.name, name)
+            } else {
+                Overlays.setting = name
+                host.onSettingsCategory(slot.name)
+                host.navigate(Screen.Settings)
+            }
         }
     }
 }

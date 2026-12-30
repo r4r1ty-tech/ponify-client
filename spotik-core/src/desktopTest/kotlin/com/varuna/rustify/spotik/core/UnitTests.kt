@@ -56,8 +56,8 @@ class HlcTest {
 class TokenStoreTest {
     @Test
     fun tokenFileIsOwnerOnlyAndUnsafePermsAreRejected() {
-        val dir = Files.createTempDirectory("spotik-token-test")
-        val path = dir.resolve("config/spotik/token")
+        val dir = Files.createTempDirectory("ponify-token-test")
+        val path = dir.resolve("config/ponify/token")
         val secret = "test-token-value-should-never-appear-in-logs"
         TokenStore.writeTokenFile(path, secret)
         val ownerOnly = setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
@@ -170,22 +170,26 @@ class SyncHelpersTest {
 class SpotikPathsTest {
     @Test
     fun pathsAndKeyringConstantsMatchP0Contract() {
-        assertEquals("spotik", SpotikPaths.DATA_DIR_NAME)
-        assertEquals("spotik", SpotikPaths.CONFIG_DIR_NAME)
-        assertEquals("spotik", SpotikPaths.STATE_DIR_NAME)
-        assertEquals("fun.r4r1ty.spotik", SpotikPaths.KEYRING_SERVICE)
-        assertTrue(SpotikPaths.configDir.endsWith("spotik"))
-        assertTrue(SpotikPaths.dataDir.endsWith("spotik"))
-        assertTrue(SpotikPaths.stateDir.endsWith("spotik"))
+        assertEquals("ponify", SpotikPaths.DATA_DIR_NAME)
+        assertEquals("ponify", SpotikPaths.CONFIG_DIR_NAME)
+        assertEquals("ponify", SpotikPaths.STATE_DIR_NAME)
+        assertEquals("fun.r4r1ty.ponify", SpotikPaths.KEYRING_SERVICE)
+        assertTrue(SpotikPaths.configDir.endsWith("ponify"))
+        assertTrue(SpotikPaths.dataDir.endsWith("ponify"))
+        assertTrue(SpotikPaths.stateDir.endsWith("ponify"))
         assertEquals(SpotikPaths.configDir.resolve("token"), SpotikPaths.tokenFile)
         assertEquals(SpotikPaths.configDir.resolve("config.json"), SpotikPaths.configFile)
         assertEquals(SpotikPaths.stateDir.resolve("sync.lock"), SpotikPaths.syncLock)
         assertEquals(SpotikPaths.stateDir.resolve("app.log"), SpotikPaths.logFile)
+        assertEquals("ponify", SpotikPaths.ponifyDataDir.fileName.toString())
+        assertEquals(SpotikPaths.ponifyDataDir.resolve("ponify.sqlite"), SpotikPaths.database)
+        assertEquals(SpotikPaths.ponifyDataDir.resolve("trash"), SpotikPaths.trashDir)
+        assertEquals(SpotikPaths.ponifyDataDir.resolve("playlists"), SpotikPaths.playlistsDir)
         assertFalse(SpotikPaths.dataDir.toString().contains("/rustify"))
         val missing = assertFailsWith<IllegalArgumentException> {
-            TokenStore.readTokenFile(java.nio.file.Paths.get("/tmp/spotik-definitely-missing-token-file"))
+            TokenStore.readTokenFile(java.nio.file.Paths.get("/tmp/ponify-definitely-missing-token-file"))
         }
         val msg = missing.message.orEmpty()
-        assertTrue("fun.r4r1ty.spotik" in msg && "0600" in msg && "Secret Service" in msg, msg)
+        assertTrue("fun.r4r1ty.ponify" in msg && "0600" in msg && "Secret Service" in msg, msg)
     }
 }

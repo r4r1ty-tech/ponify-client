@@ -11,7 +11,7 @@ class SyncLockBusyException(message: String) : Exception(message)
 
 /**
  * Advisory OS file lock (`FileChannel.tryLock` / `flock` on Linux) guarding one sync cycle.
- * The lock file lives in `~/.local/state/spotik/sync.lock` (or configured state dir).
+ * The lock file lives in `~/.local/state/ponify/sync.lock` (or configured state dir).
  */
 class SyncLock private constructor(
     private val channel: FileChannel,

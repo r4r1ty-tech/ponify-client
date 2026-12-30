@@ -235,14 +235,14 @@ compose.desktop {
                 // tools/desktop/make-appimage.sh wraps createDistributable's folder.
                 else -> targetFormats(TargetFormat.Deb, TargetFormat.Rpm)
             }
-            packageName = "Spotik"
+            packageName = "Ponify"
             // jpackage wants MAJOR.MINOR.PATCH with numbers only (an MSI refuses "5.0.0b"): the
             // app's versionName without the beta letter, read from the app's build so the desktop's
             // version (and so its update check) moves with every release instead of being pinned.
             packageVersion = appPackageVersion
-            description = "Spotik Linux — local FLAC/Opus music player with Spotik sync"
-            vendor = "Spotik Linux fork (based on Rustify by Pablo Soage Rodas)"
-            copyright = "Copyright (C) 2026 Spotik Linux fork contributors; Rustify (C) 2026 Pablo Soage Rodas. GPL-3.0-only."
+            description = "Ponify — local FLAC/Opus music player with Ponify sync"
+            vendor = "Ponify fork (based on Rustify by Pablo Soage Rodas)"
+            copyright = "Copyright (C) 2026 Ponify fork contributors; Rustify (C) 2026 Pablo Soage Rodas. GPL-3.0-only."
             licenseFile.set(rootProject.file("LICENSE"))
             appResourcesRootDir.set(coreResources)
             // What jlink keeps besides the modules Compose already needs: Preferences backs the
@@ -252,28 +252,28 @@ compose.desktop {
             modules("java.prefs", "java.net.http", "jdk.httpserver", "java.sql", "java.naming", "jdk.crypto.ec")
 
             windows {
-                menuGroup = "Spotik Linux"
+                menuGroup = "Ponify"
                 // New UUID for the fork (never shares the upstream Rustify upgrade identity).
                 upgradeUuid = "B4F2A6D1-7C3E-4A9B-9F21-6E8D5C4B3A10"
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
-                iconFile.set(project.file("icons/spotik.ico"))
+                iconFile.set(project.file("icons/ponify.ico"))
             }
             linux {
-                packageName = "spotik-linux"
+                packageName = "ponify-linux"
                 appCategory = "AudioVideo"
-                // The fork installs its own desktop file `fun.r4r1ty.spotik.desktop` (spotikRpm).
+                // The fork installs its own desktop file `fun.r4r1ty.ponify.desktop` (spotikRpm).
                 shortcut = false
-                iconFile.set(project.file("icons/spotik.png"))
+                iconFile.set(project.file("icons/ponify.png"))
             }
             macOS {
-                bundleID = "fun.r4r1ty.spotik"
-                iconFile.set(project.file("icons/spotik.icns"))
+                bundleID = "fun.r4r1ty.ponify"
+                iconFile.set(project.file("icons/ponify.icns"))
                 infoPlist {
                     extraKeysRawXml = """
                         <key>NSMicrophoneUsageDescription</key>
-                        <string>Spotik Linux listens to tell you what song is playing around you.</string>
+                        <string>Ponify listens to tell you what song is playing around you.</string>
                     """.trimIndent()
                 }
             }
@@ -287,12 +287,12 @@ compose.desktop {
 tasks.matching { it.name == "prepareAppResources" || it.name == "run" || it.name.startsWith("package") || it.name.startsWith("createDistributable") }
     .configureEach { dependsOn(copyRustCoreDesktop) }
 
-// --- SPOTIK RPM ---------------------------------------------------------------------------------
+// --- PONIFY RPM ---------------------------------------------------------------------------------
 //
 // jpackage builds the app-image and its own intermediate RPM, but names the desktop file
-// `<package>-<name>.desktop`. Spotik needs the stable desktop id `fun.r4r1ty.spotik.desktop` and
-// package name `spotik-linux`, so the final RPM is assembled from the app-image with rpmbuild and a
-// minimal spec (installed under /opt/spotik-linux, desktop file + icon + symlink + license/NOTICE).
+// `<package>-<name>.desktop`. Ponify needs the stable desktop id `fun.r4r1ty.ponify.desktop` and
+// package name `ponify-linux`, so the final RPM is assembled from the app-image with rpmbuild and a
+// minimal spec (installed under /opt/ponify-linux, desktop file + icon + symlink + license/NOTICE).
 abstract class SpotikRpmTask : DefaultTask() {
     @get:Input abstract val spotikVersion: Property<String>
     @get:Input abstract val spotikArch: Property<String>
@@ -319,54 +319,54 @@ abstract class SpotikRpmTask : DefaultTask() {
         rpmDir.listFiles { f -> f.name.endsWith(".rpm") }?.forEach { it.delete() }
         val top = workDir.get().asFile
         listOf("BUILD", "RPMS", "SOURCES", "SPECS", "SRPMS").forEach { File(top, it).mkdirs() }
-        val desktop = File(top, "SOURCES/fun.r4r1ty.spotik.desktop")
+        val desktop = File(top, "SOURCES/fun.r4r1ty.ponify.desktop")
         desktop.writeText(
             listOf(
                 "[Desktop Entry]",
                 "Type=Application",
-                "Name=Spotik Linux",
-                "Comment=Local FLAC/Opus music player with Spotik sync",
-                "Exec=/opt/spotik-linux/bin/Spotik",
-                "Icon=fun.r4r1ty.spotik",
+                "Name=Ponify",
+                "Comment=Local FLAC/Opus music player with Ponify sync",
+                "Exec=/opt/ponify-linux/bin/Ponify",
+                "Icon=fun.r4r1ty.ponify",
                 "Terminal=false",
                 "Categories=AudioVideo;Audio;Player;",
                 "StartupNotify=true",
                 "",
             ).joinToString("\n")
         )
-        val spec = File(top, "SPECS/spotik-linux.spec")
+        val spec = File(top, "SPECS/ponify-linux.spec")
         spec.writeText(
             """
-            Name: spotik-linux
+            Name: ponify-linux
             Version: $version
             Release: 1
-            Summary: Spotik Linux music player
+            Summary: Ponify music player
             License: GPL-3.0-only
             BuildArch: $arch
             AutoReqProv: no
 
             %description
-            Spotik Linux — local FLAC/Opus music library player with Spotik sync, forked from Rustify.
+            Ponify — local FLAC/Opus music library player with Ponify sync, forked from Rustify.
 
             %install
-            mkdir -p %{buildroot}/opt/spotik-linux
-            cp -a "$appImage"/. %{buildroot}/opt/spotik-linux/
+            mkdir -p %{buildroot}/opt/ponify-linux
+            cp -a "$appImage"/. %{buildroot}/opt/ponify-linux/
             install -d -m 755 %{buildroot}/usr/share/applications
-            install -m 644 "$desktop" %{buildroot}/usr/share/applications/fun.r4r1ty.spotik.desktop
+            install -m 644 "$desktop" %{buildroot}/usr/share/applications/fun.r4r1ty.ponify.desktop
             install -d -m 755 %{buildroot}/usr/share/icons/hicolor/512x512/apps
-            install -m 644 "${icon.get().asFile}" %{buildroot}/usr/share/icons/hicolor/512x512/apps/fun.r4r1ty.spotik.png
+            install -m 644 "${icon.get().asFile}" %{buildroot}/usr/share/icons/hicolor/512x512/apps/fun.r4r1ty.ponify.png
             install -d -m 755 %{buildroot}/usr/bin
-            ln -s /opt/spotik-linux/bin/Spotik %{buildroot}/usr/bin/spotik-linux
-            install -d -m 755 %{buildroot}/usr/share/licenses/spotik-linux
-            install -m 644 "${license.get().asFile}" %{buildroot}/usr/share/licenses/spotik-linux/LICENSE
-            install -m 644 "${notice.get().asFile}" %{buildroot}/usr/share/licenses/spotik-linux/NOTICE
-            install -m 644 "${thirdParty.get().asFile}" %{buildroot}/usr/share/licenses/spotik-linux/THIRD-PARTY-NOTICES
+            ln -s /opt/ponify-linux/bin/Ponify %{buildroot}/usr/bin/ponify-linux
+            install -d -m 755 %{buildroot}/usr/share/licenses/ponify-linux
+            install -m 644 "${license.get().asFile}" %{buildroot}/usr/share/licenses/ponify-linux/LICENSE
+            install -m 644 "${notice.get().asFile}" %{buildroot}/usr/share/licenses/ponify-linux/NOTICE
+            install -m 644 "${thirdParty.get().asFile}" %{buildroot}/usr/share/licenses/ponify-linux/THIRD-PARTY-NOTICES
             install -d -m 755 %{buildroot}/usr/lib/systemd/user
-            install -m 644 "${systemdService.get().asFile}" %{buildroot}/usr/lib/systemd/user/spotik-sync.service
-            install -m 644 "${systemdTimer.get().asFile}" %{buildroot}/usr/lib/systemd/user/spotik-sync.timer
-            install -d -m 755 %{buildroot}/usr/share/doc/spotik-linux
-            install -m 644 "${configExample.get().asFile}" %{buildroot}/usr/share/doc/spotik-linux/config.example.json
-            install -m 644 "${readmeSpotik.get().asFile}" %{buildroot}/usr/share/doc/spotik-linux/README.SPOTIK.md
+            install -m 644 "${systemdService.get().asFile}" %{buildroot}/usr/lib/systemd/user/ponify-sync.service
+            install -m 644 "${systemdTimer.get().asFile}" %{buildroot}/usr/lib/systemd/user/ponify-sync.timer
+            install -d -m 755 %{buildroot}/usr/share/doc/ponify-linux
+            install -m 644 "${configExample.get().asFile}" %{buildroot}/usr/share/doc/ponify-linux/config.example.json
+            install -m 644 "${readmeSpotik.get().asFile}" %{buildroot}/usr/share/doc/ponify-linux/README.PONIFY.md
 
             %post
             update-desktop-database -q /usr/share/applications || :
@@ -377,17 +377,17 @@ abstract class SpotikRpmTask : DefaultTask() {
             gtk-update-icon-cache -q -t /usr/share/icons/hicolor || :
 
             %files
-            /opt/spotik-linux
-            /usr/bin/spotik-linux
-            /usr/share/applications/fun.r4r1ty.spotik.desktop
-            /usr/share/icons/hicolor/512x512/apps/fun.r4r1ty.spotik.png
-            /usr/share/licenses/spotik-linux/LICENSE
-            /usr/share/licenses/spotik-linux/NOTICE
-            /usr/share/licenses/spotik-linux/THIRD-PARTY-NOTICES
-            /usr/lib/systemd/user/spotik-sync.service
-            /usr/lib/systemd/user/spotik-sync.timer
-            /usr/share/doc/spotik-linux/config.example.json
-            /usr/share/doc/spotik-linux/README.SPOTIK.md
+            /opt/ponify-linux
+            /usr/bin/ponify-linux
+            /usr/share/applications/fun.r4r1ty.ponify.desktop
+            /usr/share/icons/hicolor/512x512/apps/fun.r4r1ty.ponify.png
+            /usr/share/licenses/ponify-linux/LICENSE
+            /usr/share/licenses/ponify-linux/NOTICE
+            /usr/share/licenses/ponify-linux/THIRD-PARTY-NOTICES
+            /usr/lib/systemd/user/ponify-sync.service
+            /usr/lib/systemd/user/ponify-sync.timer
+            /usr/share/doc/ponify-linux/config.example.json
+            /usr/share/doc/ponify-linux/README.PONIFY.md
             """.trimIndent() + "\n"
         )
         val process = ProcessBuilder(
@@ -400,7 +400,7 @@ abstract class SpotikRpmTask : DefaultTask() {
         val output = process.inputStream.bufferedReader().readText()
         val rc = process.waitFor()
         check(rc == 0) { "rpmbuild failed ($rc):\n$output" }
-        val built = File(top, "RPMS/$arch/spotik-linux-$version-1.$arch.rpm")
+        val built = File(top, "RPMS/$arch/ponify-linux-$version-1.$arch.rpm")
         check(built.isFile) { "rpmbuild produced no rpm; output:\n$output" }
         built.copyTo(File(rpmDir, built.name), overwrite = true)
         logger.lifecycle("The distribution is written to ${File(rpmDir, built.name)}")
@@ -410,15 +410,15 @@ abstract class SpotikRpmTask : DefaultTask() {
 // Compose/jpackage launchers inherit the process locale. Java NIO derives sun.jnu.encoding from
 // it before -D options apply, so an ASCII locale under systemd would mangle non-ASCII library
 // paths (Cyrillic tags). Wrap the native launcher with a tiny POSIX shell script that forces a
-// UTF-8 locale, then execs the original binary (kept as bin/Spotik.bin).
+// UTF-8 locale, then execs the original binary (kept as bin/Ponify.bin).
 abstract class WrapSpotikLauncher : DefaultTask() {
     @get:Internal abstract val appImage: DirectoryProperty
 
     @TaskAction
     fun wrap() {
         val binDir = appImage.get().asFile.resolve("bin")
-        val launcher = binDir.resolve("Spotik")
-        val real = binDir.resolve("Spotik.bin")
+        val launcher = binDir.resolve("Ponify")
+        val real = binDir.resolve("Ponify.bin")
         check(launcher.isFile) { "launcher not found: $launcher" }
         val current = runCatching { launcher.readBytes().toString(Charsets.ISO_8859_1) }.getOrDefault("")
         if (!current.startsWith("#!/bin/sh")) {
@@ -429,7 +429,7 @@ abstract class WrapSpotikLauncher : DefaultTask() {
         launcher.writeText(
             """
             #!/bin/sh
-            # Spotik launcher wrapper: ensure UTF-8 filesystem encoding for Java NIO paths.
+            # Ponify launcher wrapper: ensure UTF-8 filesystem encoding for Java NIO paths.
             SELF="${'$'}0"
             case "${'$'}SELF" in
               */*)
@@ -449,16 +449,16 @@ abstract class WrapSpotikLauncher : DefaultTask() {
               *UTF-8*|*utf-8*|*UTF8*|*utf8*) ;;
               *) export LC_ALL=C.UTF-8; export LANG=C.UTF-8 ;;
             esac
-            exec "${'$'}DIR/Spotik.bin" "${'$'}@"
+            exec "${'$'}DIR/Ponify.bin" "${'$'}@"
             """.trimIndent() + "\n",
             Charsets.UTF_8,
         )
         launcher.setExecutable(true, false)
         // jpackage derives the config file name from the executable basename.
         val cfgDir = appImage.get().asFile.resolve("lib/app")
-        val cfg = cfgDir.resolve("Spotik.cfg")
+        val cfg = cfgDir.resolve("Ponify.cfg")
         if (cfg.isFile) {
-            Files.copy(cfg.toPath(), cfgDir.resolve("Spotik.bin.cfg").toPath(), StandardCopyOption.REPLACE_EXISTING)
+            Files.copy(cfg.toPath(), cfgDir.resolve("Ponify.bin.cfg").toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 }
@@ -466,29 +466,29 @@ abstract class WrapSpotikLauncher : DefaultTask() {
 val wrapSpotikLauncher = tasks.register<WrapSpotikLauncher>("wrapSpotikLauncher") {
     group = "distribution"
     description = "Wraps the generated app-image launcher to force a UTF-8 locale for Java paths"
-    appImage.set(layout.buildDirectory.dir("compose/binaries/main/app/Spotik"))
+    appImage.set(layout.buildDirectory.dir("compose/binaries/main/app/Ponify"))
     outputs.upToDateWhen { false }
 }
 
 val spotikRpm = tasks.register<SpotikRpmTask>("spotikRpm") {
     group = "distribution"
-    description = "Builds the final spotik-linux RPM from the Spotik app-image"
+    description = "Builds the final ponify-linux RPM from the Ponify app-image"
     dependsOn("createDistributable", "wrapSpotikLauncher")
     spotikVersion.set(appPackageVersion)
     spotikArch.set(when (hostArch) { "arm64" -> "aarch64"; else -> "x86_64" })
-    icon.set(file("icons/spotik.png"))
+    icon.set(file("icons/ponify.png"))
     license.set(rootProject.file("LICENSE"))
     notice.set(rootProject.file("NOTICE"))
     thirdParty.set(rootProject.file("THIRD-PARTY-NOTICES"))
-    systemdService.set(rootProject.file("packaging/systemd/spotik-sync.service"))
-    systemdTimer.set(rootProject.file("packaging/systemd/spotik-sync.timer"))
+    systemdService.set(rootProject.file("packaging/systemd/ponify-sync.service"))
+    systemdTimer.set(rootProject.file("packaging/systemd/ponify-sync.timer"))
     configExample.set(rootProject.file("packaging/config.example.json"))
-    readmeSpotik.set(rootProject.file("README.SPOTIK.md"))
-    appImageDir.set(layout.buildDirectory.dir("compose/binaries/main/app/Spotik"))
+    readmeSpotik.set(rootProject.file("README.PONIFY.md"))
+    appImageDir.set(layout.buildDirectory.dir("compose/binaries/main/app/Ponify"))
     outDir.set(layout.buildDirectory.dir("compose/binaries/main/rpm"))
-    workDir.set(layout.buildDirectory.dir("spotik-rpm"))
+    workDir.set(layout.buildDirectory.dir("ponify-rpm"))
 }
-// `packageRpm` runs jpackage's intermediate RPM and then replaces it with the Spotik RPM.
+// `packageRpm` runs jpackage's intermediate RPM and then replaces it with the Ponify RPM.
 tasks.matching { it.name == "packageRpm" }.configureEach { finalizedBy(spotikRpm) }
 tasks.matching { it.name == "createDistributable" }.configureEach { finalizedBy(wrapSpotikLauncher) }
 
@@ -523,7 +523,7 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
 // Set it before the JVM sees the classpath, including for the installer image.
 if (hostOs == "windows") {
     val patchLauncher = rootProject.file("tools/desktop/windows-utf8.ps1")
-    val launcher = layout.buildDirectory.file("compose/binaries/main/app/Rustify/Rustify.exe")
+    val launcher = layout.buildDirectory.file("compose/binaries/main/app/Ponify/Ponify.exe")
     tasks.matching { it.name == "createDistributable" }.configureEach {
         inputs.file(patchLauncher)
         doLast {

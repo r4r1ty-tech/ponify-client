@@ -20,14 +20,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">ウィンドウ</string>
     <string name="desktop_close_to_tray">ウィンドウを閉じても再生を続ける</string>
-    <string name="desktop_close_to_tray_desc">Spotik Linux はシステムトレイに残ります。トレイのメニューの「終了」で閉じます。</string>
-    <string name="desktop_close_to_tray_unavailable">このデスクトップにはシステムトレイがないため、ウィンドウを閉じると Spotik Linux は終了します。</string>
-    <string name="desktop_logs_desc">起動してから Spotik Linux が書き出した記録です。閉じるまでメモリに保持されます。</string>
+    <string name="desktop_close_to_tray_desc">Ponify はシステムトレイに残ります。トレイのメニューの「終了」で閉じます。</string>
+    <string name="desktop_close_to_tray_unavailable">このデスクトップにはシステムトレイがないため、ウィンドウを閉じると Ponify は終了します。</string>
+    <string name="desktop_logs_desc">起動してから Ponify が書き出した記録です。閉じるまでメモリに保持されます。</string>
     <string name="desktop_update_package">このコンピューター用: %1$s</string>
     <string name="desktop_update_ready">保存して確認しました: %1$s</string>
     <string name="desktop_update_open_folder">フォルダを開く</string>
-    <string name="desktop_link_not_understood">Spotik Linux はそのリンクを開けません</string>
-    <string name="tray_show">Spotik Linux を表示</string>
+    <string name="desktop_link_not_understood">Ponify はそのリンクを開けません</string>
+    <string name="tray_show">Ponify を表示</string>
     <string name="tray_quit">終了</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">このコンピューターには音声合成エンジンが見つからないため、DJ は話しません。Linux では speech-dispatcher（spd-say）または espeak-ng をインストールしてください。</string>
@@ -357,11 +357,11 @@ Ctrl + ↑ ↓：音量</string>
     <string name="settings_look">外観と言語</string>
     <string name="settings_look_sum">色、背景、ライト</string>
     <string name="settings_playback">再生</string>
-    <string name="settings_playback_sum">フェード、スキップ、キュー、ヘッドホン</string>
-    <string name="settings_sound_sum">音量、イコライザー、ヘッドホン</string>
+    <string name="settings_playback_sum">フェード、スキップ、キュー</string>
+    <string name="settings_sound_sum">音量、イコライザー、ステレオ</string>
     <string name="settings_dj_sum">選び方と声</string>
     <string name="settings_sources">音楽の入手元</string>
-    <string name="settings_sources_sum">曲と歌詞の取得先</string>
+    <string name="settings_sources_sum">ローカル音楽とフォルダー</string>
     <string name="settings_storage_cat">ダウンロードと保存容量</string>
     <string name="settings_storage_sum">フォルダー、オフライン音楽、キャッシュ</string>
     <string name="settings_accounts">アカウント</string>
@@ -370,7 +370,7 @@ Ctrl + ↑ ↓：音量</string>
     <string name="settings_devices_sum">操作、キャスト、Jam</string>
     <string name="settings_backup">バックアップとデータ</string>
     <string name="settings_backup_sum">Google ドライブ、書き出し、読み込み</string>
-    <string name="settings_advanced_sum">更新、ツール、診断</string>
+    <string name="settings_advanced_sum">診断とログ</string>
     <string name="settings_search">設定を検索</string>
     <string name="settings_search_none">該当する設定はありません</string>
     <string name="settings_between_songs">曲の切り替わり</string>

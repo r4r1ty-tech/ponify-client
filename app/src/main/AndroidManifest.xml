@@ -175,7 +175,7 @@
                 <data android:pathPrefix="/watch" />
             </intent-filter>
 
-            <!-- Spotik Linux P0: upstream Rustify wrapper App Links and rustify:// scheme removed. -->
+            <!-- Ponify P0: upstream Rustify wrapper App Links and rustify:// scheme removed. -->
             <!-- Share Target: intercept shared Spotify links from other apps -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -282,7 +282,7 @@
             </intent-filter>
         </service>
 
-        <!-- Spotik Linux P0: upstream Drive/AppAuth redirect App Links removed; Drive is hidden/disabled. -->
+        <!-- Ponify P0: upstream Drive/AppAuth redirect App Links removed; Drive is hidden/disabled. -->
         <activity
             android:name="net.openid.appauth.RedirectUriReceiverActivity"
             android:exported="false"

@@ -3,6 +3,7 @@ package com.varuna.rustify.ui
 import com.varuna.rustify.Screen
 import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.ui.screens.LibraryTab
+import com.varuna.rustify.ui.spotik.PonifyShellSupported
 
 /**
  * Which parts of the upstream Rustify UI are visible in Spotik mode (P0).
@@ -38,17 +39,17 @@ object SpotikUiPolicy {
     val showSettingsShortcutInLibrary: Boolean get() = SpotikMode.ENABLED
 
     fun showNavDestination(screen: Screen): Boolean =
-        if (!SpotikMode.ENABLED) true else screen == Screen.Library
+        if (!SpotikMode.ENABLED) true else screen == Screen.Home || screen == Screen.Search || screen == Screen.Library
 
     val startScreen: Screen get() = if (SpotikMode.ENABLED) Screen.Library else Screen.Home
 
     /** Screens reachable from the command palette (Ctrl+K); upstream destinations stay hidden. */
     fun showPaletteDestination(screen: Screen): Boolean =
         if (!SpotikMode.ENABLED) true
-        else screen == Screen.Library || screen == Screen.Settings || screen == Screen.LogViewer
+        else screen in setOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings)
 
     /** The palette's "search for ..." fallback navigates to the hidden Search tab, so disable it. */
-    fun showPaletteGlobalSearch(): Boolean = !SpotikMode.ENABLED
+    fun showPaletteGlobalSearch(): Boolean = true
 
     /** Upstream sheets (song story, goes-with, listening calendar); palette/visualizer stay. */
     fun showUpstreamOverlays(): Boolean = !SpotikMode.ENABLED
@@ -74,4 +75,7 @@ object SpotikUiPolicy {
     }
 
     fun useSpotikVersionLine(): Boolean = SpotikMode.ENABLED
+
+    /** Desktop shell with the PixelPlayer 1:1 layout (Ponify UI). */
+    fun usePonifyDesktopShell(): Boolean = PonifyShellSupported()
 }

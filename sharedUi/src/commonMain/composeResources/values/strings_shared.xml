@@ -22,14 +22,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">Window</string>
     <string name="desktop_close_to_tray">Keep playing when the window is closed</string>
-    <string name="desktop_close_to_tray_desc">Spotik Linux stays in the system tray; Quit in its menu closes it.</string>
-    <string name="desktop_close_to_tray_unavailable">This desktop has no system tray, so closing the window quits Spotik Linux.</string>
-    <string name="desktop_logs_desc">What Spotik Linux has written since it started, kept in memory until it closes.</string>
+    <string name="desktop_close_to_tray_desc">Ponify stays in the system tray; Quit in its menu closes it.</string>
+    <string name="desktop_close_to_tray_unavailable">This desktop has no system tray, so closing the window quits Ponify.</string>
+    <string name="desktop_logs_desc">What Ponify has written since it started, kept in memory until it closes.</string>
     <string name="desktop_update_package">For this computer: %1$s</string>
     <string name="desktop_update_ready">Saved and checked: %1$s</string>
     <string name="desktop_update_open_folder">Open its folder</string>
-    <string name="desktop_link_not_understood">Spotik Linux cannot open that link</string>
-    <string name="tray_show">Show Spotik Linux</string>
+    <string name="desktop_link_not_understood">Ponify cannot open that link</string>
+    <string name="tray_show">Show Ponify</string>
     <string name="tray_quit">Quit</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">No speech engine was found on this computer, so the DJ stays silent. On Linux, install speech-dispatcher (spd-say) or espeak-ng.</string>
@@ -359,11 +359,11 @@ Ctrl + ↑ ↓: volume</string>
     <string name="settings_look">Appearance and language</string>
     <string name="settings_look_sum">Colour, background, lights</string>
     <string name="settings_playback">Playback</string>
-    <string name="settings_playback_sum">Fades, skips, queue, headphones</string>
-    <string name="settings_sound_sum">Volume, equalizer, headphones</string>
+    <string name="settings_playback_sum">Transitions, skips, queue</string>
+    <string name="settings_sound_sum">Volume, equalizer, stereo</string>
     <string name="settings_dj_sum">How it chooses, its voice</string>
     <string name="settings_sources">Music sources</string>
-    <string name="settings_sources_sum">Where songs and lyrics come from</string>
+    <string name="settings_sources_sum">Local music and folders</string>
     <string name="settings_storage_cat">Downloads and storage</string>
     <string name="settings_storage_sum">Folders, offline music, cache</string>
     <string name="settings_accounts">Accounts</string>
@@ -372,7 +372,7 @@ Ctrl + ↑ ↓: volume</string>
     <string name="settings_devices_sum">Control, casting, Jam</string>
     <string name="settings_backup">Copies and data</string>
     <string name="settings_backup_sum">Google Drive, export, import</string>
-    <string name="settings_advanced_sum">Updates, tools, diagnostics</string>
+    <string name="settings_advanced_sum">Diagnostics and logs</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_none">No setting is called that</string>
     <string name="settings_between_songs">Between songs</string>

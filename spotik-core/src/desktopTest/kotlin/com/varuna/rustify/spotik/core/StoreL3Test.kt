@@ -41,7 +41,7 @@ class StoreL3Test {
     @Test
     fun schemaHasRequiredTablesWalAndBusyTimeout() {
         val dir = tempDir("spotik-store-schema")
-        val db = dir.resolve("spotik.sqlite")
+        val db = dir.resolve("ponify.sqlite")
         SqliteSpotikStore(db).use { store ->
             assertEquals("wal", store.pragmaValue("journal_mode")!!.lowercase())
             assertEquals("5000", store.pragmaValue("busy_timeout"))
@@ -165,6 +165,14 @@ class StoreL3Test {
             assertEquals("T", pending[0].payload["add"]!!.let { (it as JsonObject)["title"]!!.toString().trim('"') })
             store.markOutboxFailure("op-1", "temporary", "pending")
             assertEquals(1, store.pendingOutbox()[0].attempts)
+            // An attempted pending op must never be rewritten under the same op_id.
+            val changed = op.copy(set = Sets.add(buildJsonObject { put("title", "Changed") }))
+            assertFalse(store.upsertPendingOutboxUnsafe(changed, ts))
+            val preserved = store.pendingOutbox()[0]
+            assertEquals("T", (preserved.payload["add"] as JsonObject)["title"]!!.toString().trim('"'))
+            assertEquals(1, preserved.attempts)
+            store.markOutboxAttempt(listOf("op-1"))
+            assertEquals(2, store.pendingOutbox()[0].attempts)
             store.markOutboxAcked(listOf("op-1"), Hlc.format(1_700_000_001_000L))
             assertEquals(0, store.pendingOutboxCount())
             assertEquals("acked", store.allOutbox()[0].state)

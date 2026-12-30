@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 
-/** Raw `~/.config/spotik/config.json` shape. Secrets (bearer tokens) are never stored here. */
+/** Raw `~/.config/ponify/config.json` shape. Secrets (bearer tokens) are never stored here. */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SpotikConfigFile(
@@ -21,6 +21,8 @@ data class SpotikConfigFile(
     @SerialName("fetcher_path") val fetcherPath: String? = null,
     val state: String? = null,
     @SerialName("interval_seconds") val intervalSeconds: Long? = null,
+    /** UI scale override for the desktop window (0/absent = auto: niri IPC scale, AWT, env). */
+    @SerialName("ui_scale") val uiScale: Double? = null,
 )
 
 /** Resolved runtime configuration (paths expanded, validated where possible). */
@@ -45,7 +47,7 @@ object SpotikConfigLoader {
     private val deviceIdRegex = Regex("^[A-Za-z0-9_.-]{1,64}$")
 
     fun defaultLibraryRoot(): Path =
-        Paths.get(System.getProperty("user.home").orEmpty(), "Music", "Spotik")
+        Paths.get(System.getProperty("user.home").orEmpty(), "Music", "Ponify")
 
     fun expandPath(raw: String, baseDir: Path? = null): Path {
         val trimmed = raw.trim()

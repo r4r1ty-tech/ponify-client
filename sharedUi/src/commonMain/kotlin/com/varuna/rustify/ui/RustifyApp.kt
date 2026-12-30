@@ -99,6 +99,7 @@ import com.varuna.rustify.homeError
 import com.varuna.rustify.navigateDeepLink
 import com.varuna.rustify.resumeListening
 import com.varuna.rustify.ui.SpotikUiPolicy
+import com.varuna.rustify.ui.spotik.PonifyShell
 import com.varuna.rustify.ui.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -208,7 +209,15 @@ fun RustifyApp(
         spotifyRepo = spotifyRepo,
         ytmRepo = ytmRepo,
         player = audioPlayerService,
-        navigate = { navigationStack.add(it) },
+        navigate = { screen ->
+            if (SpotikUiPolicy.usePonifyDesktopShell()) {
+                com.varuna.rustify.ui.spotik.PonifyNavigation.requestLegacyScreen(
+                    screen = screen,
+                    category = settingsCategory,
+                    setting = com.varuna.rustify.ui.screens.Overlays.setting,
+                )
+            } else navigationStack.add(screen)
+        },
         back = { if (navigationStack.size > 1) navigationStack.removeAt(navigationStack.lastIndex) },
         isSignedInNow = { isLoggedIn },
         signIn = { showWebView = true },
@@ -392,6 +401,18 @@ fun RustifyApp(
     if (SpotikUiPolicy.showCrashPrompt()) com.varuna.rustify.ui.screens.CrashPrompt()
     com.varuna.rustify.ui.screens.AppOverlays(shell, host)
 
+
+    if (SpotikUiPolicy.usePonifyDesktopShell()) {
+        PonifyShell(
+            spotifyRepo = spotifyRepo,
+            shell = shell,
+            host = host,
+            player = audioPlayerService,
+            playerStateHolder = playerStateHolder,
+            onLanguageChanged = { code -> onLanguageChanged(code) },
+        )
+        return
+    }
 
     Scaffold(
         bottomBar = {

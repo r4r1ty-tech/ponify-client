@@ -34,7 +34,7 @@ object ProblemReport {
 
     private const val NEW_ISSUE = ""
 
-    /** Disabled in Spotik mode (P0): no upstream issue tracker/relay calls. */
+    /** Disabled in Ponify mode (P0): no upstream issue tracker/relay calls. */
     val ENABLED: Boolean = SpotikMode.PROBLEM_REPORT
     private const val LOG_LINES = 150
     /** GitHub refuses a longer address. */

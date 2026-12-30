@@ -32,8 +32,8 @@ import com.varuna.rustify.ui.theme.SpotikTheme
 import com.varuna.rustify.ui.theme.SpotikTokens
 
 /**
- * Spike T11R gallery proving the Spotik M3 Expressive theme compiles and renders in both modes:
- * `Rustify --spotik-theme-demo --light` / `--dark` (optional `--amoled`).
+ * Spike T11R gallery proving the Ponify M3 Expressive theme compiles and renders in both modes:
+ * `Ponify --ponify-theme-demo --light` / `--dark` (optional `--amoled`).
  */
 fun runSpotikThemeDemo(args: Array<String>) {
     val dark = "--light" !in args
@@ -43,7 +43,7 @@ fun runSpotikThemeDemo(args: Array<String>) {
         val state = rememberWindowState(width = 900.dp, height = 680.dp)
         Window(
             onCloseRequest = ::exitApplication,
-            title = "Spotik M3E Theme (${if (dark) if (amoled) "AMOLED" else "Dark" else "Light"})",
+            title = "Ponify M3E Theme (${if (dark) if (amoled) "AMOLED" else "Dark" else "Light"})",
             state = state,
         ) {
             SpotikTheme(darkTheme = dark, seed = seed, amoled = amoled) {
@@ -62,7 +62,7 @@ private fun DemoContent(dark: Boolean, amoled: Boolean) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                "Spotik Linux — Material 3 Expressive",
+                "Ponify — Material 3 Expressive",
                 style = MaterialTheme.typography.headlineSmall,
                 color = scheme.onBackground,
             )
@@ -118,7 +118,7 @@ private fun DemoContent(dark: Boolean, amoled: Boolean) {
             }
             Text(
                 "Roboto Flex и Material Symbols в спайке не подключены (FontFamily.Default, Material Icons Extended); " +
-                    "следующий шаг — spotik-design с OFL-шрифтами и HCT-палитрой.",
+                    "следующий шаг — дизайн-система Ponify с OFL-шрифтами и HCT-палитрой.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
             )

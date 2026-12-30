@@ -19,7 +19,7 @@ object TestAudio {
     private fun le32(v: Int): ByteArray = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()
     private fun le16(v: Int): ByteArray = ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN).putShort(v.toShort()).array()
 
-    private fun vorbisComments(comments: List<Pair<String, String>>, vendor: String = "spotik-test"): ByteArray {
+    private fun vorbisComments(comments: List<Pair<String, String>>, vendor: String = "ponify-test"): ByteArray {
         val out = ByteArrayOutputStream()
         val vendorBytes = vendor.toByteArray()
         out.write(le32(vendorBytes.size)); out.write(vendorBytes)
@@ -134,6 +134,10 @@ object TestAudio {
         artist: String = "MP3 Artist",
         album: String = "MP3 Album",
         audioBytes: Int = 4000,
+        txxxIsrc: String? = null,
+        txxxDescription: String = "ISRC",
+        txxxEncoding: Int = 3,
+        txxxUtf16BigEndian: Boolean = false,
     ): Path {
         path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         fun frame(id: String, text: String): ByteArray {
@@ -146,11 +150,33 @@ object TestAudio {
             out.write(body)
             return out.toByteArray()
         }
+        fun txxx(description: String, value: String): ByteArray {
+            val body = when (txxxEncoding) {
+                1 -> {
+                    val charset = if (txxxUtf16BigEndian) Charsets.UTF_16BE else Charsets.UTF_16LE
+                    val bom = if (txxxUtf16BigEndian) byteArrayOf(0xFE.toByte(), 0xFF.toByte())
+                    else byteArrayOf(0xFF.toByte(), 0xFE.toByte())
+                    byteArrayOf(1) + bom + description.toByteArray(charset) + byteArrayOf(0, 0) + bom + value.toByteArray(charset)
+                }
+                0 -> byteArrayOf(0) + description.toByteArray(Charsets.ISO_8859_1) + byteArrayOf(0) +
+                    value.toByteArray(Charsets.ISO_8859_1)
+                else -> byteArrayOf(3) + description.toByteArray(Charsets.UTF_8) + byteArrayOf(0) +
+                    value.toByteArray(Charsets.UTF_8)
+            }
+            val out = ByteArrayOutputStream()
+            out.write("TXXX".toByteArray(Charsets.ISO_8859_1))
+            val sz = body.size
+            out.write(byteArrayOf(((sz ushr 24) and 0xFF).toByte(), ((sz ushr 16) and 0xFF).toByte(), ((sz ushr 8) and 0xFF).toByte(), (sz and 0xFF).toByte()))
+            out.write(0); out.write(0)
+            out.write(body)
+            return out.toByteArray()
+        }
         val frames = ByteArrayOutputStream().apply {
             write(frame("TIT2", title))
             write(frame("TPE1", artist))
             write(frame("TALB", album))
             if (isrc != null) write(frame("TSRC", isrc))
+            if (txxxIsrc != null) write(txxx(txxxDescription, txxxIsrc))
             write(frame("TRCK", "4/10"))
         }.toByteArray()
         val size = frames.size
@@ -183,6 +209,8 @@ data class MockResponse(
     val status: Int = 200,
     val body: String = "",
     val headers: Map<String, String> = emptyMap(),
+    /** Simulates a response lost after the server processed the request (closes without writing). */
+    val dropConnection: Boolean = false,
 )
 
 class MockSpotikServer(
@@ -193,7 +221,7 @@ class MockSpotikServer(
     val url: String = "http://127.0.0.1:$port"
     val requests: MutableList<MockRequest> = Collections.synchronizedList(ArrayList())
     private val running = AtomicBoolean(true)
-    private val thread = thread(isDaemon = true, name = "spotik-mock-server") {
+    private val thread = thread(isDaemon = true, name = "ponify-mock-server") {
         while (running.get()) {
             val client = try { socket.accept() } catch (e: Exception) { if (running.get()) null else null } ?: continue
             try {
@@ -248,6 +276,7 @@ class MockSpotikServer(
         } catch (e: Exception) {
             MockResponse(500, """{"error":{"code":"internal_error","message":"${e.message}"}}""")
         }
+        if (resp.dropConnection) return
         val bytes = resp.body.toByteArray(Charsets.UTF_8)
         val out = client.getOutputStream()
         val sb = StringBuilder()

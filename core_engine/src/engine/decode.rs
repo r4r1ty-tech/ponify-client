@@ -3,7 +3,7 @@
 // From bytes to interleaved `f32` PCM, through Symphonia, plus Ogg Opus via `opus-pure`.
 //
 // What Symphonia reads here: FLAC, MP3, AAC and ALAC in MP4/M4A, Vorbis in Ogg, WAV/PCM, and the
-// Matroska/WebM container. Symphonia 0.5 has no Opus codec, so Ogg Opus files (the Spotik library
+// Matroska/WebM container. Symphonia 0.5 has no Opus codec, so Ogg Opus files (the Ponify library
 // and yt-dlp's .opus outputs) are decoded by the pure-Rust `opus-pure` crate: Ogg demux with
 // `OpusHead` pre-skip and end-trim. Detection sniffs the `OggS` + `OpusHead` headers before the
 // Symphonia probe so FLAC/MP3/AAC/Vorbis paths are untouched.

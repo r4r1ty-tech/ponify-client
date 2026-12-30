@@ -12,6 +12,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -22,7 +23,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlin.math.ceil
 import kotlin.random.Random
 
-/** Error returned by `spotik-syncd` (or synthesized for transport failures). */
+/** Error returned by `ponify-syncd` (or synthesized for transport failures). */
 class SpotikApiException(
     val status: Int,
     val code: String?,
@@ -34,7 +35,7 @@ class SpotikApiException(
 private data class PostOpsRequest(val ops: List<WireOp>)
 
 /**
- * Ktor client for the Spotik v1/v2 HTTP contract (`docs/protocol.md` §6/§10).
+ * Ktor client for the Ponify v1/v2 HTTP contract (`docs/protocol.md` §6/§10).
  *
  * Tokens are only ever placed in the `Authorization` header; nothing here logs headers or bodies.
  * `429` is checked before `401/403`, `Retry-After` supports both seconds and HTTP-date, `401/403`
@@ -64,12 +65,20 @@ class SpotikApi(
     suspend fun time(): TimeResponse = parse(callWithRetry { client.get("$root/v1/time") })
 
     /** `GET /v1/snapshot?include_deleted=1` — the mandatory first sync. */
-    suspend fun snapshot(includeDeleted: Boolean = true): Snapshot = parse(callWithRetry {
-        client.get("$root/v1/snapshot") {
-            authenticated()
-            parameter("include_deleted", if (includeDeleted) "1" else "0")
+    suspend fun snapshot(includeDeleted: Boolean = true): Snapshot {
+        val snapshot: Snapshot = parse(callWithRetry {
+            client.get("$root/v1/snapshot") {
+                authenticated()
+                parameter("include_deleted", if (includeDeleted) "1" else "0")
+            }
+        })
+        for (track in snapshot.tracks) {
+            if (!SpotikValidation.isValidTrackId(track.id)) {
+                throw SpotikApiException(422, "invalid_response", "snapshot contains an invalid track id")
+            }
         }
-    })
+        return snapshot
+    }
 
     /** `POST /v1/ops` — one atomic batch (caller enforces ≤500 ops / ≤1 MiB). */
     suspend fun postOps(ops: List<WireOp>): PostOpsResponse {
@@ -86,13 +95,21 @@ class SpotikApi(
     }
 
     /** `GET /v1/ops?since=<seq>&limit=<n>`. */
-    suspend fun ops(since: Long, limit: Int = 500): OpsPage = parse(callWithRetry {
-        client.get("$root/v1/ops") {
-            authenticated()
-            parameter("since", since)
-            parameter("limit", limit.coerceIn(1, 500))
+    suspend fun ops(since: Long, limit: Int = 500): OpsPage {
+        val page: OpsPage = parse(callWithRetry {
+            client.get("$root/v1/ops") {
+                authenticated()
+                parameter("since", since)
+                parameter("limit", limit.coerceIn(1, 500))
+            }
+        })
+        for (op in page.ops) {
+            if (!SpotikValidation.isValidTrackId(op.trackId) || !SpotikValidation.isValidOpId(op.opId)) {
+                throw SpotikApiException(422, "invalid_response", "ops page contains an invalid track/op id")
+            }
         }
-    })
+        return page
+    }
 
     private fun HttpRequestBuilder.authenticated() {
         val token = tokenProvider() ?: throw SpotikApiException(401, "unauthorized", "token is not configured")
@@ -175,21 +192,37 @@ class SpotikApi(
 
         fun postOpsPayloadSize(ops: List<WireOp>): Int = encodePostOpsPayload(ops).encodeToByteArray().size
 
+        /**
+         * Validate the server URL defensively: only http(s), never userinfo, and plain http only
+         * for exact loopback hosts (localhost / 127.0.0.1 / ::1) unless explicitly opted in.
+         * Error messages never echo the raw URL (it may contain credentials).
+         */
         fun validateBaseUrl(url: String, allowInsecureHttp: Boolean) {
             require(url.isNotBlank()) { "server URL must not be empty" }
-            val lower = url.lowercase()
-            when {
-                lower.startsWith("https://") -> Unit
-                lower.startsWith("http://") -> {
-                    val authority = url.substringAfter("http://").substringBefore('/').substringBefore('?').substringBefore('#')
-                    val host = when {
-                        authority.startsWith("[") -> authority.substringBefore(']') + "]"
-                        else -> authority.substringBefore(':').substringBefore('@')
-                    }.lowercase()
-                    val local = host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host == "::1"
-                    require(allowInsecureHttp || local) { "plain http is only allowed for localhost/127.0.0.1 without --allow-insecure-http" }
+            require(url == url.trim()) { "server URL must not contain surrounding whitespace" }
+            val schemeEnd = url.indexOf("://")
+            require(schemeEnd > 0) { "server URL must be an absolute http(s) URL" }
+            val authority = url.substring(schemeEnd + 3).substringBefore('/').substringBefore('?').substringBefore('#')
+            require(authority.isNotEmpty()) { "server URL must include a host" }
+            // Reject userinfo before parsing too: raw '@' in authority is always rejected.
+            require('@' !in authority) { "server URL must not contain userinfo" }
+            val parsed = try {
+                Url(url)
+            } catch (e: Exception) {
+                throw IllegalArgumentException("invalid server URL")
+            }
+            require(parsed.user.isNullOrEmpty() && parsed.password.isNullOrEmpty()) {
+                "server URL must not contain userinfo"
+            }
+            val scheme = parsed.protocol.name.lowercase()
+            require(scheme == "https" || scheme == "http") { "server URL must use https (or explicit local http)" }
+            val host = parsed.host.lowercase().removeSurrounding("[", "]")
+            require(host.isNotEmpty()) { "server URL must include a host" }
+            if (scheme == "http") {
+                val local = host == "localhost" || host == "127.0.0.1" || host == "::1"
+                require(allowInsecureHttp || local) {
+                    "plain http is only allowed for localhost/127.0.0.1/::1 without --allow-insecure-http"
                 }
-                else -> throw IllegalArgumentException("server URL must be https:// (or explicit local http://)")
             }
         }
 

@@ -25,6 +25,8 @@ class CliL3Test {
         private val byId = HashMap<String, StoredOp>()
         var forceStatus: Int? = null
         var forceOnPath: String? = null
+        @Volatile var dropPostResponse: Boolean = false
+        @Volatile var lastTime: Long = 0L
         val server = MockSpotikServer { req, _ ->
             val forced = forceStatus
             if (forced != null && (forceOnPath == null || req.path == forceOnPath)) {
@@ -35,6 +37,7 @@ class CliL3Test {
                 ))
                 req.path == "/v1/time" -> {
                     val now = System.currentTimeMillis()
+                    lastTime = now
                     MockResponse(200, SpotikStorageJson.encodeToString(TimeResponse.serializer(), TimeResponse(Hlc.format(now), now)))
                 }
                 req.headers["authorization"] != "Bearer $validToken" -> MockResponse(401, """{"error":{"code":"unauthorized","message":"bad token"}}""")
@@ -73,7 +76,12 @@ class CliL3Test {
                                     accepted += opId
                                 }
                             }
-                            MockResponse(200, SpotikStorageJson.encodeToString(PostOpsResponse.serializer(), PostOpsResponse(accepted, duplicates, ops.size.toLong())))
+                            val responseBody = SpotikStorageJson.encodeToString(
+                                PostOpsResponse.serializer(),
+                                PostOpsResponse(accepted, duplicates, ops.size.toLong()),
+                            )
+                            if (dropPostResponse) MockResponse(200, "", dropConnection = true)
+                            else MockResponse(200, responseBody)
                         }
                     }
                 }
@@ -106,20 +114,20 @@ class CliL3Test {
     )
 
     private fun fixture(serverUrl: String, token: String? = "tok-a", tokenPerms: String = "rw-------"): Fixture {
-        val root = Files.createTempDirectory("spotik-cli")
+        val root = Files.createTempDirectory("ponify-cli")
         val lib = root.resolve("lib")
         Files.createDirectories(lib)
-        val tokenFile = root.resolve("config/spotik/token")
+        val tokenFile = root.resolve("config/ponify/token")
         Files.createDirectories(tokenFile.parent)
         if (token != null) {
             Files.writeString(tokenFile, token + "\n")
             Files.setPosixFilePermissions(tokenFile, PosixFilePermissions.fromString(tokenPerms))
         }
-        val db = root.resolve("data/spotik/spotik.sqlite")
-        val trash = root.resolve("data/spotik/trash")
-        val playlists = root.resolve("data/spotik/playlists")
-        val stateDir = root.resolve("state/spotik")
-        val configFile = root.resolve("config/spotik/config.json")
+        val db = root.resolve("data/ponify/ponify.sqlite")
+        val trash = root.resolve("data/ponify/trash")
+        val playlists = root.resolve("data/ponify/playlists")
+        val stateDir = root.resolve("state/ponify")
+        val configFile = root.resolve("config/ponify/config.json")
         Files.writeString(
             configFile,
             """{
@@ -150,18 +158,19 @@ class CliL3Test {
 
     @Test
     fun configAndParserCoverNewFlagsDefaultsAndValidation() {
-        val dir = Files.createTempDirectory("spotik-config")
+        val dir = Files.createTempDirectory("ponify-config")
         val cfgPath = dir.resolve("config.json")
         Files.writeString(
             cfgPath,
             """{
               "server_url": "http://127.0.0.1:8787",
               "device_id": "linux-laptop",
-              "library_root": "~/Music/Spotik",
+              "library_root": "~/Music/Ponify",
               "token_file": "~/token-secret",
               "auto_download": true,
-              "fetcher_path": "/usr/local/bin/spotik-fetcher",
-              "state": "~/state/spotik",
+              "fetcher_path": "/usr/local/bin/ponify-fetcher",
+              "state": "~/state/ponify",
+              "ui_scale": 1.5,
               "unknown_future": 1
             }""",
         )
@@ -169,11 +178,12 @@ class CliL3Test {
         val cfg = SpotikConfigLoader.resolve(raw, cfgPath)
         assertEquals("http://127.0.0.1:8787", cfg.serverUrl)
         assertEquals("linux-laptop", cfg.deviceId)
-        assertEquals(java.nio.file.Paths.get(System.getProperty("user.home"), "Music", "Spotik"), cfg.libraryRoot)
+        assertEquals(1.5, raw.uiScale)
+        assertEquals(java.nio.file.Paths.get(System.getProperty("user.home"), "Music", "Ponify"), cfg.libraryRoot)
         assertEquals(java.nio.file.Paths.get(System.getProperty("user.home"), "token-secret"), cfg.tokenFile)
         assertTrue(cfg.autoDownload)
-        assertEquals("/usr/local/bin/spotik-fetcher", cfg.fetcherPath)
-        assertEquals(java.nio.file.Paths.get(System.getProperty("user.home"), "state/spotik"), cfg.stateDir)
+        assertEquals("/usr/local/bin/ponify-fetcher", cfg.fetcherPath)
+        assertEquals(java.nio.file.Paths.get(System.getProperty("user.home"), "state/ponify"), cfg.stateDir)
 
         assertFailsWith<ConfigException> { SpotikConfigLoader.resolve(SpotikConfigFile(), null) }
         assertFailsWith<ConfigException> { SpotikConfigLoader.resolve(SpotikConfigFile(serverUrl = "http://example.com", deviceId = "d"), null) }
@@ -225,16 +235,16 @@ class CliL3Test {
         val dry = SpotikSyncCli.execute(options(fGood, dryRun = true), { logs3 += it })
         assertEquals(0, dry.exitCode, logs3.toString())
         assertTrue(logs3.any { "dry_run" in it }, logs3.toString())
-        assertTrue(logs3.all { it.startsWith("[Spotik]") })
+        assertTrue(logs3.all { it.startsWith("[Ponify]") })
         assertTrue(logs3.none { "super-secret-token-value" in it })
         SqliteSpotikStore(fGood.db).use { store ->
             assertEquals(0, store.pendingOutboxCount(), "dry-run must not enqueue outbox")
             assertTrue(store.loadLocalTracks().isEmpty())
         }
-        assertFalse(Files.exists(fGood.lib.resolve(".spotik/playlists/liked_newest.m3u8")))
+        assertFalse(Files.exists(fGood.lib.resolve(".ponify/playlists/liked_newest.m3u8")))
         val logText = Files.readString(fGood.stateDir.resolve("app.log"))
         assertFalse("super-secret-token-value" in logText)
-        assertTrue("[Spotik]" in logText)
+        assertTrue("[Ponify]" in logText)
 
         // Invalid CLI args are config errors (2).
         assertEquals(2, SpotikSyncCli.execute(SpotikSyncCli.parse(arrayOf("--config", "/definitely/missing.json")), { }).exitCode)
@@ -271,6 +281,8 @@ class CliL3Test {
             assertTrue("add" in addSet)
             assertNotNull(first.report)
             assertTrue(first.report!!.firstSync)
+            assertEquals(Hlc.format(server.lastTime), first.report!!.serverTime.time, "report must carry the actual /v1/time handshake value")
+            assertEquals(1, first.report!!.pulledOps, "report must carry the actual pulled ops count")
             val trackId = "trk_CLI123456789"
             SqliteSpotikStore(f.db).use { store ->
                 assertEquals(1, store.loadTracks().size)
@@ -278,9 +290,9 @@ class CliL3Test {
                 assertFalse(store.loadTracks().single().deleted)
                 assertEquals(0, store.pendingOutboxCount())
                 assertEquals(1, store.loadLocalTracks().size)
-                assertTrue(Files.isRegularFile(f.lib.resolve(".spotik/playlists/liked_newest.m3u8")))
-                assertTrue(Files.isRegularFile(f.lib.resolve(".spotik/playlists/liked_oldest.m3u8")))
-                assertTrue(Files.isRegularFile(f.lib.resolve(".spotik/playlists/top_2026.m3u8")))
+                assertTrue(Files.isRegularFile(f.lib.resolve(".ponify/playlists/liked_newest.m3u8")))
+                assertTrue(Files.isRegularFile(f.lib.resolve(".ponify/playlists/liked_oldest.m3u8")))
+                assertTrue(Files.isRegularFile(f.lib.resolve(".ponify/playlists/top_2026.m3u8")))
                 val wanted = SpotikJson.parseToJsonElement(Files.readString(f.playlists.resolve("wanted.json"))).jsonObject
                 assertEquals(0, wanted["count"]!!.jsonPrimitive.content.toInt())
             }
@@ -291,6 +303,8 @@ class CliL3Test {
             val second = SpotikSyncCli.execute(options(f), { logs += it })
             assertEquals(0, second.exitCode, logs.joinToString("\n"))
             assertEquals(1, server.ops.size)
+            assertEquals(0, second.report!!.pulledOps)
+            assertEquals(Hlc.format(server.lastTime), second.report!!.serverTime.time)
 
             // Remove file: first scan marks missing (no delete yet), second scan deletes after grace=2 scans.
             Files.delete(song)
@@ -390,4 +404,120 @@ class CliL3Test {
         }
         assertTrue(elapsed < 15_000, "offline retry backoff took too long: $elapsed ms")
     }
+
+    @Test
+    fun lostPostResponseDoesNotCoalesceNewPayloadUnderDeliveredOpId() {
+        FakeSpotikServer().use { server ->
+            val f = fixture(server.url)
+            val song = TestAudio.flac(
+                f.lib.resolve("Artist/Album/Lost.flac"), isrc = "LOST12345678",
+                title = "Before", artist = "Artist", album = "Album", durationMs = 2000,
+            )
+            server.dropPostResponse = true
+            val logs = ArrayList<String>()
+            val first = SpotikSyncCli.execute(options(f), { logs += it })
+            assertEquals(3, first.exitCode, "lost POST reply must keep outbox offline: ${logs.joinToString("\n")}")
+            assertEquals(1, server.ops.size, "server accepted the first POST before the reply was lost")
+            val oldOpId: String
+            SqliteSpotikStore(f.db).use { store ->
+                val pending = store.pendingOutbox().single()
+                oldOpId = pending.opId
+                assertTrue(pending.attempts > 0, "the lost POST attempt must be recorded on the outbox row")
+                assertEquals("Before", pending.payload["add"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+            }
+            // Reply works again; the local file changes before the next scan.
+            server.dropPostResponse = false
+            TestAudio.flac(
+                song, isrc = "LOST12345678", title = "After", artist = "Artist",
+                album = "Album", durationMs = 3500,
+            )
+            Files.setLastModifiedTime(song, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5000))
+            val second = SpotikSyncCli.execute(options(f), { logs += it })
+            assertEquals(0, second.exitCode, logs.joinToString("\n"))
+            assertEquals(2, server.ops.size, "old duplicate + new payload under a new op_id")
+            val oldServerOp = server.ops.first { it.opId == oldOpId }
+            assertEquals("Before", (oldServerOp.set["add"] as JsonObject)["title"]!!.jsonPrimitive.content)
+            val newServerOp = server.ops.single { it.opId != oldOpId }
+            assertEquals("After", (newServerOp.set["add"] as JsonObject)["title"]!!.jsonPrimitive.content)
+            SqliteSpotikStore(f.db).use { store ->
+                assertEquals(0, store.pendingOutboxCount())
+                val all = store.allOutbox()
+                assertEquals(2, all.size)
+                val oldRow = all.single { it.opId == oldOpId }
+                assertEquals("Before", oldRow.payload["add"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+                assertTrue(oldRow.attempts > 0)
+                assertTrue(all.all { it.state == "acked" })
+                assertEquals("After", store.loadTracks().single().title)
+            }
+        }
+    }
+
+    @Test
+    fun runtimeLastErrorIsRedactedAndLegacyPathRequiresExplicitFlag() {
+        val root = Files.createTempDirectory("spotik-redact")
+        val marker = "SYNTHETIC_SECRET_MARKER_12345"
+        SpotikLog.registerSecret(marker)
+        val config = SpotikConfig(
+            serverUrl = "http://127.0.0.1:1",
+            deviceId = "linux-a",
+            libraryRoot = root.resolve("lib"),
+            tokenFile = root.resolve("token"),
+            autoDownload = false,
+            fetcherPath = null,
+            stateDir = root.resolve("state"),
+            intervalSeconds = null,
+            configPath = null,
+        )
+        val paths = RuntimePaths(
+            database = root.resolve("data/ponify/ponify.sqlite"),
+            trashDir = root.resolve("data/ponify/trash"),
+            playlistsDir = root.resolve("data/ponify/playlists"),
+            stateDir = root.resolve("state"),
+            lockFile = root.resolve("state/sync.lock"),
+            logFile = root.resolve("state/app.log"),
+        )
+        val runner = SpotikSyncRunner(config, paths, "tok", log = {})
+        val redacted = runner.safeStoreError("pull_failed: Bearer $marker $marker")
+        assertFalse(marker in redacted, redacted)
+        assertTrue("<скрыто>" in redacted, redacted)
+        assertTrue(redacted.length <= 500)
+        // Even an unregistered bearer-shaped token is masked.
+        val other = runner.safeStoreError("offline: Bearer abcdef123456.xyz")
+        assertFalse("abcdef123456" in other, other)
+        // The same redaction is applied before writing sync_state.last_error.
+        SqliteSpotikStore(root.resolve("db.sqlite")).use { store ->
+            runner.recordError(store, "pull_failed: Bearer $marker leak=$marker")
+            val stored = store.getMeta("last_error").orEmpty()
+            assertFalse(marker in stored, stored)
+            assertTrue("<скрыто>" in stored, stored)
+            assertTrue(stored.length <= 500)
+        }
+
+        // Legacy in-memory flags without the explicit opt-in go through production config parsing
+        // and fail as a config error instead of silently using the in-memory spike.
+        val legacyArgs = arrayOf("--base-url", "http://127.0.0.1:1", "--device-id", "dev")
+        val parsed = SpotikSyncCli.parse(legacyArgs)
+        assertFalse(parsed.legacyInMemory)
+        val logs = ArrayList<String>()
+        assertEquals(2, SpotikSyncCli.execute(parsed, { logs += it }).exitCode, logs.toString())
+        assertTrue(SpotikSyncCli.parse(legacyArgs + "--legacy-in-memory").legacyInMemory)
+        assertFailsWith<IllegalArgumentException> { SpotikSyncCli.parse(arrayOf("--legacy-in-memory=true")) }
+
+        // Legacy path validates base URL before logging: userinfo/password must never reach the log.
+        val f = fixture("https://example.com")
+        val secretMarker = "legacy-userinfo-secret-marker"
+        val leakLogs = ArrayList<String>()
+        val leakOptions = SpotikSyncCli.Options(
+            baseUrl = "http://user:$secretMarker@example.com:8080",
+            deviceId = "dev",
+            tokenFile = f.tokenFile,
+            legacyInMemory = true,
+        )
+        val leakOut = SpotikSyncCli.execute(leakOptions, { leakLogs += it })
+        assertEquals(2, leakOut.exitCode, leakLogs.toString())
+        assertTrue(leakLogs.none { secretMarker in it || "user:" in it || "example.com:8080" in it }, leakLogs.toString())
+        assertFalse(leakLogs.any { "start device=" in it }, "URL must be validated before start log: $leakLogs")
+        assertTrue(leakLogs.any { "config_error" in it }, leakLogs.toString())
+    }
+
 }

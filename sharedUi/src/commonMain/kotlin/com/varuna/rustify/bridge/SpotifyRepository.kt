@@ -574,7 +574,7 @@ class SpotifyRepository(platform: AppPlatform, scanner: LocalMusicScanner) : Loc
             // disk, synchronously, inside the JNI call. This is a repository constructed from a
             // composable, so until 3.1 that file read happened on the main thread on every launch.
             NativeEngine.initSpotifyCacheDir(cacheDirPath)
-            // Spotik mode hides Spotify integration: no hash warmup / scrape at startup.
+            // Ponify mode hides Spotify integration: no hash warmup / scrape at startup.
             if (!SpotikMode.ENABLED) {
                 // After it: with the hashes on disk read, it only checks that they are still the current ones.
                 launch {

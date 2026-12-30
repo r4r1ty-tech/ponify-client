@@ -155,8 +155,8 @@ fn run(
 ) {
     let config = PlatformConfig {
         display_name: &name,
-        // MPRIS bus name: org.mpris.MediaPlayer2.fun.r4r1ty.spotik.
-        dbus_name: "fun.r4r1ty.spotik",
+        // MPRIS bus name: org.mpris.MediaPlayer2.fun.r4r1ty.ponify.
+        dbus_name: "fun.r4r1ty.ponify",
         hwnd: hwnd.map(|h| h as *mut std::ffi::c_void),
     };
     let mut controls = match MediaControls::new(config) {

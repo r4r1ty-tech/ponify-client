@@ -385,6 +385,7 @@ class OutboxPusher(
         protocol: Int,
         onAcked: suspend (List<String>) -> Unit,
         onQuarantined: suspend (PushOp, String) -> Unit,
+        onAttempt: suspend (List<String>) -> Unit = {},
     ): PushSummary {
         var accepted = 0
         var duplicates = 0
@@ -414,7 +415,7 @@ class OutboxPusher(
                 index += 1
                 continue
             }
-            val outcome = sendBatch(slice, onAcked, onQuarantined)
+            val outcome = sendBatch(slice, onAttempt, onAcked, onQuarantined)
             accepted += outcome.accepted
             duplicates += outcome.duplicates
             batches += outcome.batches
@@ -433,10 +434,12 @@ class OutboxPusher(
 
     private suspend fun sendBatch(
         batch: List<PushOp>,
+        onAttempt: suspend (List<String>) -> Unit,
         onAcked: suspend (List<String>) -> Unit,
         onQuarantined: suspend (PushOp, String) -> Unit,
     ): BatchOutcome {
         try {
+            onAttempt(batch.map { it.opId })
             val response = api.postOps(batch.map { it.toWire() })
             val batchIds = batch.map { it.opId }.toSet()
             val acked = (response.accepted + response.duplicates).filter { it in batchIds }.distinct()
@@ -465,8 +468,8 @@ class OutboxPusher(
                     return BatchOutcome(0, 0, 0, listOf(batch[0] to reason.take(400)))
                 }
                 val mid = batch.size / 2
-                val left = sendBatch(batch.subList(0, mid), onAcked, onQuarantined)
-                val right = sendBatch(batch.subList(mid, batch.size), onAcked, onQuarantined)
+                val left = sendBatch(batch.subList(0, mid), onAttempt, onAcked, onQuarantined)
+                val right = sendBatch(batch.subList(mid, batch.size), onAttempt, onAcked, onQuarantined)
                 return BatchOutcome(
                     accepted = left.accepted + right.accepted,
                     duplicates = left.duplicates + right.duplicates,

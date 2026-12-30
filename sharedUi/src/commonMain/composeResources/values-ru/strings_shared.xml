@@ -22,14 +22,14 @@
     <!-- The desktop's window, tray, links and update check (DesktopSettingsSections, DesktopTray, DesktopLinks). -->
     <string name="desktop_window_section">Окно</string>
     <string name="desktop_close_to_tray">Продолжать играть, когда окно закрыто</string>
-    <string name="desktop_close_to_tray_desc">Spotik Linux остаётся в области уведомлений; пункт «Выход» в его меню закрывает программу.</string>
-    <string name="desktop_close_to_tray_unavailable">На этом рабочем столе нет области уведомлений, поэтому закрытие окна завершает Spotik Linux.</string>
-    <string name="desktop_logs_desc">Что Spotik Linux записал с момента запуска; хранится в памяти, пока он не закроется.</string>
+    <string name="desktop_close_to_tray_desc">Ponify остаётся в области уведомлений; пункт «Выход» в его меню закрывает программу.</string>
+    <string name="desktop_close_to_tray_unavailable">На этом рабочем столе нет области уведомлений, поэтому закрытие окна завершает Ponify.</string>
+    <string name="desktop_logs_desc">Что Ponify записал с момента запуска; хранится в памяти, пока он не закроется.</string>
     <string name="desktop_update_package">Для этого компьютера: %1$s</string>
     <string name="desktop_update_ready">Сохранено и проверено: %1$s</string>
     <string name="desktop_update_open_folder">Открыть папку</string>
-    <string name="desktop_link_not_understood">Spotik Linux не может открыть эту ссылку</string>
-    <string name="tray_show">Показать Spotik Linux</string>
+    <string name="desktop_link_not_understood">Ponify не может открыть эту ссылку</string>
+    <string name="tray_show">Показать Ponify</string>
     <string name="tray_quit">Выход</string>
     <!-- The DJ's voice on a computer with no speech command (desktop). -->
     <string name="settings_dj_voice_none">На этом компьютере не найден голосовой движок, поэтому диджей молчит. В Linux установите speech-dispatcher (spd-say) или espeak-ng.</string>
@@ -359,11 +359,11 @@ Ctrl + ↑ ↓: громкость</string>
     <string name="settings_look">Вид и язык</string>
     <string name="settings_look_sum">Цвет, фон, подсветка</string>
     <string name="settings_playback">Воспроизведение</string>
-    <string name="settings_playback_sum">Переходы, пропуски, очередь, наушники</string>
-    <string name="settings_sound_sum">Громкость, эквалайзер, наушники</string>
+    <string name="settings_playback_sum">Переходы, пропуски, очередь</string>
+    <string name="settings_sound_sum">Громкость, эквалайзер, стерео</string>
     <string name="settings_dj_sum">Как он выбирает, его голос</string>
     <string name="settings_sources">Источники музыки</string>
-    <string name="settings_sources_sum">Откуда берутся песни и тексты</string>
+    <string name="settings_sources_sum">Локальная музыка и папки</string>
     <string name="settings_storage_cat">Загрузки и память</string>
     <string name="settings_storage_sum">Папки, музыка офлайн, кэш</string>
     <string name="settings_accounts">Аккаунты</string>
@@ -372,7 +372,7 @@ Ctrl + ↑ ↓: громкость</string>
     <string name="settings_devices_sum">Управление, трансляция, Jam</string>
     <string name="settings_backup">Копии и данные</string>
     <string name="settings_backup_sum">Google Диск, экспорт, импорт</string>
-    <string name="settings_advanced_sum">Обновления, инструменты, диагностика</string>
+    <string name="settings_advanced_sum">Диагностика и журналы</string>
     <string name="settings_search">Поиск по настройкам</string>
     <string name="settings_search_none">Такой настройки нет</string>
     <string name="settings_between_songs">Между песнями</string>

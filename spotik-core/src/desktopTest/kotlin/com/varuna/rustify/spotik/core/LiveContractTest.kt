@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Live contract tests against a local `spotik-syncd`. Skipped unless the SPIKE test environment
+ * Live contract tests against a local `ponify-syncd`. Skipped unless the SPIKE test environment
  * variables are set (see `artifacts/linux-spike-<timestamp>/report.md` for the exact commands).
  */
 class LiveContractTest {
@@ -37,10 +37,10 @@ class LiveContractTest {
 
     @Test
     fun liveContractAgainstLocalSyncd() {
-        val url = env("SPOTIK_TEST_URL")
-        val tokenFile = env("SPOTIK_TEST_TOKEN_FILE")
-        val tokenFileB = env("SPOTIK_TEST_TOKEN_FILE_B")
-        assumeTrue("SPOTIK_TEST_URL / SPOTIK_TEST_TOKEN_FILE not set", url != null && tokenFile != null)
+        val url = env("PONIFY_TEST_URL")
+        val tokenFile = env("PONIFY_TEST_TOKEN_FILE")
+        val tokenFileB = env("PONIFY_TEST_TOKEN_FILE_B")
+        assumeTrue("PONIFY_TEST_URL / PONIFY_TEST_TOKEN_FILE not set", url != null && tokenFile != null)
 
         val tokenA = readToken(tokenFile!!)
         val tokenB = tokenFileB?.let(::readToken)
@@ -264,9 +264,9 @@ class LiveContractTest {
 
     @Test
     fun liveRateLimit429AndRetryAfter() {
-        val url429 = env("SPOTIK_TEST_URL_429")
-        val tokenFile429 = env("SPOTIK_TEST_TOKEN_FILE_429")
-        assumeTrue("SPOTIK_TEST_URL_429 / SPOTIK_TEST_TOKEN_FILE_429 not set", url429 != null && tokenFile429 != null)
+        val url429 = env("PONIFY_TEST_URL_429")
+        val tokenFile429 = env("PONIFY_TEST_TOKEN_FILE_429")
+        assumeTrue("PONIFY_TEST_URL_429 / PONIFY_TEST_TOKEN_FILE_429 not set", url429 != null && tokenFile429 != null)
         val token = readToken(tokenFile429!!)
         val client = newHttp()
         try {
@@ -316,9 +316,9 @@ class LiveContractTest {
 
     @Test
     fun headlessCliRunsAndNeverLogsToken() {
-        val url = env("SPOTIK_TEST_URL")
-        val tokenFile = env("SPOTIK_TEST_TOKEN_FILE")
-        assumeTrue("SPOTIK_TEST_URL / SPOTIK_TEST_TOKEN_FILE not set", url != null && tokenFile != null)
+        val url = env("PONIFY_TEST_URL")
+        val tokenFile = env("PONIFY_TEST_TOKEN_FILE")
+        assumeTrue("PONIFY_TEST_URL / PONIFY_TEST_TOKEN_FILE not set", url != null && tokenFile != null)
         val token = readToken(tokenFile!!)
         val logs = mutableListOf<String>()
         val stateOut = Files.createTempFile("spotik-state", ".json")
@@ -329,12 +329,13 @@ class LiveContractTest {
                 deviceId = "linux-spike",
                 tokenFile = Paths.get(tokenFile),
                 stateOut = stateOut,
+                legacyInMemory = true,
             ),
             log = { logs += it },
         )
         assertTrue(report.firstSync)
         assertTrue(logs.isNotEmpty())
-        assertTrue(logs.all { it.startsWith("[Spotik]") }, "logs must carry the Spotik tag: $logs")
+        assertTrue(logs.all { it.startsWith("[Ponify]") }, "logs must carry the Ponify tag: $logs")
         assertTrue(logs.none { token in it }, "token leaked into logs")
         assertTrue(Files.exists(stateOut))
         val saved = Files.readString(stateOut)
