@@ -166,6 +166,13 @@
     <string name="ponify_preset_rose">Rose</string>
     <string name="ponify_preset_lavender">Lavender</string>
     <string name="ponify_preset_graphite">Graphite</string>
+    <string name="ponify_preset_emerald_mint">Emerald Mint</string>
+    <string name="ponify_preset_warm_vinyl">Warm Vinyl</string>
+    <string name="ponify_preset_midnight_sapphire">Midnight Sapphire</string>
+    <string name="ponify_preset_ruby_velvet">Ruby Velvet</string>
+    <string name="ponify_preset_monochrome_slate">Monochrome Slate</string>
+    <string name="ponify_dynamic_cover_theme">Dynamic theme from cover</string>
+    <string name="ponify_dynamic_cover_theme_desc">Adapt palette colours to the playing track's album cover</string>
     <string name="ponify_pending_ops">Pending ops</string>
     <string name="ponify_wanted">Wanted</string>
     <string name="ponify_bridge_unavailable">Sync is unavailable on this platform</string>

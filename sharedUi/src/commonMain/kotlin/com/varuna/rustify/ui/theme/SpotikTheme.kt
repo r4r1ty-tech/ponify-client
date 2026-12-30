@@ -1,5 +1,7 @@
 package com.varuna.rustify.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -228,6 +230,74 @@ fun spotikTypography(
     )
 }
 
+private data class ToneSpec(
+    val primaryChroma: Double,
+    val secondaryChroma: Double,
+    val tertiaryChroma: Double,
+    val tertiaryHueShift: Double,
+    val neutralChroma: Double,
+    val neutralVariantChroma: Double,
+)
+
+private fun presetToneSpec(seed: Color, seedChroma: Double): ToneSpec = when (seed.value) {
+    // Изумрудная мята (Emerald Mint)
+    Color(0xFF18A97C).value -> ToneSpec(
+        primaryChroma = 0.13,
+        secondaryChroma = 0.06,
+        tertiaryChroma = 0.10,
+        tertiaryHueShift = 0.52,
+        neutralChroma = 0.011,
+        neutralVariantChroma = 0.022,
+    )
+    // Тёплый винил / Янтарь (Warm Vinyl / Amber)
+    Color(0xFFD8842B).value -> ToneSpec(
+        primaryChroma = 0.13,
+        secondaryChroma = 0.065,
+        tertiaryChroma = 0.105,
+        tertiaryHueShift = -0.58,
+        neutralChroma = 0.013,
+        neutralVariantChroma = 0.025,
+    )
+    // Полуночный сапфир (Midnight Sapphire)
+    Color(0xFF3A6BD4).value -> ToneSpec(
+        primaryChroma = 0.14,
+        secondaryChroma = 0.065,
+        tertiaryChroma = 0.11,
+        tertiaryHueShift = 0.62,
+        neutralChroma = 0.012,
+        neutralVariantChroma = 0.024,
+    )
+    // Рубиновый вельвет (Ruby Velvet)
+    Color(0xFFC63D5D).value -> ToneSpec(
+        primaryChroma = 0.14,
+        secondaryChroma = 0.065,
+        tertiaryChroma = 0.105,
+        tertiaryHueShift = -0.62,
+        neutralChroma = 0.011,
+        neutralVariantChroma = 0.022,
+    )
+    // Студийный графит (Monochrome Slate)
+    Color(0xFF6E7681).value -> ToneSpec(
+        primaryChroma = 0.028,
+        secondaryChroma = 0.018,
+        tertiaryChroma = 0.032,
+        tertiaryHueShift = 0.45,
+        neutralChroma = 0.008,
+        neutralVariantChroma = 0.015,
+    )
+    else -> {
+        val c = if (seedChroma < 0.04) 0.035 else seedChroma.coerceIn(0.10, 0.21)
+        ToneSpec(
+            primaryChroma = c * 0.78,
+            secondaryChroma = c * 0.38,
+            tertiaryChroma = c * 0.56,
+            tertiaryHueShift = 0.85,
+            neutralChroma = (c * 0.065).coerceAtLeast(0.008),
+            neutralVariantChroma = (c * 0.13).coerceAtLeast(0.014),
+        )
+    }
+}
+
 /**
  * OKLCH-based tonal M3 color scheme. All text/role pairs meet WCAG AA (≥ 4.5:1), outline/surface
  * ≥ 3:1; AMOLED keeps background/surface/surfaceContainerLowest pure black. Covered by
@@ -236,13 +306,13 @@ fun spotikTypography(
 private fun oklchColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): ColorScheme {
     val seedLch = srgbToOklch(seed.red, seed.green, seed.blue)
     val h = seedLch.h
-    val c = seedLch.c.coerceAtLeast(0.12)
-    fun primary(t: Int) = oklch(t, c * 0.75, h)
-    fun secondary(t: Int) = oklch(t, c * 0.35, h)
-    fun tertiary(t: Int) = oklch(t, c * 0.55, h + 1.05)
-    fun neutral(t: Int) = oklch(t, c * 0.06, h)
-    fun neutralVariant(t: Int) = oklch(t, c * 0.12, h)
-    fun error(t: Int) = oklch(t, 0.55, 0.45)
+    val spec = presetToneSpec(seed, seedLch.c)
+    fun primary(t: Int) = oklch(t, spec.primaryChroma, h)
+    fun secondary(t: Int) = oklch(t, spec.secondaryChroma, h)
+    fun tertiary(t: Int) = oklch(t, spec.tertiaryChroma, h + spec.tertiaryHueShift)
+    fun neutral(t: Int) = oklch(t, spec.neutralChroma, h)
+    fun neutralVariant(t: Int) = oklch(t, spec.neutralVariantChroma, h)
+    fun error(t: Int) = oklch(t, 0.19, 0.45)
 
     return if (dark) {
         val surface = if (amoled) Color.Black else neutral(6)
@@ -353,6 +423,53 @@ fun spotikColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): Colo
     return if (amoled) withFixed.withAmoledSurfaces() else withFixed
 }
 
+@Composable
+private fun animateColorScheme(
+    target: ColorScheme,
+    spec: FiniteAnimationSpec<Color>,
+): ColorScheme {
+    @Composable
+    fun anim(c: Color): Color = animateColorAsState(targetValue = c, animationSpec = spec, label = "themeColor").value
+
+    return target.copy(
+        primary = anim(target.primary),
+        onPrimary = anim(target.onPrimary),
+        primaryContainer = anim(target.primaryContainer),
+        onPrimaryContainer = anim(target.onPrimaryContainer),
+        inversePrimary = anim(target.inversePrimary),
+        secondary = anim(target.secondary),
+        onSecondary = anim(target.onSecondary),
+        secondaryContainer = anim(target.secondaryContainer),
+        onSecondaryContainer = anim(target.onSecondaryContainer),
+        tertiary = anim(target.tertiary),
+        onTertiary = anim(target.onTertiary),
+        tertiaryContainer = anim(target.tertiaryContainer),
+        onTertiaryContainer = anim(target.onTertiaryContainer),
+        background = anim(target.background),
+        onBackground = anim(target.onBackground),
+        surface = anim(target.surface),
+        onSurface = anim(target.onSurface),
+        surfaceVariant = anim(target.surfaceVariant),
+        onSurfaceVariant = anim(target.onSurfaceVariant),
+        surfaceTint = anim(target.surfaceTint),
+        inverseSurface = anim(target.inverseSurface),
+        inverseOnSurface = anim(target.inverseOnSurface),
+        error = anim(target.error),
+        onError = anim(target.onError),
+        errorContainer = anim(target.errorContainer),
+        onErrorContainer = anim(target.onErrorContainer),
+        outline = anim(target.outline),
+        outlineVariant = anim(target.outlineVariant),
+        surfaceBright = anim(target.surfaceBright),
+        surfaceContainer = anim(target.surfaceContainer),
+        surfaceContainerHigh = anim(target.surfaceContainerHigh),
+        surfaceContainerHighest = anim(target.surfaceContainerHighest),
+        surfaceContainerLow = anim(target.surfaceContainerLow),
+        surfaceContainerLowest = anim(target.surfaceContainerLowest),
+        surfaceDim = anim(target.surfaceDim),
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SpotikTheme(
@@ -362,7 +479,9 @@ fun SpotikTheme(
     scheme: ColorScheme? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = scheme ?: remember(seed, darkTheme, amoled) { spotikColorScheme(seed, darkTheme, amoled) }
+    val targetColors = scheme ?: remember(seed, darkTheme, amoled) { spotikColorScheme(seed, darkTheme, amoled) }
+    val motionScheme = remember { MotionScheme.expressive() }
+    val colors = animateColorScheme(targetColors, motionScheme.defaultEffectsSpec())
     SideEffect { SpotikPalette.current = colors }
     val family = spotikFontFamily(opsz = 16f)
     val displayFamily = spotikFontFamily(opsz = 36f)
@@ -381,7 +500,7 @@ fun SpotikTheme(
     }
     MaterialExpressiveTheme(
         colorScheme = colors,
-        motionScheme = MotionScheme.expressive(),
+        motionScheme = motionScheme,
         shapes = SpotikTokens.Shapes,
         typography = typography,
     ) {

@@ -31,16 +31,13 @@ object Look {
         DARK("dark", "Тёмная"),
     }
 
-    /** Named PixelPlayer preset seeds in UI order (Russian names). */
+    /** Named M3E preset seeds in UI order (Russian names). */
     val PRESETS: List<Pair<String, Color>> = listOf(
-        "Океан" to Color(0xFF1565C0),
-        "Мята" to Color(0xFF00A88A),
-        "Лес" to Color(0xFF2E7D32),
-        "Янтарный" to Color(0xFFF2A900),
-        "Закат" to Color(0xFFE8590C),
-        "Роза" to Color(0xFFD81B60),
-        "Лаванда" to Color(0xFF7E57C2),
-        "Графит" to Color(0xFF6B6E73),
+        "Изумрудная мята" to Color(0xFF18A97C),
+        "Тёплый винил" to Color(0xFFD8842B),
+        "Полуночный сапфир" to Color(0xFF3A6BD4),
+        "Рубиновый вельвет" to Color(0xFFC63D5D),
+        "Студийный графит" to Color(0xFF6E7681),
     )
 
     /** Palette tiles: default #6C4FF5 first, then Pixel preset seeds (legacy green last). */
@@ -54,6 +51,7 @@ object Look {
     private const val KEY_BLACK = "look_black"
     private const val KEY_DARK = "look_dark"
     private const val KEY_MODE = "look_theme_mode"
+    const val KEY_DYNAMIC_COVER = "ponify_dynamic_cover_theme"
 
     var accent by mutableStateOf(DEFAULT)
         private set
@@ -70,6 +68,15 @@ object Look {
     /** Accent parsed from `~/.config/ponify/matugen.properties`, when the desktop found one. */
     var matugen by mutableStateOf<Color?>(null)
         private set
+    /** Whether the dynamic album-cover theme is enabled. */
+    var dynamicCoverTheme by mutableStateOf(false)
+        private set
+    /** Extracted dominant colour of the currently playing track's cover, or null. */
+    var dynamicCoverColor by mutableStateOf<Color?>(null)
+        private set
+    /** Active seed colour: cover colour when dynamic cover theme is on and available, else [accent]. */
+    val effectiveAccent: Color
+        get() = if (dynamicCoverTheme) (dynamicCoverColor ?: accent) else accent
 
     private fun resolveDark(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
         ThemeMode.SYSTEM -> systemDark
@@ -88,6 +95,8 @@ object Look {
         mode = migrated
         dark = resolveDark(mode, systemDark)
         this.matugen = matugen
+        dynamicCoverTheme = prefs.getBoolean(KEY_DYNAMIC_COVER, false)
+        if (!dynamicCoverTheme) dynamicCoverColor = null
         accent = colourOf(choice, system, matugen) ?: DEFAULT
     }
 
@@ -106,6 +115,16 @@ object Look {
     fun setBlack(prefs: KeyValueStore, on: Boolean) {
         prefs.putBoolean(KEY_BLACK, on)
         black = on
+    }
+
+    fun setDynamicCoverTheme(prefs: KeyValueStore, enabled: Boolean) {
+        prefs.putBoolean(KEY_DYNAMIC_COVER, enabled)
+        dynamicCoverTheme = enabled
+        if (!enabled) dynamicCoverColor = null
+    }
+
+    fun updateDynamicCoverColor(color: Color?) {
+        dynamicCoverColor = color
     }
 
     /** Legacy helper: switches between dark and light explicitly. */

@@ -19,7 +19,7 @@ fun RustifyTheme(
     remember(prefs, system, matugen, systemDark) { Look.load(prefs, system, matugen, systemDark) }
     // Snapshot state: Appearance switches recompose the whole scheme live (light/dark/AMOLED,
     // seed preset / cover / matugen / system accent).
-    val accent = Look.accent
+    val accent = Look.effectiveAccent
     val dark = Look.dark
     val black = Look.black
     SpotikTheme(darkTheme = dark || black, seed = accent, amoled = black, content = content)

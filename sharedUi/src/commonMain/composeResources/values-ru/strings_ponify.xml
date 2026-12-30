@@ -166,6 +166,13 @@
     <string name="ponify_preset_rose">Роза</string>
     <string name="ponify_preset_lavender">Лаванда</string>
     <string name="ponify_preset_graphite">Графит</string>
+    <string name="ponify_preset_emerald_mint">Изумрудная мята</string>
+    <string name="ponify_preset_warm_vinyl">Тёплый винил</string>
+    <string name="ponify_preset_midnight_sapphire">Полуночный сапфир</string>
+    <string name="ponify_preset_ruby_velvet">Рубиновый вельвет</string>
+    <string name="ponify_preset_monochrome_slate">Студийный графит</string>
+    <string name="ponify_dynamic_cover_theme">Динамическая тема из обложки</string>
+    <string name="ponify_dynamic_cover_theme_desc">Подстраивать палитру под обложку текущего трека</string>
     <string name="ponify_pending_ops">Ожидающие операции</string>
     <string name="ponify_wanted">Ожидают загрузки</string>
     <string name="ponify_bridge_unavailable">Синхронизация недоступна на этой платформе</string>

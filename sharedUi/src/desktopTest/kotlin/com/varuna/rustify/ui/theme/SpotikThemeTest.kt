@@ -84,7 +84,19 @@ class SpotikThemeTest {
             Color(0xFF123456), Color(0xFFE91E63), Color(0xFF00AA88),
         )).distinct()
         assertTrue(SpotikTokens.Seed == Color(0xFF6C4FF5) && Look.DEFAULT == Color(0xFF6C4FF5), "Pixel default seed #6C4FF5")
-        assertTrue(Color(0xFF1565C0) in seeds && Color(0xFF6B6E73) in seeds, "Pixel presets must be covered")
+        assertEquals(5, Look.PRESETS.size, "5 new M3E presets")
+        assertEquals(6, Look.COLOURS.size, "1 default + 5 M3E presets")
+        assertTrue(
+            listOf(
+                Color(0xFF6C4FF5),
+                Color(0xFF18A97C),
+                Color(0xFFD8842B),
+                Color(0xFF3A6BD4),
+                Color(0xFFC63D5D),
+                Color(0xFF6E7681),
+            ).all { it in seeds },
+            "All 6 M3E presets must be covered",
+        )
         for (seed in seeds) {
             for (dark in listOf(false, true)) {
                 val s = spotikColorScheme(seed, dark, amoled = false)
@@ -111,6 +123,10 @@ class SpotikThemeTest {
             assertEquals(Color.Black, amoled.surface)
             assertEquals(Color.Black, amoled.surfaceContainerLowest)
             assertEquals(Color.Black, amoled.surfaceDim)
+            assertEquals(Color(0xFF0A0A0E), amoled.surfaceContainerLow)
+            assertEquals(Color(0xFF121218), amoled.surfaceContainer)
+            assertEquals(Color(0xFF1A1A22), amoled.surfaceContainerHigh)
+            assertEquals(Color(0xFF24242E), amoled.surfaceContainerHighest)
             for ((name, pair) in schemePairs(amoled)) {
                 val (fg, bg) = pair
                 assertPair("amoled seed=${seed.value.toString(16)} $name", fg, bg, contrast(fg, bg), 4.5)
@@ -237,11 +253,11 @@ class SpotikThemeTest {
         assertEquals(Color(0xFF613B4C), amoled.tertiaryContainer, "amoled.tertiaryContainer")
         assertEquals(Color(0xFFFFD8E7), amoled.onTertiaryContainer, "amoled.onTertiaryContainer")
         assertEquals(Color(0xFF000000), amoled.background, "amoled.background")
-        assertEquals(Color(0xFFE5E1E9), amoled.onBackground, "amoled.onBackground")
+        assertEquals(Color(0xFFF2F2F7), amoled.onBackground, "amoled.onBackground")
         assertEquals(Color(0xFF000000), amoled.surface, "amoled.surface")
-        assertEquals(Color(0xFFE5E1E9), amoled.onSurface, "amoled.onSurface")
-        assertEquals(Color(0xFF242424), amoled.surfaceVariant, "amoled.surfaceVariant")
-        assertEquals(Color(0xFFC9C5D0), amoled.onSurfaceVariant, "amoled.onSurfaceVariant")
+        assertEquals(Color(0xFFF2F2F7), amoled.onSurface, "amoled.onSurface")
+        assertEquals(Color(0xFF1E1E28), amoled.surfaceVariant, "amoled.surfaceVariant")
+        assertEquals(Color(0xFFC4C4D0), amoled.onSurfaceVariant, "amoled.onSurfaceVariant")
         assertEquals(Color(0xFFC8BFFF), amoled.surfaceTint, "amoled.surfaceTint")
         assertEquals(Color(0xFFE5E1E9), amoled.inverseSurface, "amoled.inverseSurface")
         assertEquals(Color(0xFF312F36), amoled.inverseOnSurface, "amoled.inverseOnSurface")
@@ -249,14 +265,14 @@ class SpotikThemeTest {
         assertEquals(Color(0xFF690005), amoled.onError, "amoled.onError")
         assertEquals(Color(0xFF93000A), amoled.errorContainer, "amoled.errorContainer")
         assertEquals(Color(0xFFFFDAD6), amoled.onErrorContainer, "amoled.onErrorContainer")
-        assertEquals(Color(0xFF938F99), amoled.outline, "amoled.outline")
-        assertEquals(Color(0xFF48454E), amoled.outlineVariant, "amoled.outlineVariant")
+        assertEquals(Color(0xFF8E8E9E), amoled.outline, "amoled.outline")
+        assertEquals(Color(0xFF2C2C38), amoled.outlineVariant, "amoled.outlineVariant")
         assertEquals(Color(0xFF000000), amoled.scrim, "amoled.scrim")
-        assertEquals(Color(0xFF242424), amoled.surfaceBright, "amoled.surfaceBright")
-        assertEquals(Color(0xFF101010), amoled.surfaceContainer, "amoled.surfaceContainer")
-        assertEquals(Color(0xFF181818), amoled.surfaceContainerHigh, "amoled.surfaceContainerHigh")
-        assertEquals(Color(0xFF242424), amoled.surfaceContainerHighest, "amoled.surfaceContainerHighest")
-        assertEquals(Color(0xFF080808), amoled.surfaceContainerLow, "amoled.surfaceContainerLow")
+        assertEquals(Color(0xFF24242E), amoled.surfaceBright, "amoled.surfaceBright")
+        assertEquals(Color(0xFF121218), amoled.surfaceContainer, "amoled.surfaceContainer")
+        assertEquals(Color(0xFF1A1A22), amoled.surfaceContainerHigh, "amoled.surfaceContainerHigh")
+        assertEquals(Color(0xFF24242E), amoled.surfaceContainerHighest, "amoled.surfaceContainerHighest")
+        assertEquals(Color(0xFF0A0A0E), amoled.surfaceContainerLow, "amoled.surfaceContainerLow")
         assertEquals(Color(0xFF000000), amoled.surfaceContainerLowest, "amoled.surfaceContainerLowest")
         assertEquals(Color(0xFF000000), amoled.surfaceDim, "amoled.surfaceDim")
         assertEquals(Color(0xFFE5DEFF), amoled.primaryFixed, "amoled.primaryFixed")
@@ -327,6 +343,75 @@ class SpotikThemeTest {
         Look.fromCover(cover)
         assertEquals(cover, Look.accent)
         Look.load(MemoryPrefs(), null, null)
+    }
+
+    @Test
+    fun dynamicCoverThemeExtractsExpressiveColorAndRespectsPrefsAndAmoled() = kotlinx.coroutines.runBlocking {
+        // Pure greyscale pixels yield null.
+        val greyPixels = IntArray(64) { 0xFF707070.toInt() }
+        assertEquals(null, CoverColorExtractor.extractExpressiveColor(greyPixels))
+
+        // Mixed grey background + expressive teal/emerald region picks the vivid colour.
+        val mixedPixels = IntArray(100) { idx ->
+            if (idx < 60) 0xFF2B2B2B.toInt() else 0xFF1BB88A.toInt()
+        }
+        val extracted = CoverColorExtractor.extractExpressiveColor(mixedPixels)
+        assertNotNull(extracted)
+        assertTrue(extracted.green > extracted.red && extracted.green > 0.5f, "Expected emerald dominant colour, got $extracted")
+
+        // Verify ImageIO file extraction + cache.
+        val tempFile = kotlin.io.path.createTempFile("spotik-cover-test", ".png").toFile()
+        try {
+            val img = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            for (y in 0 until 16) {
+                for (x in 0 until 16) {
+                    img.setRGB(x, y, if (x < 6) 0xFF333333.toInt() else 0xFFD96B27.toInt())
+                }
+            }
+            javax.imageio.ImageIO.write(img, "png", tempFile)
+            CoverColorExtractor.clearCache()
+            val fromFile = CoverColorExtractor.extractFromSource(tempFile.absolutePath)
+            assertNotNull(fromFile)
+            assertTrue(fromFile.red > fromFile.blue, "Expected warm amber/orange from cover PNG, got $fromFile")
+
+            // Build light/dark/AMOLED schemes from extracted colour and verify WCAG + pure black AMOLED.
+            for (dark in listOf(false, true)) {
+                val scheme = spotikColorScheme(fromFile, dark = dark, amoled = false)
+                for ((name, pair) in schemePairs(scheme)) {
+                    assertPair("cover dark=$dark $name", pair.first, pair.second, contrast(pair.first, pair.second), 4.5)
+                }
+            }
+            val amoled = spotikColorScheme(fromFile, dark = true, amoled = true)
+            assertEquals(Color.Black, amoled.surface)
+            assertEquals(Color.Black, amoled.background)
+            assertEquals(Color(0xFF0A0A0E), amoled.surfaceContainerLow)
+            assertEquals(Color(0xFF121218), amoled.surfaceContainer)
+            assertEquals(Color(0xFF1A1A22), amoled.surfaceContainerHigh)
+            assertEquals(Color(0xFF24242E), amoled.surfaceContainerHighest)
+
+            // Verify Look dynamic cover toggle + prefs persistence + fallback to preset.
+            val fake = MemoryPrefs()
+            Look.load(fake, null, null)
+            assertFalse(Look.dynamicCoverTheme)
+            assertEquals(Look.DEFAULT, Look.effectiveAccent)
+
+            Look.setDynamicCoverTheme(fake, true)
+            assertTrue(fake.getBoolean("ponify_dynamic_cover_theme", false))
+            assertTrue(Look.dynamicCoverTheme)
+            Look.updateDynamicCoverColor(fromFile)
+            assertEquals(fromFile, Look.effectiveAccent)
+
+            Look.updateDynamicCoverColor(null)
+            assertEquals(Look.DEFAULT, Look.effectiveAccent)
+
+            Look.setDynamicCoverTheme(fake, false)
+            assertFalse(Look.dynamicCoverTheme)
+            assertEquals(Look.DEFAULT, Look.effectiveAccent)
+        } finally {
+            tempFile.delete()
+            CoverColorExtractor.clearCache()
+            Look.load(MemoryPrefs(), null, null)
+        }
     }
 
     @Test

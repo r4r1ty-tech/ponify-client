@@ -345,6 +345,7 @@ import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.LocalAppServices
 import com.varuna.rustify.ui.ShellHost
 import com.varuna.rustify.ui.isLandscape
+import com.varuna.rustify.ui.theme.CoverColorExtractor
 import com.varuna.rustify.ui.theme.Look
 import com.varuna.rustify.ui.theme.RustifySwitch
 import com.varuna.rustify.ui.theme.SpotikShapeCache
@@ -511,6 +512,24 @@ fun PonifyShell(
     }
     val state = playerStateHolder.value
     val currentTrack = state.currentTrack
+    val currentCoverUrl = remember(currentTrack?.id, currentTrack?.name, currentTrack?.artists, status.tracks) {
+        currentTrack?.let { track ->
+            ponifyCoverUrl(
+                track.effectiveCoverUrl(),
+                ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
+            )
+        }
+    }
+    LaunchedEffect(Look.dynamicCoverTheme, currentTrack?.id, currentCoverUrl) {
+        if (!Look.dynamicCoverTheme || currentTrack == null || currentCoverUrl.isNullOrBlank()) {
+            Look.updateDynamicCoverColor(null)
+        } else {
+            val extracted = CoverColorExtractor.extractFromSource(currentCoverUrl)
+            if (Look.dynamicCoverTheme) {
+                Look.updateDynamicCoverColor(extracted)
+            }
+        }
+    }
     val localTracks = spotifyRepo.localTracks.toList()
     LaunchedEffect(localTracks.size, state.currentTrack?.id) {
         if (ponifyDebugEnv("PONIFY_UI_START") == "nowplaying" && state.currentTrack == null && localTracks.isNotEmpty()) {

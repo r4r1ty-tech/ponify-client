@@ -169,14 +169,13 @@ import com.varuna.rustify.ui.resources.ponify_album_v1_notice
 import com.varuna.rustify.ui.resources.ponify_theme_system
 import com.varuna.rustify.ui.resources.ponify_theme_light
 import com.varuna.rustify.ui.resources.ponify_theme_dark
-import com.varuna.rustify.ui.resources.ponify_preset_ocean
-import com.varuna.rustify.ui.resources.ponify_preset_mint
-import com.varuna.rustify.ui.resources.ponify_preset_forest
-import com.varuna.rustify.ui.resources.ponify_preset_amber
-import com.varuna.rustify.ui.resources.ponify_preset_sunset
-import com.varuna.rustify.ui.resources.ponify_preset_rose
-import com.varuna.rustify.ui.resources.ponify_preset_lavender
-import com.varuna.rustify.ui.resources.ponify_preset_graphite
+import com.varuna.rustify.ui.resources.ponify_preset_emerald_mint
+import com.varuna.rustify.ui.resources.ponify_preset_warm_vinyl
+import com.varuna.rustify.ui.resources.ponify_preset_midnight_sapphire
+import com.varuna.rustify.ui.resources.ponify_preset_ruby_velvet
+import com.varuna.rustify.ui.resources.ponify_preset_monochrome_slate
+import com.varuna.rustify.ui.resources.ponify_dynamic_cover_theme
+import com.varuna.rustify.ui.resources.ponify_dynamic_cover_theme_desc
 import com.varuna.rustify.ui.resources.ponify_pending_ops
 import com.varuna.rustify.ui.resources.ponify_wanted
 import com.varuna.rustify.ui.resources.ponify_quality_ask
@@ -763,7 +762,7 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
                     title = stringResource(Res.string.ponify_amoled),
                     subtitle = stringResource(Res.string.ponify_amoled_desc),
                     icon = Icons.Rounded.Contrast,
-                    shape = ponifyGroupedRowShape(0, 1),
+                    shape = ponifyGroupedRowShape(0, 2),
                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = { Look.setBlack(prefs, !Look.black) },
@@ -771,6 +770,24 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
                         Switch(
                             checked = Look.black,
                             onCheckedChange = { Look.setBlack(prefs, it) },
+                            colors = RustifySwitch.colors(),
+                        )
+                    },
+                )
+            }
+            item(key = "dynamic_cover_theme") {
+                PonifySettingRow(
+                    title = stringResource(Res.string.ponify_dynamic_cover_theme),
+                    subtitle = stringResource(Res.string.ponify_dynamic_cover_theme_desc),
+                    icon = Icons.Rounded.MusicNote,
+                    shape = ponifyGroupedRowShape(1, 2),
+                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    onClick = { Look.setDynamicCoverTheme(prefs, !Look.dynamicCoverTheme) },
+                    trailing = {
+                        Switch(
+                            checked = Look.dynamicCoverTheme,
+                            onCheckedChange = { Look.setDynamicCoverTheme(prefs, it) },
                             colors = RustifySwitch.colors(),
                         )
                     },
@@ -787,14 +804,11 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
                 val colors = listOf(Look.DEFAULT) + Look.PRESETS.map { it.second }
                 val names = listOf(
                     stringResource(Res.string.ponify_default_preset),
-                    stringResource(Res.string.ponify_preset_ocean),
-                    stringResource(Res.string.ponify_preset_mint),
-                    stringResource(Res.string.ponify_preset_forest),
-                    stringResource(Res.string.ponify_preset_amber),
-                    stringResource(Res.string.ponify_preset_sunset),
-                    stringResource(Res.string.ponify_preset_rose),
-                    stringResource(Res.string.ponify_preset_lavender),
-                    stringResource(Res.string.ponify_preset_graphite),
+                    stringResource(Res.string.ponify_preset_emerald_mint),
+                    stringResource(Res.string.ponify_preset_warm_vinyl),
+                    stringResource(Res.string.ponify_preset_midnight_sapphire),
+                    stringResource(Res.string.ponify_preset_ruby_velvet),
+                    stringResource(Res.string.ponify_preset_monochrome_slate),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     colors.chunked(3).forEachIndexed { rowIndex, rowColors ->

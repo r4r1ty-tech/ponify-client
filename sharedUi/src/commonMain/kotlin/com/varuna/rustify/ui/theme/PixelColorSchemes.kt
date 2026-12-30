@@ -108,16 +108,21 @@ internal val PixelDarkColorScheme: ColorScheme = darkColorScheme(
     onTertiaryFixedVariant = Color(0xFF613B4C),
 )
 
-/** AMOLED: keep accents/content, replace only surfaces with PixelPlayer's exact blacks/greys. */
+/** AMOLED: keep accents/content, replace surfaces with pure black and a deep readable container ladder. */
 internal fun ColorScheme.withAmoledSurfaces(): ColorScheme = copy(
     background = Color.Black,
     surface = Color.Black,
     surfaceDim = Color.Black,
-    surfaceBright = Color(0xFF242424),
+    surfaceBright = Color(0xFF24242E),
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF080808),
-    surfaceContainer = Color(0xFF101010),
-    surfaceContainerHigh = Color(0xFF181818),
-    surfaceContainerHighest = Color(0xFF242424),
-    surfaceVariant = Color(0xFF242424),
+    surfaceContainerLow = Color(0xFF0A0A0E),
+    surfaceContainer = Color(0xFF121218),
+    surfaceContainerHigh = Color(0xFF1A1A22),
+    surfaceContainerHighest = Color(0xFF24242E),
+    surfaceVariant = Color(0xFF1E1E28),
+    onSurface = Color(0xFFF2F2F7),
+    onBackground = Color(0xFFF2F2F7),
+    onSurfaceVariant = Color(0xFFC4C4D0),
+    outline = Color(0xFF8E8E9E),
+    outlineVariant = Color(0xFF2C2C38),
 )
