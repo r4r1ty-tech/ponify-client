@@ -22,6 +22,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://jitpack.io") {
+            content {
+                includeGroup("com.github.philburk")
+                includeGroup("com.github.racra")
+                includeGroupByRegex("com\\.github\\.(TeamNewPipe|teamnewpipe)(\\..*)?")
+            }
+        }
     }
 }
 
@@ -34,11 +41,11 @@ include(":shared")
 include(":sharedUi")
 // The app for a Wear OS watch: controls, lyrics and songs of its own. An APK apart, of the same name and key.
 include(":wear")
+// Spotik sync core (KMP: androidLibrary + jvm desktop): models, HLC, reducer, API clients, SQLite stores.
+include(":spotik-core")
 // The desktop app (Windows, Linux, macOS) is opt-in while it is new: `-Prustify.desktop=true`, or
 // `rustify.desktop=true` in ~/.gradle/gradle.properties. Its Compose Multiplatform plugin is resolved
 // and configured by every build that includes it, and building the APK must not depend on that.
 if (providers.gradleProperty("rustify.desktop").orNull.toBoolean()) {
     include(":desktopApp")
-    // Spotik sync core (spike T11R): JVM module, planned as KMP shared with PixelPlayer.
-    include(":spotik-core")
 }

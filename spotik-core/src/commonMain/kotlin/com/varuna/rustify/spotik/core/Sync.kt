@@ -215,7 +215,7 @@ class SpotikSyncEngine(
             onWarn(msg)
             exactClocks = null
         } catch (e: Exception) {
-            val msg = "clock_replay_fallback: ${e.message ?: e.javaClass.simpleName}"
+            val msg = "clock_replay_fallback: ${e.message ?: e::class.simpleName ?: "error"}"
             warnings += msg
             onWarn(msg)
             exactClocks = null

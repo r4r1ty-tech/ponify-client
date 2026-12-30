@@ -86,6 +86,7 @@ data class Track(
     @SerialName("artwork_url") val artworkUrl: String? = null,
     val lyrics: String? = null,
     @SerialName("synced_lyrics") val syncedLyrics: String? = null,
+    val genres: List<String>? = null,
     val deleted: Boolean = false,
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("updated_at") val updatedAt: String = "",

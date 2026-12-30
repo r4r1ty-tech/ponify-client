@@ -31,6 +31,7 @@ data class AudioTags(
     val lyrics: String? = null,
     /** LRC text from SYNCEDLYRICS or an LRC-formatted LYRICS/USLT tag (plain lyrics kept as-is). */
     val syncedLyrics: String? = null,
+    val genres: List<String> = emptyList(),
 )
 
 class AudioParseException(message: String) : Exception(message)
@@ -218,6 +219,7 @@ object AudioMetadataParser {
                 "TYER", "TDRC", "TYE" -> "date"
                 "TSRC", "TRC" -> "isrc"
                 "TPUB", "TPB" -> "label"
+                "TCON", "TCO" -> "genre"
                 else -> null
             }
             val isUserText = upperId == "TXXX" || upperId == "TXX"
@@ -470,6 +472,11 @@ object AudioMetadataParser {
         val lyrics = first("LYRICS", "UNSYNCEDLYRICS")
         // Plain lyrics are kept untouched; LRC-formatted LYRICS/USLT is copied into syncedLyrics too.
         val syncedLyrics = first("SYNCEDLYRICS") ?: lyrics?.takeIf { looksLikeLrc(it) }
+        val genres = (map["GENRE"] ?: emptyList())
+            .flatMap { raw -> raw.split(';') }
+            .map { raw -> raw.replace(Regex("""^\(\d+\)\s*"""), "").trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
         return AudioTags(
             title = title,
             artists = if (artists.isNotEmpty()) artists else listOfNotNull(albumArtist?.takeIf { it.isNotBlank() }),
@@ -484,6 +491,7 @@ object AudioMetadataParser {
             label = label,
             lyrics = lyrics,
             syncedLyrics = syncedLyrics,
+            genres = genres,
         )
     }
 

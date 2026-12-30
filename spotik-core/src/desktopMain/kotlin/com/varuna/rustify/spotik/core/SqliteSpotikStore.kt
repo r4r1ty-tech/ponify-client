@@ -8,53 +8,6 @@ import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
 
-data class LocalTrackRow(
-    val relPath: String,
-    val trackId: String,
-    val absPath: String,
-    val sizeBytes: Long,
-    val mtimeMs: Long,
-    val sha256: String?,
-    val format: String?,
-    val durationMs: Long?,
-    val isrc: String?,
-    val updatedAt: String,
-    val state: String = "present",
-    val missingScans: Int = 0,
-    val missingSince: String? = null,
-)
-
-data class OutboxRow(
-    val opId: String,
-    val trackId: String,
-    val ts: String,
-    val payload: JsonObject,
-    val createdAt: String,
-    val state: String,
-    val attempts: Int,
-    val lastError: String?,
-)
-
-data class WantedRow(
-    val trackId: String,
-    val relPath: String,
-    val state: String,
-    val recipeJson: String,
-    val attempts: Int = 0,
-    val nextAt: String? = null,
-    val lastError: String? = null,
-)
-
-data class TrashRow(
-    val relPath: String,
-    val trackId: String,
-    val trashPath: String,
-    val state: String,
-    val trashedAt: String,
-    val expiresAt: String,
-    val restoredAt: String? = null,
-)
-
 /**
  * Production SQLite store for the Linux CLI/GUI sync (`docs/spec/03-DATA-AND-SYNC.md` §12).
  *
@@ -63,7 +16,7 @@ data class TrashRow(
  * table names (`spotik-core`, `SqliteSpotikStore`, `tracks`, `local_tracks`, `outbox_ops`, ...)
  * are legacy internal identifiers kept unchanged for compatibility.
  */
-class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
+class SqliteSpotikStore(val path: Path) : SpotikStore {
     private val connection: Connection
     private var txDepth = 0
 
@@ -79,8 +32,8 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         migrate()
     }
 
-    val schemaVersion: Int
-        get() = getMeta("schema_version")?.toIntOrNull() ?: 0
+    override val schemaVersion: Int
+        get() = getMeta(SpotikStore.META_SCHEMA_VERSION)?.toIntOrNull() ?: 0
 
     private fun migrate() {
         transaction {
@@ -119,6 +72,14 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
                     state TEXT NOT NULL DEFAULT 'trashed', trashed_at TEXT NOT NULL,
                     expires_at TEXT NOT NULL, restored_at TEXT
                 )""")
+                st.executeUpdate("""CREATE TABLE IF NOT EXISTS listening_events (
+                    event_id TEXT PRIMARY KEY, track_id TEXT NOT NULL, title TEXT,
+                    artists_json TEXT NOT NULL DEFAULT '[]', album TEXT,
+                    genres_json TEXT NOT NULL DEFAULT '[]', started_at TEXT NOT NULL,
+                    listened_ms INTEGER NOT NULL, duration_ms INTEGER,
+                    completed INTEGER NOT NULL DEFAULT 0, source_context TEXT,
+                    synced INTEGER NOT NULL DEFAULT 0
+                )""")
             }
             // Additive migrations for databases created by earlier spike schemas.
             ensureColumn("local_tracks", "state", "TEXT NOT NULL DEFAULT 'present'")
@@ -135,8 +96,11 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
                 st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tracks_isrc ON tracks(isrc)")
                 st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_outbox_state ON outbox_ops(state)")
                 st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_trash_track ON trash_index(track_id)")
+                st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_listening_events_synced ON listening_events(synced)")
+                st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_listening_events_started_at ON listening_events(started_at)")
+                st.executeUpdate("INSERT OR IGNORE INTO sync_state(key,value) VALUES('${SpotikStore.META_STATS_ENABLED}','true')")
             }
-            putMetaUnsafe("schema_version", CURRENT_SCHEMA_VERSION.toString())
+            putMetaUnsafe(SpotikStore.META_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION.toString())
         }
     }
 
@@ -189,25 +153,27 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun getMeta(key: String): String? =
+    override fun getMeta(key: String): String? =
         connection.prepareStatement("SELECT value FROM sync_state WHERE key=?").use { ps ->
             ps.setString(1, key)
             ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
         }
 
-    fun setMeta(key: String, value: String) = transaction { putMetaUnsafe(key, value) }
+    override fun setMeta(key: String, value: String) = transaction { putMetaUnsafe(key, value) }
 
-    fun setMetaBatch(values: Map<String, String>) = transaction {
+    override fun setMetaBatch(values: Map<String, String>) = transaction {
         values.forEach { (k, v) -> putMetaUnsafe(k, v) }
     }
 
-    fun removeMeta(key: String) = transaction {
-        connection.prepareStatement("DELETE FROM sync_state WHERE key=?").use { it.setString(1, key); it.executeUpdate() }
+    override fun removeMeta(key: String) {
+        transaction {
+            connection.prepareStatement("DELETE FROM sync_state WHERE key=?").use { it.setString(1, key); it.executeUpdate() }
+        }
     }
 
-    fun isInitialized(): Boolean = getMeta("first_sync_completed") == "1"
+    override fun isInitialized(): Boolean = getMeta("first_sync_completed") == "1"
 
-    fun cursorValue(): Long = getMeta("cursor")?.toLongOrNull() ?: 0L
+    override fun cursorValue(): Long = getMeta("cursor")?.toLongOrNull() ?: 0L
 
     override var cursor: Long
         get() = cursorValue()
@@ -220,7 +186,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     override val tracks: Map<String, Track>
         get() = loadTracks().associateByTo(LinkedHashMap()) { it.id }
 
-    fun loadTracks(): List<Track> {
+    override fun loadTracks(): List<Track> {
         val out = ArrayList<Track>()
         connection.prepareStatement("SELECT payload, lyrics, synced_lyrics FROM tracks ORDER BY track_id").use { ps ->
             ps.executeQuery().use { rs ->
@@ -237,7 +203,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         return out
     }
 
-    fun loadFieldClocks(): List<FieldClock> {
+    override fun loadFieldClocks(): List<FieldClock> {
         val out = ArrayList<FieldClock>()
         connection.prepareStatement("SELECT track_id, field, ts, device_id, op_id FROM field_clocks ORDER BY track_id, field").use { ps ->
             ps.executeQuery().use { rs ->
@@ -274,7 +240,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     }
 
     /** First sync or full materialized replace + cursor in one transaction. */
-    fun saveMaterialized(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long, firstSyncCompleted: Boolean = true) {
+    override fun saveMaterialized(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long, firstSyncCompleted: Boolean) {
         transaction {
             writeTracksUnsafe(tracks, clocks)
             putMetaUnsafe("cursor", cursor.toString())
@@ -283,7 +249,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     }
 
     /** Apply pulled ops/cursor atomically (materialized state replaced in the same transaction). */
-    fun saveState(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long) {
+    override fun saveState(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long) {
         transaction {
             writeTracksUnsafe(tracks, clocks)
             putMetaUnsafe("cursor", cursor.toString())
@@ -298,7 +264,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun loadLocalTracks(): Map<String, LocalTrackRow> {
+    override fun loadLocalTracks(): Map<String, LocalTrackRow> {
         val out = LinkedHashMap<String, LocalTrackRow>()
         connection.prepareStatement("SELECT rel_path,track_id,abs_path,size_bytes,mtime_ms,sha256,format,duration_ms,isrc,updated_at,state,missing_scans,missing_since FROM local_tracks").use { ps ->
             ps.executeQuery().use { rs ->
@@ -317,7 +283,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         return out
     }
 
-    fun upsertLocalTrack(row: LocalTrackRow) = transaction { upsertLocalTrackUnsafe(row) }
+    override fun upsertLocalTrack(row: LocalTrackRow) = transaction { upsertLocalTrackUnsafe(row) }
 
     fun upsertLocalTrackUnsafe(row: LocalTrackRow) {
         connection.prepareStatement("""INSERT INTO local_tracks(rel_path,track_id,abs_path,size_bytes,mtime_ms,sha256,format,duration_ms,isrc,updated_at,state,missing_scans,missing_since)
@@ -334,13 +300,13 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun deleteLocalTrack(relPath: String) = transaction { deleteLocalTrackUnsafe(relPath) }
+    override fun deleteLocalTrack(relPath: String) = transaction { deleteLocalTrackUnsafe(relPath) }
 
     fun deleteLocalTrackUnsafe(relPath: String) {
         connection.prepareStatement("DELETE FROM local_tracks WHERE rel_path=?").use { it.setString(1, relPath); it.executeUpdate() }
     }
 
-    fun localTrackByTrackId(trackId: String): LocalTrackRow? =
+    override fun localTrackByTrackId(trackId: String): LocalTrackRow? =
         loadLocalTracks().values.firstOrNull { it.trackId == trackId }
 
     fun deleteLocalTrackByTrackIdUnsafe(trackId: String, keep: String? = null) {
@@ -348,7 +314,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         for (row in rows) deleteLocalTrackUnsafe(row.relPath)
     }
 
-    fun enqueueOutbox(op: WireOp, createdAt: String): Boolean = transaction { enqueueOutboxUnsafe(op, createdAt) }
+    override fun enqueueOutbox(op: WireOp, createdAt: String): Boolean = transaction { enqueueOutboxUnsafe(op, createdAt) }
 
     fun enqueueOutboxUnsafe(op: WireOp, createdAt: String): Boolean =
         connection.prepareStatement("""INSERT OR IGNORE INTO outbox_ops(op_id,track_id,ts_hlc,payload,created_at,state,attempts)
@@ -381,9 +347,9 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         if (existing) false else enqueueOutboxUnsafe(op, createdAt)
     }
 
-    fun pendingOutbox(): List<OutboxRow> = outboxByState("pending")
+    override fun pendingOutbox(): List<OutboxRow> = outboxByState("pending")
 
-    fun outboxByState(state: String): List<OutboxRow> {
+    override fun outboxByState(state: String): List<OutboxRow> {
         val out = ArrayList<OutboxRow>()
         connection.prepareStatement("SELECT op_id,track_id,ts_hlc,payload,created_at,state,attempts,last_error FROM outbox_ops WHERE state=? ORDER BY rowid").use { ps ->
             ps.setString(1, state)
@@ -400,7 +366,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         return out
     }
 
-    fun allOutbox(): List<OutboxRow> {
+    override fun allOutbox(): List<OutboxRow> {
         val out = ArrayList<OutboxRow>()
         connection.prepareStatement("SELECT op_id,track_id,ts_hlc,payload,created_at,state,attempts,last_error FROM outbox_ops ORDER BY rowid").use { ps ->
             ps.executeQuery().use { rs ->
@@ -416,11 +382,11 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         return out
     }
 
-    fun pendingOutboxCount(): Int =
+    override fun pendingOutboxCount(): Int =
         connection.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM outbox_ops WHERE state='pending'").use { rs -> if (rs.next()) rs.getInt(1) else 0 } }
 
     /** Record that a batch was about to be posted (may reach the server even if the reply is lost). */
-    fun markOutboxAttempt(opIds: List<String>) {
+    override fun markOutboxAttempt(opIds: List<String>) {
         if (opIds.isEmpty()) return
         transaction {
             connection.prepareStatement("UPDATE outbox_ops SET attempts=attempts+1 WHERE op_id=? AND state='pending'").use { ps ->
@@ -430,7 +396,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun markOutboxAcked(opIds: List<String>, nowIso: String) {
+    override fun markOutboxAcked(opIds: List<String>, nowIso: String) {
         if (opIds.isEmpty()) return
         transaction {
             connection.prepareStatement("UPDATE outbox_ops SET state='acked', sent_at=?, last_error=NULL WHERE op_id=?").use { ps ->
@@ -448,7 +414,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun markOutboxFailure(opId: String, error: String, state: String = "pending") {
+    override fun markOutboxFailure(opId: String, error: String, state: String) {
         transaction {
             connection.prepareStatement("UPDATE outbox_ops SET attempts=attempts+1, last_error=?, state=? WHERE op_id=?").use { ps ->
                 ps.setString(1, SpotikLog.redact(error).take(500)); ps.setString(2, state); ps.setString(3, opId); ps.executeUpdate()
@@ -468,12 +434,14 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun deleteOutboxForTrack(trackId: String, pendingOnly: Boolean = false) = transaction {
-        val sql = if (pendingOnly) "DELETE FROM outbox_ops WHERE track_id=? AND state='pending'" else "DELETE FROM outbox_ops WHERE track_id=?"
-        connection.prepareStatement(sql).use { ps -> ps.setString(1, trackId); ps.executeUpdate() }
+    override fun deleteOutboxForTrack(trackId: String, pendingOnly: Boolean) {
+        transaction {
+            val sql = if (pendingOnly) "DELETE FROM outbox_ops WHERE track_id=? AND state='pending'" else "DELETE FROM outbox_ops WHERE track_id=?"
+            connection.prepareStatement(sql).use { ps -> ps.setString(1, trackId); ps.executeUpdate() }
+        }
     }
 
-    fun replaceWanted(rows: List<WantedRow>) = transaction {
+    override fun replaceWanted(rows: List<WantedRow>) = transaction {
         connection.createStatement().use { it.executeUpdate("DELETE FROM wanted") }
         connection.prepareStatement("INSERT INTO wanted(track_id,rel_path,state,recipe_json,attempts,next_at,last_error) VALUES(?,?,?,?,?,?,?)").use { ps ->
             for (r in rows) {
@@ -484,7 +452,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun loadWanted(): List<WantedRow> {
+    override fun loadWanted(): List<WantedRow> {
         val out = ArrayList<WantedRow>()
         connection.prepareStatement("SELECT track_id,rel_path,state,recipe_json,attempts,next_at,last_error FROM wanted ORDER BY track_id").use { ps ->
             ps.executeQuery().use { rs ->
@@ -494,7 +462,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         return out
     }
 
-    fun insertTrash(row: TrashRow) = transaction { insertTrashUnsafe(row) }
+    override fun insertTrash(row: TrashRow) = transaction { insertTrashUnsafe(row) }
 
     fun insertTrashUnsafe(row: TrashRow) {
         connection.prepareStatement("""INSERT INTO trash_index(rel_path,track_id,trash_path,state,trashed_at,expires_at,restored_at)
@@ -506,7 +474,7 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         }
     }
 
-    fun loadTrash(): List<TrashRow> {
+    override fun loadTrash(): List<TrashRow> {
         val out = ArrayList<TrashRow>()
         connection.prepareStatement("SELECT rel_path,track_id,trash_path,state,trashed_at,expires_at,restored_at FROM trash_index ORDER BY rel_path").use { ps ->
             ps.executeQuery().use { rs ->
@@ -516,15 +484,121 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
         return out
     }
 
-    fun updateTrashState(relPath: String, state: String, restoredAt: String?) = transaction {
-        connection.prepareStatement("UPDATE trash_index SET state=?, restored_at=? WHERE rel_path=?").use { ps ->
-            ps.setString(1, state); ps.setString(2, restoredAt); ps.setString(3, relPath); ps.executeUpdate()
+    override fun updateTrashState(relPath: String, state: String, restoredAt: String?) {
+        transaction {
+            connection.prepareStatement("UPDATE trash_index SET state=?, restored_at=? WHERE rel_path=?").use { ps ->
+                ps.setString(1, state); ps.setString(2, restoredAt); ps.setString(3, relPath); ps.executeUpdate()
+            }
         }
     }
 
-    fun deleteTrash(relPath: String) = transaction {
-        connection.prepareStatement("DELETE FROM trash_index WHERE rel_path=?").use { it.setString(1, relPath); it.executeUpdate() }
+    override fun deleteTrash(relPath: String) {
+        transaction {
+            connection.prepareStatement("DELETE FROM trash_index WHERE rel_path=?").use { it.setString(1, relPath); it.executeUpdate() }
+        }
     }
+
+    override fun recordListeningEvent(event: ListeningEvent) {
+        transaction {
+            val listSer = ListSerializer(String.serializer())
+            connection.prepareStatement("""INSERT INTO listening_events(
+                    event_id, track_id, title, artists_json, album, genres_json,
+                    started_at, listened_ms, duration_ms, completed, source_context, synced
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(event_id) DO UPDATE SET
+                    track_id=excluded.track_id, title=excluded.title, artists_json=excluded.artists_json,
+                    album=excluded.album, genres_json=excluded.genres_json, started_at=excluded.started_at,
+                    listened_ms=excluded.listened_ms, duration_ms=excluded.duration_ms,
+                    completed=excluded.completed, source_context=excluded.source_context,
+                    synced=MAX(listening_events.synced, excluded.synced)""").use { ps ->
+                ps.setString(1, event.eventId)
+                ps.setString(2, event.trackId)
+                ps.setString(3, event.title)
+                ps.setString(4, SpotikStorageJson.encodeToString(listSer, event.artists))
+                ps.setString(5, event.album)
+                ps.setString(6, SpotikStorageJson.encodeToString(listSer, event.genres))
+                ps.setString(7, event.startedAt)
+                ps.setLong(8, event.listenedMs)
+                ps.setObject(9, event.durationMs)
+                ps.setInt(10, if (event.completed) 1 else 0)
+                ps.setString(11, event.sourceContext)
+                ps.setInt(12, if (event.synced) 1 else 0)
+                ps.executeUpdate()
+            }
+        }
+    }
+
+    override fun pendingListeningEvents(limit: Int): List<ListeningEvent> {
+        val cap = limit.coerceIn(1, 5_000)
+        val out = ArrayList<ListeningEvent>()
+        val listSer = ListSerializer(String.serializer())
+        connection.prepareStatement(
+            "SELECT event_id,track_id,title,artists_json,album,genres_json,started_at,listened_ms,duration_ms,completed,source_context,synced " +
+                "FROM listening_events WHERE synced=0 ORDER BY started_at, event_id LIMIT ?",
+        ).use { ps ->
+            ps.setInt(1, cap)
+            ps.executeQuery().use { rs ->
+                while (rs.next()) out += readListeningEvent(rs, listSer)
+            }
+        }
+        return out
+    }
+
+    override fun markListeningEventsSynced(eventIds: List<String>) {
+        if (eventIds.isEmpty()) return
+        transaction {
+            connection.prepareStatement("UPDATE listening_events SET synced=1 WHERE event_id=?").use { ps ->
+                for (id in eventIds) { ps.setString(1, id); ps.addBatch() }
+                ps.executeBatch()
+            }
+        }
+    }
+
+    override fun loadListeningEvents(sinceMs: Long?, untilMs: Long?): List<ListeningEvent> {
+        val out = ArrayList<ListeningEvent>()
+        val listSer = ListSerializer(String.serializer())
+        connection.prepareStatement(
+            "SELECT event_id,track_id,title,artists_json,album,genres_json,started_at,listened_ms,duration_ms,completed,source_context,synced " +
+                "FROM listening_events ORDER BY started_at, event_id",
+        ).use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val ev = readListeningEvent(rs, listSer)
+                    if (sinceMs != null || untilMs != null) {
+                        val ms = ListeningStatsTracker.parseIsoUtcMs(ev.startedAt) ?: continue
+                        if (sinceMs != null && ms < sinceMs) continue
+                        if (untilMs != null && ms > untilMs) continue
+                    }
+                    out += ev
+                }
+            }
+        }
+        return out
+    }
+
+    override fun clearListeningEvents() {
+        transaction {
+            connection.createStatement().use { it.executeUpdate("DELETE FROM listening_events") }
+        }
+    }
+
+    private fun readListeningEvent(
+        rs: java.sql.ResultSet,
+        listSer: kotlinx.serialization.KSerializer<List<String>>,
+    ): ListeningEvent = ListeningEvent(
+        eventId = rs.getString(1),
+        trackId = rs.getString(2),
+        title = rs.getString(3),
+        artists = runCatching { SpotikStorageJson.decodeFromString(listSer, rs.getString(4)) }.getOrDefault(emptyList()),
+        album = rs.getString(5),
+        genres = runCatching { SpotikStorageJson.decodeFromString(listSer, rs.getString(6)) }.getOrDefault(emptyList()),
+        startedAt = rs.getString(7),
+        listenedMs = rs.getLong(8),
+        durationMs = (rs.getObject(9) as? Number)?.toLong(),
+        completed = rs.getInt(10) != 0,
+        sourceContext = rs.getString(11),
+        synced = rs.getInt(12) != 0,
+    )
 
     fun updateTrashStateUnsafe(relPath: String, state: String, restoredAt: String?) {
         connection.prepareStatement("UPDATE trash_index SET state=?, restored_at=? WHERE rel_path=?").use { ps ->
@@ -547,6 +621,6 @@ class SqliteSpotikStore(val path: Path) : SyncStateStore, AutoCloseable {
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 4
+        const val CURRENT_SCHEMA_VERSION = SpotikStore.CURRENT_SCHEMA_VERSION
     }
 }
