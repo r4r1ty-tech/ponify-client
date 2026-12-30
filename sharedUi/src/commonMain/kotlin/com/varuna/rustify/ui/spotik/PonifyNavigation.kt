@@ -134,7 +134,10 @@ import com.varuna.rustify.ui.resources.ponify_server
 import com.varuna.rustify.ui.resources.ponify_server_fmt
 import com.varuna.rustify.ui.resources.ponify_server_token
 import com.varuna.rustify.ui.resources.ponify_settings
+import com.varuna.rustify.ui.resources.ponify_settings_short
 import com.varuna.rustify.ui.resources.ponify_shuffle
+import com.varuna.rustify.ui.resources.ponify_sync
+import com.varuna.rustify.ui.resources.ponify_sync_short
 import com.varuna.rustify.ui.resources.ponify_sort_newest
 import com.varuna.rustify.ui.resources.ponify_sort_oldest
 import com.varuna.rustify.ui.resources.ponify_sort_title
@@ -1001,11 +1004,54 @@ internal fun PonifyBottomBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (compactPhone) {
-                        PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home, compact = true)
-                        PonifyNavItem(Icons.Outlined.FavoriteBorder, stringResource(Res.string.ponify_liked_short), route == PonifyRoute.Liked, { onNavigate(PonifyRoute.Liked) }, selectedIcon = Icons.Rounded.Favorite, compact = true)
-                        PonifyNavItem(Icons.Outlined.Album, stringResource(Res.string.ponify_albums), route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail, { onNavigate(PonifyRoute.Albums) }, selectedIcon = Icons.Rounded.Album, compact = true)
-                        PonifyNavItem(Icons.Rounded.Sync, stringResource(Res.string.ponify_sync), route == PonifyRoute.Sync, { onNavigate(PonifyRoute.Sync) }, compact = true)
-                        PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), settingsSelected, onSettings, selectedIcon = Icons.Rounded.Settings, compact = true)
+                        val homeSelected = route == PonifyRoute.Home
+                        val likedSelected = route == PonifyRoute.Liked
+                        val albumsSelected = route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail
+                        val syncSelected = route == PonifyRoute.Sync
+                        PonifyNavItem(
+                            Icons.Outlined.Home,
+                            stringResource(Res.string.ponify_home),
+                            homeSelected,
+                            { onNavigate(PonifyRoute.Home) },
+                            modifier = Modifier.weight(if (homeSelected) 2.2f else 1f),
+                            selectedIcon = Icons.Rounded.Home,
+                            compact = true,
+                        )
+                        PonifyNavItem(
+                            Icons.Outlined.FavoriteBorder,
+                            stringResource(Res.string.ponify_liked_short),
+                            likedSelected,
+                            { onNavigate(PonifyRoute.Liked) },
+                            modifier = Modifier.weight(if (likedSelected) 2.2f else 1f),
+                            selectedIcon = Icons.Rounded.Favorite,
+                            compact = true,
+                        )
+                        PonifyNavItem(
+                            Icons.Outlined.Album,
+                            stringResource(Res.string.ponify_albums),
+                            albumsSelected,
+                            { onNavigate(PonifyRoute.Albums) },
+                            modifier = Modifier.weight(if (albumsSelected) 2.2f else 1f),
+                            selectedIcon = Icons.Rounded.Album,
+                            compact = true,
+                        )
+                        PonifyNavItem(
+                            Icons.Rounded.Sync,
+                            stringResource(Res.string.ponify_sync_short),
+                            syncSelected,
+                            { onNavigate(PonifyRoute.Sync) },
+                            modifier = Modifier.weight(if (syncSelected) 2.0f else 1f),
+                            compact = true,
+                        )
+                        PonifyNavItem(
+                            Icons.Outlined.Settings,
+                            stringResource(Res.string.ponify_settings_short),
+                            settingsSelected,
+                            onSettings,
+                            modifier = Modifier.weight(if (settingsSelected) 2.1f else 1f),
+                            selectedIcon = Icons.Rounded.Settings,
+                            compact = true,
+                        )
                     } else {
                         PonifyNavItem(Icons.Outlined.Home, stringResource(Res.string.ponify_home), route == PonifyRoute.Home, { onNavigate(PonifyRoute.Home) }, selectedIcon = Icons.Rounded.Home, compact = true)
                         PonifyNavItem(Icons.Outlined.Search, stringResource(Res.string.ponify_search), route == PonifyRoute.Search, { onNavigate(PonifyRoute.Search) }, selectedIcon = Icons.Rounded.Search, compact = true)

@@ -57,6 +57,7 @@ import com.varuna.rustify.ui.spotik.PonifyTrackInfo
 import com.varuna.rustify.ui.spotik.PonifyTrackSource
 import com.varuna.rustify.ui.spotik.PonifyWantedInfo
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -109,6 +110,8 @@ class AndroidPonifyBridge(
     },
     private val externalUrlOpener: (String) -> Boolean = { url -> openAndroidExternalUrl(context, url) },
     private val debugBuild: Boolean = context?.let(PonifyRuntime::isDebugBuild) ?: false,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val log: (String) -> Unit = { Log.i(TAG, SpotikLog.redact(it)) },
 ) : PonifyBridge {
 
@@ -285,16 +288,18 @@ class AndroidPonifyBridge(
             manifestTracksProvider = { lastLoadedTracks },
             localTracksProvider = { resolveAllLocalTracks() },
             onReportTrackMissing = { trackId, title, skippedToTrackId ->
-                val url = resolveServerUrl() ?: return@PonifyConnectController
-                val token = readTokenOrNull() ?: return@PonifyConnectController
-                val client = httpClientFactory()
-                try {
-                    PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
-                        .reportTrackMissing(url, token, trackId, title, skippedToTrackId)
-                } catch (e: Exception) {
-                    log("connect reportTrackMissing failed: ${e.message}")
-                } finally {
-                    runCatching { client.close() }
+                withContext(ioDispatcher) {
+                    val url = resolveServerUrl() ?: return@withContext
+                    val token = readTokenOrNull() ?: return@withContext
+                    val client = httpClientFactory()
+                    try {
+                        PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                            .reportTrackMissing(url, token, trackId, title, skippedToTrackId)
+                    } catch (e: Exception) {
+                        log("connect reportTrackMissing failed: ${e.message}")
+                    } finally {
+                        runCatching { client.close() }
+                    }
                 }
             },
             onMissingPrompt = { prompt -> PonifyConnectSharedState.missingTrackPrompt.value = prompt },
@@ -332,7 +337,9 @@ class AndroidPonifyBridge(
             active.forEach { t ->
                 val rel = t.path
                 val localRow = rel?.let { localRows[it] }
+                    ?: t.id.takeIf { it.isNotBlank() }?.let { id -> localRows.values.firstOrNull { it.trackId == id } }
                 val onDevice = localRow?.state == SpotikLocalTrackState.PRESENT
+                val resolvedRel = rel ?: localRow?.relPath
                 val albumKey = t.album?.takeIf { it.isNotBlank() }?.let { album ->
                     (t.albumArtist?.takeIf { it.isNotBlank() } ?: t.artists.firstOrNull() ?: "") + "|" + album
                 }
@@ -358,7 +365,7 @@ class AndroidPonifyBridge(
                     addedAt = t.addedAt,
                     topRank = t.topRank,
                     contexts = t.contexts,
-                    relPath = rel,
+                    relPath = resolvedRel,
                     localPath = localRow?.absPath,
                     durationMs = t.durationMs,
                     onDevice = onDevice,
@@ -838,8 +845,9 @@ class AndroidPonifyBridge(
                             }
                             is ConnectEvent.TransferReceived -> {
                                 val t = event.transfer
-                                controller.handleTransfer(
-                                    PonifyConnectTransferPayload(
+                                dispatchConnectTransfer(
+                                    controller = controller,
+                                    transfer = PonifyConnectTransferPayload(
                                         trackId = t.trackId,
                                         positionMs = t.positionMs,
                                         isPlaying = t.isPlaying,
@@ -848,18 +856,19 @@ class AndroidPonifyBridge(
                                         shuffle = t.shuffle,
                                         repeatMode = t.repeatMode,
                                     ),
-                                    playerController,
+                                    playerController = playerController,
                                 )
                             }
                             is ConnectEvent.CommandReceived -> {
                                 val c = event.command
-                                controller.handleCommand(
-                                    PonifyConnectCommandPayload(
+                                dispatchConnectCommand(
+                                    controller = controller,
+                                    command = PonifyConnectCommandPayload(
                                         type = c.type,
                                         fromDeviceId = c.fromDeviceId,
                                         payloadJson = c.payload?.toString(),
                                     ),
-                                    playerController,
+                                    playerController = playerController,
                                 )
                             }
                             is ConnectEvent.TrackMissing -> {
@@ -910,6 +919,24 @@ class AndroidPonifyBridge(
                 }
             }
         }
+    }
+
+    /** Dispatches incoming Connect transfers on [mainDispatcher] so Media3 Player is only touched on main. */
+    internal suspend fun dispatchConnectTransfer(
+        controller: PonifyConnectController,
+        transfer: PonifyConnectTransferPayload,
+        playerController: PlayerController,
+    ) = withContext(mainDispatcher) {
+        controller.handleTransfer(transfer, playerController)
+    }
+
+    /** Dispatches incoming Connect commands on [mainDispatcher] so Media3 Player is only touched on main. */
+    internal suspend fun dispatchConnectCommand(
+        controller: PonifyConnectController,
+        command: PonifyConnectCommandPayload,
+        playerController: PlayerController,
+    ) = withContext(mainDispatcher) {
+        controller.handleCommand(command, playerController)
     }
 
     fun isConnectSessionActive(): Boolean = synchronized(connectLock) {

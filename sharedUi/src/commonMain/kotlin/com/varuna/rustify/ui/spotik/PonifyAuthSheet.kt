@@ -150,6 +150,33 @@ internal fun PonifyAuthTabsCard(
     }
     val provideTokenText = stringResource(Res.string.ponify_provide_token)
 
+    // Finalize login in the screen coroutine scope so clearing the challenge key never cancels saving/sync.
+    val finalizeApproved: (assignedId: String, token: String, clearChallenge: () -> Unit) -> Unit =
+        { assignedId, tok, clearChallenge ->
+            scope.launch {
+                busy = true
+                val err = bridge.completeAuthLogin(serverUrl.trim(), assignedId, tok)
+                if (err != null) {
+                    clearChallenge()
+                    isError = true
+                    statusText = err.localized()
+                } else {
+                    val syncMsg = runCatching {
+                        bridge.syncNow(
+                            runFetcher = autoDownload,
+                            writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true),
+                        )
+                    }.getOrNull()
+                    val okMsg = syncMsg?.localized() ?: getString(Res.string.ponify_auth_success)
+                    isError = false
+                    statusText = okMsg
+                    onAuthenticated(okMsg)
+                    clearChallenge()
+                }
+                busy = false
+            }
+        }
+
     // Auto-polling for active Telegram challenge.
     LaunchedEffect(telegramChallenge?.challengeId, serverUrl) {
         val challenge = telegramChallenge ?: return@LaunchedEffect
@@ -162,22 +189,10 @@ internal fun PonifyAuthTabsCard(
                     val tok = poll.deviceToken
                     val assignedId = poll.deviceId?.takeIf { it.isNotBlank() } ?: deviceId
                     if (!tok.isNullOrBlank()) {
-                        telegramChallenge = null
-                        val err = bridge.completeAuthLogin(serverUrl.trim(), assignedId, tok)
-                        if (err != null) {
-                            isError = true
-                            statusText = err.localized()
-                        } else {
-                            val syncMsg = runCatching {
-                                bridge.syncNow(
-                                    runFetcher = autoDownload,
-                                    writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true),
-                                )
-                            }.getOrNull()
-                            isError = false
-                            val okMsg = syncMsg?.localized() ?: getString(Res.string.ponify_auth_success)
-                            statusText = okMsg
-                            onAuthenticated(okMsg)
+                        finalizeApproved(assignedId, tok) {
+                            if (telegramChallenge?.challengeId == challenge.challengeId) {
+                                telegramChallenge = null
+                            }
                         }
                     }
                     break
@@ -204,22 +219,10 @@ internal fun PonifyAuthTabsCard(
                     val tok = poll.deviceToken
                     val assignedId = poll.deviceId?.takeIf { it.isNotBlank() } ?: deviceId
                     if (!tok.isNullOrBlank()) {
-                        pairChallenge = null
-                        val err = bridge.completeAuthLogin(serverUrl.trim(), assignedId, tok)
-                        if (err != null) {
-                            isError = true
-                            statusText = err.localized()
-                        } else {
-                            val syncMsg = runCatching {
-                                bridge.syncNow(
-                                    runFetcher = autoDownload,
-                                    writeM3u = platform.prefs().getBoolean("ponify_write_m3u", true),
-                                )
-                            }.getOrNull()
-                            isError = false
-                            val okMsg = syncMsg?.localized() ?: getString(Res.string.ponify_auth_success)
-                            statusText = okMsg
-                            onAuthenticated(okMsg)
+                        finalizeApproved(assignedId, tok) {
+                            if (pairChallenge?.challengeId == challenge.challengeId) {
+                                pairChallenge = null
+                            }
                         }
                     }
                     break

@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -93,18 +94,22 @@ class PonifyConnectWakeService : Service() {
                     if (cmd.type.equals("transfer", ignoreCase = true) && payloadObj != null) {
                         val transfer = parseTransferPayload(payloadObj)
                         if (transfer != null) {
-                            controller.handleTransfer(transfer, player)
+                            withContext(Dispatchers.Main.immediate) {
+                                controller.handleTransfer(transfer, player)
+                            }
                             continue
                         }
                     }
-                    controller.handleCommand(
-                        PonifyConnectCommandPayload(
-                            type = cmd.type,
-                            fromDeviceId = cmd.fromDeviceId,
-                            payloadJson = cmd.payload?.toString(),
-                        ),
-                        player,
-                    )
+                    withContext(Dispatchers.Main.immediate) {
+                        controller.handleCommand(
+                            PonifyConnectCommandPayload(
+                                type = cmd.type,
+                                fromDeviceId = cmd.fromDeviceId,
+                                payloadJson = cmd.payload?.toString(),
+                            ),
+                            player,
+                        )
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -126,16 +131,18 @@ class PonifyConnectWakeService : Service() {
             manifestTracksProvider = { bridge.cachedManifestTracks() },
             localTracksProvider = { bridge.cachedLocalFullTracks() },
             onReportTrackMissing = { trackId, title, skippedToTrackId ->
-                val client = PonifyRuntime.newHttpClient()
-                try {
-                    PonifyConnectClient(
-                        client = client,
-                        allowInsecureHttp = PonifyRuntime.allowInsecureHttp(serverUrl, PonifyRuntime.isDebugBuild(this)),
-                    ).reportTrackMissing(serverUrl, token, trackId, title, skippedToTrackId)
-                } catch (e: Exception) {
-                    Log.w(TAG, "track_missing report failed: ${SpotikLog.redact(e.message ?: e.javaClass.simpleName)}")
-                } finally {
-                    runCatching { client.close() }
+                withContext(Dispatchers.IO) {
+                    val client = PonifyRuntime.newHttpClient()
+                    try {
+                        PonifyConnectClient(
+                            client = client,
+                            allowInsecureHttp = PonifyRuntime.allowInsecureHttp(serverUrl, PonifyRuntime.isDebugBuild(this@PonifyConnectWakeService)),
+                        ).reportTrackMissing(serverUrl, token, trackId, title, skippedToTrackId)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "track_missing report failed: ${SpotikLog.redact(e.message ?: e.javaClass.simpleName)}")
+                    } finally {
+                        runCatching { client.close() }
+                    }
                 }
             },
             onMissingPrompt = { prompt ->

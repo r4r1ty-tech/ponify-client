@@ -444,27 +444,41 @@ fun PonifyPlayShuffleButtons(
             onClick = onPlay,
             enabled = enabled,
             modifier = Modifier.weight(1f).height(56.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
             shapes = ButtonDefaults.shapes(
                 shape = leadingShapes.shape,
                 pressedShape = leadingShapes.pressedShape,
             ),
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(Res.string.ponify_listen), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(Res.string.ponify_listen),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         FilledTonalButton(
             onClick = onShuffle,
             enabled = enabled,
             modifier = Modifier.weight(1f).height(56.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
             shapes = ButtonDefaults.shapes(
                 shape = trailingShapes.shape,
                 pressedShape = trailingShapes.pressedShape,
             ),
         ) {
             Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(Res.string.ponify_shuffle), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(Res.string.ponify_shuffle),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -734,9 +748,9 @@ fun PonifyNavItem(
                 .then(if (compact) Modifier else Modifier.fillMaxWidth())
                 .clip(pillShape)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 12.dp, Alignment.CenterHorizontally),
         ) {
             Icon(if (selected) selectedIcon else icon, contentDescription = label, modifier = Modifier.size(24.dp))
             if (!compact || selected) {
@@ -744,6 +758,7 @@ fun PonifyNavItem(
                     label,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

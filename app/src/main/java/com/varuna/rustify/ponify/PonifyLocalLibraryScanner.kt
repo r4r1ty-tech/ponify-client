@@ -1,6 +1,7 @@
 package com.varuna.rustify.ponify
 
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
@@ -22,8 +23,16 @@ data class PonifyScanSummary(
     val missingCount: Int,
 )
 
+internal data class PonifyReconcileResult(
+    val summary: PonifyScanSummary,
+    val pathsToRescan: List<String>,
+)
+
 /**
- * Scans MediaStore `Music/Ponify/` (excluding `filesDir/ponify/trash/`), updates `local_tracks`
+ * Scans MediaStore `Music/Ponify/` across all external volumes (no `IS_MUSIC` filter so
+ * `.wav`/`.opus`/`.ogg`/`.flac` are always included, excluding `filesDir/ponify/trash/`),
+ * verifies missing rows on disk before flipping them to `MISSING` (triggering
+ * [MediaScannerConnection.scanFile] if MediaStore lags behind), updates `local_tracks`
  * under the single-writer [libraryMutex], and generates `.m3u8` playlists in app files.
  */
 object PonifyLocalLibraryScanner {
@@ -56,6 +65,109 @@ object PonifyLocalLibraryScanner {
         return true
     }
 
+    /**
+     * Derives a library-relative path (`<artist>/<album>/<file>`) from MediaStore `RELATIVE_PATH`
+     * + `DISPLAY_NAME`, falling back to `DATA` when `RELATIVE_PATH` is absent/empty.
+     */
+    fun resolveRelativePath(relDirRaw: String?, displayName: String?, absRaw: String?): String? {
+        val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanRel = relDirRaw?.replace('\\', '/')?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanRel != null && cleanName != null) {
+            val normalizedPrefix = RELATIVE_PREFIX.trimEnd('/')
+            val relWithoutPrefix = when {
+                cleanRel.equals(normalizedPrefix, ignoreCase = true) -> ""
+                cleanRel.startsWith(RELATIVE_PREFIX, ignoreCase = true) -> cleanRel.substring(RELATIVE_PREFIX.length)
+                else -> null
+            }?.trim('/')
+            if (relWithoutPrefix != null) {
+                return if (relWithoutPrefix.isEmpty()) cleanName else "$relWithoutPrefix/$cleanName"
+            }
+        }
+        val cleanAbs = absRaw?.replace('\\', '/')?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val marker = "/$RELATIVE_PREFIX"
+        val idx = cleanAbs.indexOf(marker, ignoreCase = true)
+        if (idx >= 0) {
+            return cleanAbs.substring(idx + marker.length).trim('/').takeIf { it.isNotEmpty() }
+        }
+        return null
+    }
+
+    /**
+     * Pure reconciliation helper between discovered MediaStore rows and existing `local_tracks`.
+     *
+     * - When [mediaStoreQuerySucceeded] is `false`, existing rows are never downgraded to `MISSING`.
+     * - When a row is absent from MediaStore but still exists on disk ([fileExistsOnDisk]), it stays
+     *   `PRESENT` and is returned in [PonifyReconcileResult.pathsToRescan] for `MediaScannerConnection`.
+     */
+    internal fun reconcileLocalTracks(
+        store: SpotikStore,
+        found: Map<String, LocalTrackRow>,
+        nowIso: String,
+        mediaStoreQuerySucceeded: Boolean,
+        fileExistsOnDisk: (absPath: String) -> Boolean,
+    ): PonifyReconcileResult {
+        val existing = store.loadLocalTracks()
+        val tracksByPath = store.loadTracks()
+            .filter { !it.deleted && !it.path.isNullOrBlank() }
+            .associateBy { it.path!! }
+
+        for ((rel, row) in found) {
+            val prev = existing[rel]
+            if (prev?.state == SpotikLocalTrackState.TRASHED) continue
+            val trackId = prev?.trackId?.takeIf { it.isNotBlank() } ?: tracksByPath[rel]?.id.orEmpty()
+            store.upsertLocalTrack(
+                row.copy(
+                    trackId = trackId,
+                    sha256 = prev?.sha256 ?: tracksByPath[rel]?.sha256,
+                    isrc = prev?.isrc ?: tracksByPath[rel]?.isrc,
+                )
+            )
+        }
+
+        val pathsToRescan = ArrayList<String>()
+        var presentCount = found.size
+        var missingCount = 0
+
+        for ((rel, prev) in existing) {
+            if (rel in found || prev.state == SpotikLocalTrackState.TRASHED) continue
+            val existsOnDisk = prev.absPath.isNotBlank() && fileExistsOnDisk(prev.absPath)
+            if (existsOnDisk) {
+                presentCount++
+                pathsToRescan += prev.absPath
+                if (prev.state != SpotikLocalTrackState.PRESENT || prev.missingScans > 0) {
+                    store.upsertLocalTrack(
+                        prev.copy(
+                            state = SpotikLocalTrackState.PRESENT,
+                            missingScans = 0,
+                            missingSince = null,
+                            updatedAt = nowIso,
+                        )
+                    )
+                }
+                continue
+            }
+            if (!mediaStoreQuerySucceeded) continue
+            missingCount++
+            store.upsertLocalTrack(
+                prev.copy(
+                    state = SpotikLocalTrackState.MISSING,
+                    missingScans = prev.missingScans + 1,
+                    missingSince = prev.missingSince ?: nowIso,
+                    updatedAt = nowIso,
+                )
+            )
+        }
+
+        return PonifyReconcileResult(
+            summary = PonifyScanSummary(
+                scannedCount = found.size,
+                presentCount = presentCount,
+                missingCount = missingCount,
+            ),
+            pathsToRescan = pathsToRescan,
+        )
+    }
+
     /** Generates safe M3U8 playlist content referencing existing local paths or relative paths. */
     fun buildM3u8Content(playlistName: String, tracks: List<Track>, localRows: Map<String, LocalTrackRow>): String {
         val sb = StringBuilder()
@@ -84,7 +196,10 @@ object PonifyLocalLibraryScanner {
         val nowIso = Instant.now().toString()
         val found = LinkedHashMap<String, LocalTrackRow>()
 
-        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val volumes = runCatching { MediaStore.getExternalVolumeNames(app) }
+            .getOrDefault(emptySet())
+            .ifEmpty { setOf(MediaStore.VOLUME_EXTERNAL_PRIMARY) }
+
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.MediaColumns.DATA,
@@ -95,92 +210,94 @@ object PonifyLocalLibraryScanner {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.MIME_TYPE,
         )
-        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
-        val selectionArgs = arrayOf("$RELATIVE_PREFIX%")
+        // Intentionally omit IS_MUSIC filter so .wav/.opus/.ogg files are always included,
+        // and tolerate NULL IS_PENDING values returned by some Android 11 / MediaProvider builds.
+        val selection = "((${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?) OR (${MediaStore.MediaColumns.DATA} LIKE ?)) AND " +
+            "(${MediaStore.MediaColumns.IS_PENDING} = 0 OR ${MediaStore.MediaColumns.IS_PENDING} IS NULL)"
+        val selectionArgs = arrayOf("$RELATIVE_PREFIX%", "%/$RELATIVE_PREFIX%")
 
-        runCatching {
-            app.contentResolver.query(collection, projection, selection, selectionArgs, null)?.use { cursor ->
-                val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
-                val relCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
-                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
-                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                val modCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
-                val durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
-                while (cursor.moveToNext()) {
-                    val absRaw = if (dataCol >= 0 && !cursor.isNull(dataCol)) cursor.getString(dataCol) else null
-                    val relDirRaw = if (relCol >= 0 && !cursor.isNull(relCol)) cursor.getString(relCol) else null
-                    val displayName = if (nameCol >= 0 && !cursor.isNull(nameCol)) cursor.getString(nameCol) else null
-                    if (relDirRaw.isNullOrBlank() || displayName.isNullOrBlank()) continue
-                    val fullRel = (relDirRaw.removePrefix(RELATIVE_PREFIX).trim('/') + "/" + displayName).trim('/')
-                    if (!shouldIncludeScannedPath(absRaw, fullRel, trashRoot)) continue
-                    val fallbackAbs = File(
-                        Environment.getExternalStorageDirectory(),
-                        "$RELATIVE_PREFIX$fullRel",
-                    ).absolutePath
-                    val absPath = absRaw?.takeIf { it.isNotBlank() } ?: fallbackAbs
-                    val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
-                    val mtimeMs = if (modCol >= 0 && !cursor.isNull(modCol)) cursor.getLong(modCol) * 1000L else 0L
-                    val durationMs = if (durCol >= 0 && !cursor.isNull(durCol)) cursor.getLong(durCol).takeIf { it > 0L } else null
-                    val ext = displayName.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() }
-                    found[fullRel] = LocalTrackRow(
-                        relPath = fullRel,
-                        trackId = "",
-                        absPath = absPath,
-                        sizeBytes = size,
-                        mtimeMs = mtimeMs,
-                        sha256 = null,
-                        format = ext,
-                        durationMs = durationMs,
-                        isrc = null,
-                        updatedAt = nowIso,
-                        state = SpotikLocalTrackState.PRESENT,
-                        missingScans = 0,
-                        missingSince = null,
-                    )
-                }
+        var anyVolumeSucceeded = false
+        for (volume in volumes) {
+            val collection = MediaStore.Audio.Media.getContentUri(volume)
+            val rootDir = if (volume == MediaStore.VOLUME_EXTERNAL_PRIMARY) {
+                Environment.getExternalStorageDirectory()
+            } else {
+                File("/storage/$volume")
             }
-        }.onFailure { err ->
-            Log.w(TAG, "MediaStore scan failed: ${err.javaClass.simpleName}: ${err.message}")
+            val volumeOk = runCatching {
+                app.contentResolver.query(collection, projection, selection, selectionArgs, null)?.use { cursor ->
+                    val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                    val relCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                    val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                    val modCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                    val durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                    while (cursor.moveToNext()) {
+                        val absRaw = if (dataCol >= 0 && !cursor.isNull(dataCol)) cursor.getString(dataCol) else null
+                        val relDirRaw = if (relCol >= 0 && !cursor.isNull(relCol)) cursor.getString(relCol) else null
+                        val displayName = if (nameCol >= 0 && !cursor.isNull(nameCol)) cursor.getString(nameCol) else null
+                        val fullRel = resolveRelativePath(relDirRaw, displayName, absRaw) ?: continue
+                        if (!shouldIncludeScannedPath(absRaw, fullRel, trashRoot)) continue
+                        val fallbackAbs = File(rootDir, "$RELATIVE_PREFIX$fullRel").absolutePath
+                        val absPath = absRaw?.takeIf { it.isNotBlank() } ?: fallbackAbs
+                        val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
+                        val mtimeMs = if (modCol >= 0 && !cursor.isNull(modCol)) cursor.getLong(modCol) * 1000L else 0L
+                        val durationMs = if (durCol >= 0 && !cursor.isNull(durCol)) cursor.getLong(durCol).takeIf { it > 0L } else null
+                        val ext = fullRel.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() }
+                        found[fullRel] = LocalTrackRow(
+                            relPath = fullRel,
+                            trackId = "",
+                            absPath = absPath,
+                            sizeBytes = size,
+                            mtimeMs = mtimeMs,
+                            sha256 = null,
+                            format = ext,
+                            durationMs = durationMs,
+                            isrc = null,
+                            updatedAt = nowIso,
+                            state = SpotikLocalTrackState.PRESENT,
+                            missingScans = 0,
+                            missingSince = null,
+                        )
+                    }
+                    true
+                } ?: false
+            }.onFailure { err ->
+                Log.w(TAG, "MediaStore scan failed volume=$volume: ${err.javaClass.simpleName}: ${err.message}")
+            }.getOrDefault(false)
+            if (volumeOk) anyVolumeSucceeded = true
         }
 
-        libraryMutex.withLock {
-            val existing = store.loadLocalTracks()
-            val tracksByPath = store.loadTracks()
-                .filter { !it.deleted && !it.path.isNullOrBlank() }
-                .associateBy { it.path!! }
-
-            for ((rel, row) in found) {
-                val prev = existing[rel]
-                if (prev?.state == SpotikLocalTrackState.TRASHED) continue
-                val trackId = prev?.trackId?.takeIf { it.isNotBlank() } ?: tracksByPath[rel]?.id.orEmpty()
-                store.upsertLocalTrack(
-                    row.copy(
-                        trackId = trackId,
-                        sha256 = prev?.sha256 ?: tracksByPath[rel]?.sha256,
-                        isrc = prev?.isrc ?: tracksByPath[rel]?.isrc,
-                    )
-                )
-            }
-
-            var missing = 0
-            for ((rel, prev) in existing) {
-                if (rel in found || prev.state == SpotikLocalTrackState.TRASHED) continue
-                missing++
-                store.upsertLocalTrack(
-                    prev.copy(
-                        state = SpotikLocalTrackState.MISSING,
-                        missingScans = prev.missingScans + 1,
-                        missingSince = prev.missingSince ?: nowIso,
-                        updatedAt = nowIso,
-                    )
-                )
-            }
-            PonifyScanSummary(
-                scannedCount = found.size,
-                presentCount = found.size,
-                missingCount = missing,
+        val reconcileResult = libraryMutex.withLock {
+            reconcileLocalTracks(
+                store = store,
+                found = found,
+                nowIso = nowIso,
+                mediaStoreQuerySucceeded = anyVolumeSucceeded,
+                fileExistsOnDisk = { path ->
+                    runCatching {
+                        val f = File(path)
+                        f.isFile && f.length() > 0L
+                    }.getOrDefault(false)
+                },
             )
         }
+
+        if (reconcileResult.pathsToRescan.isNotEmpty()) {
+            Log.i(TAG, "Requesting MediaScannerConnection.scanFile for ${reconcileResult.pathsToRescan.size} file(s)")
+            runCatching {
+                MediaScannerConnection.scanFile(
+                    app,
+                    reconcileResult.pathsToRescan.toTypedArray(),
+                    null,
+                    null,
+                )
+            }.onFailure { err ->
+                Log.w(TAG, "MediaScannerConnection.scanFile failed: ${err.javaClass.simpleName}")
+            }
+        }
+
+        reconcileResult.summary
     }
 
     /** Writes `.m3u8` files per manifest context into `filesDir/ponify/playlists/`. */

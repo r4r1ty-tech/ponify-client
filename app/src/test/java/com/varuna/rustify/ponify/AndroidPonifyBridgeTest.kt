@@ -1,5 +1,9 @@
 package com.varuna.rustify.ponify
 
+import com.varuna.rustify.bridge.FullTrack
+import com.varuna.rustify.player.AudioPlayerState
+import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.player.RepeatMode
 import com.varuna.rustify.spotik.core.FieldClock
 import com.varuna.rustify.spotik.core.ListeningEvent
 import com.varuna.rustify.spotik.core.LocalTrackRow
@@ -9,15 +13,23 @@ import com.varuna.rustify.spotik.core.Track
 import com.varuna.rustify.spotik.core.TrashRow
 import com.varuna.rustify.spotik.core.WantedRow
 import com.varuna.rustify.spotik.core.WireOp
+import com.varuna.rustify.ui.spotik.PonifyConnectCommandPayload
+import com.varuna.rustify.ui.spotik.PonifyConnectController
+import com.varuna.rustify.ui.spotik.PonifyConnectTransferPayload
 import com.varuna.rustify.ui.spotik.PonifyListeningSegment
 import com.varuna.rustify.ui.spotik.PonifyMessageCode
 import com.varuna.rustify.ui.spotik.PonifyPushStatus
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
+import java.util.concurrent.Executors
 
 class AndroidPonifyBridgeTest {
 
@@ -210,5 +222,94 @@ class AndroidPonifyBridgeTest {
         assertTrue(PonifyRuntime.allowInsecureHttp("http://localhost:8787", debugBuild = true))
         assertTrue(PonifyRuntime.allowInsecureHttp("http://[::1]:8787", debugBuild = true))
         assertTrue(PonifyRuntime.allowInsecureHttp("http://10.0.2.2:8787", debugBuild = true))
+    }
+
+    @Test
+    fun `dispatchConnectCommand and Transfer switch to mainDispatcher`() = runBlocking {
+        val fakeMainExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "fake-main-thread")
+        }
+        val fakeMainDispatcher = fakeMainExecutor.asCoroutineDispatcher()
+        try {
+            val observedThreads = ArrayList<String>()
+            val stateFlow = MutableStateFlow(AudioPlayerState())
+            val player = Proxy.newProxyInstance(
+                PlayerController::class.java.classLoader,
+                arrayOf(PlayerController::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "getState" -> stateFlow
+                    "play", "pause", "togglePlayPause", "skipToNext", "skipToPrevious",
+                    "seekTo", "toggleShuffle", "cycleRepeatMode", "loadPlaylist" -> {
+                        observedThreads += Thread.currentThread().name
+                        Unit
+                    }
+                    else -> null
+                }
+            } as PlayerController
+            val bridge = AndroidPonifyBridge(
+                context = null,
+                storeProvider = { InMemorySpotikFullStore() },
+                accountStore = AndroidPonifyAccountStore(FakeVault(), FakeMetaPrefs()),
+                downloadRuntimeProvider = null,
+                externalUrlOpener = { true },
+                debugBuild = true,
+                mainDispatcher = fakeMainDispatcher,
+            )
+            val controller = PonifyConnectController(
+                localDeviceName = { "android-test" },
+                localDeviceId = { "android-test" },
+                manifestTracksProvider = { emptyList() },
+                localTracksProvider = { emptyList() },
+                onReportTrackMissing = { _, _, _ -> },
+                onMissingPrompt = {},
+            )
+
+            bridge.dispatchConnectCommand(controller, PonifyConnectCommandPayload(type = "play"), player)
+            bridge.dispatchConnectTransfer(controller, PonifyConnectTransferPayload(trackId = "missing_trk"), player)
+
+            assertEquals(2, observedThreads.size)
+            assertTrue(observedThreads.all { it.startsWith("fake-main-thread") })
+        } finally {
+            fakeMainDispatcher.close()
+        }
+    }
+
+    @Test
+    fun `load resolves onDevice by trackId fallback when manifest path is null`() = runBlocking {
+        val store = InMemorySpotikFullStore()
+        store.replaceState(
+            tracks = listOf(Track(id = "trk_e2e", path = null, title = "Ponify E2E Tone", artists = listOf("Ponify Tester"))),
+            clocks = emptyList(),
+            cursor = 1L,
+            initialized = true,
+        )
+        store.upsertLocalTrack(
+            LocalTrackRow(
+                relPath = "Ponify Tester/E2E Album/Ponify E2E Tone.wav",
+                trackId = "trk_e2e",
+                absPath = "/storage/emulated/0/Music/Ponify/Ponify Tester/E2E Album/Ponify E2E Tone.wav",
+                sizeBytes = 4096L,
+                mtimeMs = 1_700_000_000_000L,
+                sha256 = "abc",
+                format = "wav",
+                durationMs = 5_000L,
+                isrc = null,
+                updatedAt = "2026-12-30T00:00:00Z",
+                state = "present",
+            )
+        )
+        val bridge = AndroidPonifyBridge(
+            context = null,
+            storeProvider = { store },
+            accountStore = AndroidPonifyAccountStore(FakeVault(), FakeMetaPrefs()),
+            downloadRuntimeProvider = null,
+            externalUrlOpener = { true },
+            debugBuild = true,
+        )
+        val status = bridge.load()
+        assertEquals(1, status.tracks.size)
+        assertTrue(status.tracks.first().onDevice)
+        assertEquals("Ponify Tester/E2E Album/Ponify E2E Tone.wav", status.tracks.first().relPath)
     }
 }

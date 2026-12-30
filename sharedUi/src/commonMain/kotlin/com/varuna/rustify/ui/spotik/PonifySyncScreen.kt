@@ -17,6 +17,7 @@ import com.varuna.rustify.ui.resources.ponify_auth_tab_qr
 import com.varuna.rustify.ui.resources.ponify_auth_tab_telegram
 import com.varuna.rustify.ui.resources.ponify_auto_download
 import com.varuna.rustify.ui.resources.ponify_auto_download_desc
+import com.varuna.rustify.ui.resources.ponify_auto_download_desc_android
 import com.varuna.rustify.ui.resources.ponify_auto_sync
 import com.varuna.rustify.ui.resources.ponify_auto_sync_desc
 import com.varuna.rustify.ui.resources.ponify_auto_sync_fmt
@@ -157,6 +158,7 @@ import com.varuna.rustify.ui.resources.ponify_theme
 import com.varuna.rustify.ui.resources.ponify_token_cleared
 import com.varuna.rustify.ui.resources.ponify_token_missing
 import com.varuna.rustify.ui.resources.ponify_token_saved_file
+import com.varuna.rustify.ui.resources.ponify_token_saved_android
 import com.varuna.rustify.ui.resources.ponify_token_saved_last4_fmt
 import com.varuna.rustify.ui.resources.ponify_token_saved_masked
 import com.varuna.rustify.ui.resources.ponify_tracks
@@ -375,8 +377,17 @@ internal fun PonifySyncScreen(
     onDownloadMissing: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val isAndroid = platform.kind == com.varuna.rustify.ui.AppPlatform.Kind.ANDROID
+    val defaultDeviceId = remember(platform.kind) {
+        when (platform.kind) {
+            com.varuna.rustify.ui.AppPlatform.Kind.ANDROID -> "ponify-android"
+            com.varuna.rustify.ui.AppPlatform.Kind.DESKTOP -> "linux-desktop"
+            com.varuna.rustify.ui.AppPlatform.Kind.IOS -> "ponify-ios"
+            com.varuna.rustify.ui.AppPlatform.Kind.WEB -> "ponify-web"
+        }
+    }
     var server by remember(status.serverUrl) { mutableStateOf(status.serverUrl.ifBlank { "https://player.r4r1ty.fun" }) }
-    var deviceId by remember(status.deviceId) { mutableStateOf(status.deviceId.ifBlank { "linux-desktop" }) }
+    var deviceId by remember(status.deviceId, defaultDeviceId) { mutableStateOf(status.deviceId.ifBlank { defaultDeviceId }) }
     var token by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -447,7 +458,7 @@ internal fun PonifySyncScreen(
                                             fontWeight = FontWeight.Medium,
                                         )
                                         Text(
-                                            stringResource(Res.string.ponify_auto_download_desc),
+                                            stringResource(if (isAndroid) Res.string.ponify_auto_download_desc_android else Res.string.ponify_auto_download_desc),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -578,6 +589,7 @@ internal fun PonifySyncScreen(
                             ) {
                                 PonifySyncConnectionAndSettingsCard(
                                     status = status,
+                                    isAndroid = isAndroid,
                                     server = server,
                                     onServerChange = { server = it },
                                     deviceId = deviceId,
@@ -661,6 +673,7 @@ internal fun PonifySyncScreen(
                             PonifySyncLibraryQuickCard(onLiked = onLiked, onAlbums = onAlbums)
                             PonifySyncConnectionAndSettingsCard(
                                 status = status,
+                                isAndroid = isAndroid,
                                 server = server,
                                 onServerChange = { server = it },
                                 deviceId = deviceId,
@@ -1025,6 +1038,7 @@ private fun PonifySyncLibraryQuickCard(
 @Composable
 private fun PonifySyncConnectionAndSettingsCard(
     status: PonifySyncStatus,
+    isAndroid: Boolean = false,
     server: String,
     onServerChange: (String) -> Unit,
     deviceId: String,
@@ -1065,7 +1079,11 @@ private fun PonifySyncConnectionAndSettingsCard(
                 Icon(Icons.Rounded.Link, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(stringResource(Res.string.ponify_ponify_server), style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
                 PonifyPill(
-                    text = if (status.hasToken) stringResource(Res.string.ponify_token_saved_file) else stringResource(Res.string.ponify_token_missing),
+                    text = if (status.hasToken) {
+                        stringResource(if (isAndroid) Res.string.ponify_token_saved_android else Res.string.ponify_token_saved_file)
+                    } else {
+                        stringResource(Res.string.ponify_token_missing)
+                    },
                     containerColor = if (status.hasToken) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = if (status.hasToken) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1152,7 +1170,7 @@ private fun PonifySyncConnectionAndSettingsCard(
                     index = 1,
                     count = 3,
                     title = stringResource(Res.string.ponify_auto_download),
-                    description = stringResource(Res.string.ponify_auto_download_desc),
+                    description = stringResource(if (isAndroid) Res.string.ponify_auto_download_desc_android else Res.string.ponify_auto_download_desc),
                     checked = autoDownload,
                     onCheckedChange = onAutoDownloadChange,
                 )
