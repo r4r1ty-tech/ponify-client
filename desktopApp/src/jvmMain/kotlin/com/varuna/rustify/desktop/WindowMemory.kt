@@ -56,10 +56,12 @@ object WindowMemory {
      * to logical dp: state = logical * uiScale / awtScale, so stored prefs stay logical.
      */
     fun save(state: WindowState, geometryRatio: Float = 1f, saveGeometry: Boolean = true) {
+        // On niri the compositor owns tiling geometry at every scale; never persist it.
+        if (!saveGeometry) return
         val maximised = state.placement != WindowPlacement.Floating
         store.putBoolean(MAXIMISED, maximised)
         // A minimised or maximised window's size and place are not the ones to come back to.
-        if (maximised || state.isMinimized || !saveGeometry) return
+        if (maximised || state.isMinimized) return
         val ratio = geometryRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
         store.putFloat(WIDTH, state.size.width.value / ratio)
         store.putFloat(HEIGHT, state.size.height.value / ratio)

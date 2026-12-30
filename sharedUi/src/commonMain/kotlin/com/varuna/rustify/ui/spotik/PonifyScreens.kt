@@ -267,6 +267,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
 import com.varuna.rustify.bridge.effectiveCoverUrl
 import androidx.compose.ui.graphics.Color
@@ -477,7 +478,11 @@ fun PonifyShell(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        val wide = ponifyShellUsesRail(maxWidth.value)
+        // Read density explicitly: BoxWithConstraints keeps the density of its measure pass, so a
+        // pure LocalDensity change (scale without pixel resize) would otherwise keep a stale breakpoint.
+        val density = LocalDensity.current
+        val widthDp = with(density) { constraints.maxWidth.toDp().value }
+        val wide = ponifyShellUsesRail(widthDp)
         val content: @Composable () -> Unit = {
             when (val r = route) {
                 PonifyRoute.Home -> PonifyHomeScreen(
@@ -753,7 +758,7 @@ private fun PonifyHomeScreen(
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(albums.take(12), key = { it.key }) { album ->
-                            PonifyAlbumGridCard(album = album, onClick = { onNavigate(PonifyRoute.LocalAlbumDetail(album.key)) })
+                            PonifyAlbumGridCard(album = album, onClick = { onNavigate(PonifyRoute.LocalAlbumDetail(album.key)) }, modifier = Modifier.width(190.dp))
                         }
                     }
                 }
@@ -777,14 +782,26 @@ private fun spotifyRepoLocalPlaylistTracks(pl: com.varuna.rustify.bridge.LocalPl
     pl.trackIds.mapNotNull { id -> local.firstOrNull { it.id == id } }
 
 @Composable
-private fun PonifyAlbumGridCard(album: LocalAlbum, onClick: () -> Unit) {
+private fun PonifyAlbumGridCard(album: LocalAlbum, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.width(190.dp).clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PonifyCover(album.cover, size = 150.dp, corner = 18.dp)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            ) {
+                if (!album.cover.isNullOrBlank()) {
+                    AsyncImage(model = album.cover, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(58.dp))
+                    }
+                }
+            }
             Text(album.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(album.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -996,7 +1013,7 @@ private fun PonifyLibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     gridItems(albums, key = { it.key }) { album ->
-                        PonifyAlbumGridCard(album, onClick = { onOpenLocalAlbum(album.key) })
+                        PonifyAlbumGridCard(album, onClick = { onOpenLocalAlbum(album.key) }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -1695,7 +1712,11 @@ private fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Strin
             }
             item {
                 PonifySectionTitle(stringResource(Res.string.ponify_theme))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
                     Look.ThemeMode.entries.forEach { m ->
                         FilterChip(
                             selected = Look.mode == m,
@@ -1834,7 +1855,10 @@ private fun PonifyNowPlayingScreen(
         val isFav = track.id?.let { spotifyRepo.isLocalFavorite(it) } == true
         val isLocal = track.id?.let { id -> spotifyRepo.localTracks.any { it.id == id } } == true
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
-            val wide = ponifyNowPlayingWide(maxWidth.value, maxHeight.value)
+            val density = LocalDensity.current
+            val widthDp = with(density) { constraints.maxWidth.toDp().value }
+            val heightDp = with(density) { constraints.maxHeight.toDp().value }
+            val wide = ponifyNowPlayingWide(widthDp, heightDp)
             val cover: @Composable (Modifier) -> Unit = { mod ->
                 Surface(modifier = mod, shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh) {
                     val url = track.effectiveCoverUrl()
@@ -1921,21 +1945,31 @@ private fun PonifyNowPlayingScreen(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val actionPadding = PaddingValues(horizontal = 8.dp)
                         FilledTonalButton(
                             onClick = { if (isLocal) track.id?.let { spotifyRepo.toggleLocalFavorite(it) } },
                             enabled = isLocal,
                             modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = actionPadding,
                         ) {
                             Icon(if (isFav) Icons.Rounded.Favorite else Icons.Default.FavoriteBorder, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(if (isFav) stringResource(Res.string.ponify_in_liked) else stringResource(Res.string.ponify_liked_short), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                         }
-                        FilledTonalButton(onClick = { showQueue = true }, modifier = Modifier.weight(1f).height(44.dp)) {
+                        FilledTonalButton(
+                            onClick = { showQueue = true },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = actionPadding,
+                        ) {
                             Icon(Icons.Rounded.QueueMusic, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(Res.string.ponify_queue), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                         }
-                        FilledTonalButton(onClick = { showLyrics = true }, modifier = Modifier.weight(1f).height(44.dp)) {
+                        FilledTonalButton(
+                            onClick = { showLyrics = true },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = actionPadding,
+                        ) {
                             Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(Res.string.ponify_lyrics_short), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
@@ -1945,7 +1979,9 @@ private fun PonifyNowPlayingScreen(
             }
             if (wide) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    cover(Modifier.weight(1f).aspectRatio(1f).widthIn(max = 460.dp))
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        cover(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1f))
+                    }
                     Box(Modifier.weight(1f)) { info() }
                 }
             } else {

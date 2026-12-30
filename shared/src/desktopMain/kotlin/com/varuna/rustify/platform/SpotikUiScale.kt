@@ -16,12 +16,46 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.awt.GraphicsEnvironment
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 data class NiriDisplayInfo(
     val output: String,
     val scale: Float,
     val logicalWidth: Int,
     val logicalHeight: Int,
+)
+
+data class NiriWindowGeometry(
+    val id: Long,
+    val workspaceId: Int?,
+    val output: String?,
+    val focused: Boolean,
+    val tileWidth: Float,
+    val tileHeight: Float,
+    val windowWidth: Int,
+    val windowHeight: Int,
+)
+
+data class NiriWindowSelection(
+    val window: NiriWindowGeometry?,
+    val candidates: Int,
+) {
+    val ambiguous: Boolean get() = candidates > 1
+}
+
+data class NiriSnapshot(
+    val display: SpotikDisplayScale,
+    val window: NiriWindowGeometry?,
+    val candidates: Int,
+) {
+    val ambiguous: Boolean get() = candidates > 1
+}
+
+/** Result of a poll: [snapshot] is null when the compositor changed mid-read and retries failed. */
+data class NiriSnapshotPoll(
+    val snapshot: NiriSnapshot?,
+    val attempts: Int,
+    val skippedReason: String? = null,
 )
 
 data class SpotikDisplayScale(
@@ -43,10 +77,11 @@ data class SpotikDisplayScale(
 /**
  * Desktop UI scale resolver.
  *
- * XWayland on niri exposes the physical 2880x1800 monitor with AWT `defaultTransform.scale = 1.0`
- * (Xft.dpi 96), while niri's logical output is 1645x1028 at scale 1.75. Skiko/Compose therefore
- * renders at 1x and the UI is tiny. We ask niri's IPC for the focused output scale, with explicit
- * overrides (`PONIFY_UI_SCALE` env, `ui_scale` in `~/.config/ponify/config.json`) and an AWT
+ * XWayland on niri exposes the physical monitor with AWT `defaultTransform.scale = 1.0`
+ * (Xft.dpi 96), while niri's logical output is e.g. 1645x1028 at scale 1.75. Skiko/Compose
+ * therefore renders at 1x and the UI is tiny. We ask niri's IPC for the output of our window
+ * (so a window on a non-focused output gets its own scale), with explicit overrides
+ * (`PONIFY_UI_SCALE` env, `ui_scale` in `~/.config/ponify/config.json`) and an AWT
  * `defaultTransform`/GDK_SCALE fallback for 1x monitors, X11 and Xvfb (default 1.0).
  */
 object SpotikUiScaleResolver {
@@ -60,29 +95,87 @@ object SpotikUiScaleResolver {
         return value
     }
 
-    /** Pure parser for `niri msg --json outputs` + `niri msg --json workspaces`. */
-    fun parseNiriDisplay(outputsJson: String, workspacesJson: String): NiriDisplayInfo? {
-        return runCatching {
-            val outputs = json.parseToJsonElement(outputsJson).jsonObject
-            val workspaces = json.parseToJsonElement(workspacesJson).jsonArray
-                .mapNotNull { it as? JsonObject }
-            fun isTrue(ws: JsonObject, key: String): Boolean =
-                ws[key]?.jsonPrimitive?.booleanOrNull == true
-            val focused = workspaces.firstOrNull { isTrue(it, "is_focused") }
-                ?: workspaces.firstOrNull { isTrue(it, "is_active") }
-                ?: return null
-            val outputName = focused["output"]?.jsonPrimitive?.contentOrNull ?: return null
-            val logical = outputs[outputName]?.jsonObject?.get("logical")?.jsonObject ?: return null
-            val scale = logical["scale"]?.jsonPrimitive?.floatOrNull ?: return null
-            if (!scale.isFinite() || scale <= 0f) return null
-            NiriDisplayInfo(
-                output = outputName,
+    private fun outputsMap(outputsJson: String): Map<String, NiriDisplayInfo> = runCatching {
+        val outputs = json.parseToJsonElement(outputsJson).jsonObject
+        outputs.mapNotNull { (name, element) ->
+            val logical = (element as? JsonObject)?.get("logical")?.jsonObject ?: return@mapNotNull null
+            val scale = logical["scale"]?.jsonPrimitive?.floatOrNull ?: return@mapNotNull null
+            if (!scale.isFinite() || scale <= 0f) return@mapNotNull null
+            name to NiriDisplayInfo(
+                output = name,
                 scale = scale,
                 logicalWidth = logical["width"]?.jsonPrimitive?.intOrNull ?: 0,
                 logicalHeight = logical["height"]?.jsonPrimitive?.intOrNull ?: 0,
             )
-        }.getOrNull()
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    private fun focusedWorkspaceOutput(workspacesJson: String): String? = runCatching {
+        val workspaces = json.parseToJsonElement(workspacesJson).jsonArray.mapNotNull { it as? JsonObject }
+        fun isTrue(ws: JsonObject, key: String): Boolean = ws[key]?.jsonPrimitive?.booleanOrNull == true
+        (workspaces.firstOrNull { isTrue(it, "is_focused") }
+            ?: workspaces.firstOrNull { isTrue(it, "is_active") })
+            ?.get("output")?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
+
+    /** Pure parser for `niri msg --json outputs` + `niri msg --json workspaces` (focused output). */
+    fun parseNiriDisplay(outputsJson: String, workspacesJson: String): NiriDisplayInfo? {
+        val outputName = focusedWorkspaceOutput(workspacesJson) ?: return null
+        return outputsMap(outputsJson)[outputName]
     }
+
+    private fun floatPair(window: JsonObject, key: String): Pair<Float, Float>? {
+        val arr = window["layout"]?.jsonObject?.get(key)?.jsonArray ?: return null
+        val w = arr.getOrNull(0)?.jsonPrimitive?.floatOrNull ?: return null
+        val h = arr.getOrNull(1)?.jsonPrimitive?.floatOrNull ?: return null
+        return w to h
+    }
+
+    /**
+     * All windows titled [title], parsed with output from their workspace. Selection prefers the
+     * focused window; if none is focused and several match, the one on the focused output; otherwise
+     * null (ambiguous) rather than acting on someone else's window.
+     */
+    fun parseNiriWindowGeometry(
+        outputsJson: String,
+        workspacesJson: String,
+        windowsJson: String,
+        title: String,
+    ): NiriWindowSelection = runCatching {
+        val outputs = outputsMap(outputsJson)
+        val workspaces = json.parseToJsonElement(workspacesJson).jsonArray.mapNotNull { it as? JsonObject }
+        val wsOutputs = workspaces.associate { ws ->
+            (ws["id"]?.jsonPrimitive?.intOrNull ?: -1) to ws["output"]?.jsonPrimitive?.contentOrNull
+        }
+        val windows = json.parseToJsonElement(windowsJson).jsonArray.mapNotNull { it as? JsonObject }
+        val candidates = windows.filter { it["title"]?.jsonPrimitive?.contentOrNull == title }.mapNotNull { w ->
+            val id = w["id"]?.jsonPrimitive?.intOrNull?.toLong() ?: return@mapNotNull null
+            val workspaceId = w["workspace_id"]?.jsonPrimitive?.intOrNull
+            val focused = w["is_focused"]?.jsonPrimitive?.booleanOrNull == true
+            val tile = floatPair(w, "tile_size") ?: (0f to 0f)
+            val winSize = floatPair(w, "window_size")
+            NiriWindowGeometry(
+                id = id,
+                workspaceId = workspaceId,
+                output = workspaceId?.let { wsOutputs[it] },
+                focused = focused,
+                tileWidth = tile.first,
+                tileHeight = tile.second,
+                windowWidth = winSize?.first?.toInt() ?: tile.first.toInt(),
+                windowHeight = winSize?.second?.toInt() ?: tile.second.toInt(),
+            )
+        }
+        if (candidates.isEmpty()) return@runCatching NiriWindowSelection(null, 0)
+        if (candidates.size == 1) return@runCatching NiriWindowSelection(candidates.single(), 1)
+        val focused = candidates.filter { it.focused }
+        if (focused.size == 1) return@runCatching NiriWindowSelection(focused.single(), candidates.size)
+        val focusedOutput = focusedWorkspaceOutput(workspacesJson)
+        if (focusedOutput != null) {
+            val onFocused = candidates.filter { it.output == focusedOutput }
+            if (onFocused.size == 1) return@runCatching NiriWindowSelection(onFocused.single(), candidates.size)
+        }
+        NiriWindowSelection(null, candidates.size)
+    }.getOrElse { NiriWindowSelection(null, 0) }
 
     /**
      * Output of the window with [title], not the focused workspace: workspaces carry `output`, and
@@ -93,28 +186,12 @@ object SpotikUiScaleResolver {
         workspacesJson: String,
         windowsJson: String,
         title: String,
-    ): NiriDisplayInfo? = runCatching {
-        val outputs = json.parseToJsonElement(outputsJson).jsonObject
-        val windows = json.parseToJsonElement(windowsJson).jsonArray
-            .mapNotNull { it as? JsonObject }
-        val window = windows.firstOrNull { it["title"]?.jsonPrimitive?.contentOrNull == title }
-            ?: return@runCatching null
-        val workspaceId = window["workspace_id"]?.jsonPrimitive?.intOrNull ?: return@runCatching null
-        val workspaces = json.parseToJsonElement(workspacesJson).jsonArray
-            .mapNotNull { it as? JsonObject }
-        val workspace = workspaces.firstOrNull { it["id"]?.jsonPrimitive?.intOrNull == workspaceId }
-            ?: return@runCatching null
-        val outputName = workspace["output"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-        val logical = outputs[outputName]?.jsonObject?.get("logical")?.jsonObject ?: return@runCatching null
-        val scale = logical["scale"]?.jsonPrimitive?.floatOrNull ?: return@runCatching null
-        if (!scale.isFinite() || scale <= 0f) return@runCatching null
-        NiriDisplayInfo(
-            output = outputName,
-            scale = scale,
-            logicalWidth = logical["width"]?.jsonPrimitive?.intOrNull ?: 0,
-            logicalHeight = logical["height"]?.jsonPrimitive?.intOrNull ?: 0,
-        )
-    }.getOrNull()
+    ): NiriDisplayInfo? {
+        val selected = parseNiriWindowGeometry(outputsJson, workspacesJson, windowsJson, title).window
+            ?: return null
+        val output = selected.output ?: return null
+        return outputsMap(outputsJson)[output]
+    }
 
     fun awtScale(): Float = runCatching {
         if (GraphicsEnvironment.isHeadless()) return@runCatching 1f
@@ -156,25 +233,110 @@ object SpotikUiScaleResolver {
         return null
     }
 
+    private fun looksNiri(): Boolean {
+        val env = System.getenv()
+        return !env["NIRI_SOCKET"].isNullOrBlank() ||
+            env["XDG_CURRENT_DESKTOP"].orEmpty().contains("niri", ignoreCase = true)
+    }
+
+    private data class RawNiri(
+        val outputs: String,
+        val workspaces: String,
+        val windows: String,
+        val windowsAfter: String,
+    )
+
+    // Read windows before AND after outputs/workspaces: the two window reads bracket the display
+    // read, so a scale/mode switch mid-poll makes them disagree and the poll is retried/skipped.
+    private fun readRaw(): RawNiri? {
+        if (!looksNiri()) return null
+        val windows = runCommand(listOf("niri", "msg", "--json", "windows")) ?: return null
+        val outputs = runCommand(listOf("niri", "msg", "--json", "outputs")) ?: return null
+        val workspaces = runCommand(listOf("niri", "msg", "--json", "workspaces")) ?: return null
+        val windowsAfter = runCommand(listOf("niri", "msg", "--json", "windows")) ?: return null
+        return RawNiri(outputs, workspaces, windows, windowsAfter)
+    }
+
+    private fun sameNiriWindow(a: NiriWindowGeometry?, b: NiriWindowGeometry?): Boolean {
+        if (a == null || b == null) return a == null && b == null
+        return a.id == b.id &&
+            a.workspaceId == b.workspaceId &&
+            a.output == b.output &&
+            abs(a.tileWidth - b.tileWidth) <= 0.5f &&
+            abs(a.tileHeight - b.tileHeight) <= 0.5f &&
+            abs(a.windowWidth - b.windowWidth) <= 1 &&
+            abs(a.windowHeight - b.windowHeight) <= 1
+    }
+
+    /**
+     * Pure consistency check for one niri poll: the window geometry must be unchanged between the
+     * two window reads, and its tile must fit the display's logical size (with a 5% margin for
+     * borders/gaps). Catches a stale small output (e.g. logical 1097x617 at scale 1.75) paired with
+     * a new large tile (1912x1031 at scale 1.0) after a scale switch.
+     */
+    fun isSnapshotConsistent(
+        display: SpotikDisplayScale,
+        window: NiriWindowGeometry?,
+        reread: NiriWindowGeometry? = window,
+    ): Boolean {
+        if (!sameNiriWindow(window, reread)) return false
+        val logicalW = display.niriLogicalWidth ?: return true
+        val logicalH = display.niriLogicalHeight ?: return true
+        if (logicalW <= 0 || logicalH <= 0) return true
+        if (window == null || window.tileWidth <= 0f || window.tileHeight <= 0f) return true
+        return window.tileWidth <= logicalW * 1.05f && window.tileHeight <= logicalH * 1.05f
+    }
+
+    /**
+     * Poll niri with consistency validation. If outputs/workspaces and windows disagree (a switch
+     * happened mid-read), re-read raw up to 2 extra times; if still inconsistent return a poll with
+     * a null snapshot and [NiriSnapshotPoll.skippedReason] so the caller skips the tick and can log.
+     */
+    fun pollSnapshot(windowTitle: String = SpotikMode.APP_NAME): NiriSnapshotPoll? {
+        var skipped: String? = null
+        var attempts = 0
+        repeat(3) { index ->
+            attempts += 1
+            val raw = readRaw()
+            if (raw == null) {
+                return if (skipped != null) NiriSnapshotPoll(null, attempts, skipped) else null
+            }
+            val selection = parseNiriWindowGeometry(raw.outputs, raw.workspaces, raw.windows, windowTitle)
+            val reread = parseNiriWindowGeometry(raw.outputs, raw.workspaces, raw.windowsAfter, windowTitle)
+            val outputInfo = selection.window?.output
+                ?.let { outputsMap(raw.outputs)[it] }
+                ?: reread.window?.output?.let { outputsMap(raw.outputs)[it] }
+                ?: parseNiriDisplay(raw.outputs, raw.workspaces)
+            val display = resolveFromNiri(outputInfo, {})
+            val snapshot = NiriSnapshot(display, selection.window, selection.candidates)
+            if (isSnapshotConsistent(display, selection.window, reread.window)) {
+                return NiriSnapshotPoll(snapshot, attempts, null)
+            }
+            skipped = "window=${selection.window?.id ?: "-"}->${reread.window?.id ?: "-"} " +
+                "tile=${selection.window?.tileWidth ?: 0f}x${selection.window?.tileHeight ?: 0f} " +
+                "reread=${reread.window?.tileWidth ?: 0f}x${reread.window?.tileHeight ?: 0f} " +
+                "logical=${display.niriLogicalWidth ?: 0}x${display.niriLogicalHeight ?: 0} " +
+                "scale=${"%.4f".format(display.scale)}"
+            if (index < 2) Thread.sleep(40)
+        }
+        return NiriSnapshotPoll(null, attempts, skipped)
+    }
+
+    /** One consistent poll of niri: display for our window's output + its tile geometry. */
+    fun snapshot(windowTitle: String = SpotikMode.APP_NAME): NiriSnapshot? =
+        pollSnapshot(windowTitle)?.snapshot
+
     /**
      * The niri display for the app window when [windowTitle] is given (so a window on a non-focused
      * output gets its own output's scale), falling back to the focused workspace at startup before
      * the window exists.
      */
     fun niriDisplayForIpc(windowTitle: String? = null): NiriDisplayInfo? {
-        val env = System.getenv()
-        val looksNiri = !env["NIRI_SOCKET"].isNullOrBlank() ||
-            env["XDG_CURRENT_DESKTOP"].orEmpty().contains("niri", ignoreCase = true)
-        if (!looksNiri) return null
-        val outputs = runCommand(listOf("niri", "msg", "--json", "outputs")) ?: return null
-        val workspaces = runCommand(listOf("niri", "msg", "--json", "workspaces")) ?: return null
+        val raw = readRaw() ?: return null
         if (windowTitle != null) {
-            val windows = runCommand(listOf("niri", "msg", "--json", "windows"))
-            if (windows != null) {
-                parseNiriWindowDisplay(outputs, workspaces, windows, windowTitle)?.let { return it }
-            }
+            parseNiriWindowDisplay(raw.outputs, raw.workspaces, raw.windows, windowTitle)?.let { return it }
         }
-        return parseNiriDisplay(outputs, workspaces)
+        return parseNiriDisplay(raw.outputs, raw.workspaces)
     }
 
     fun niriDisplayFromIpc(): NiriDisplayInfo? = niriDisplayForIpc(null)
@@ -204,6 +366,12 @@ object SpotikUiScaleResolver {
             "awt_scale=${info.awtScale} env_override=${info.envScale != null} " +
             "config_override=${info.configScale != null}"
 
+    private fun logEnvWarning(envRaw: String?, envScale: Float?, log: (String) -> Unit) {
+        if (envRaw != null && envScale == null) {
+            log("[PonifyUi] warn: ignoring invalid $ENV (expected ${allowedRange.start}..${allowedRange.endInclusive})")
+        }
+    }
+
     private fun resolveFromNiri(niri: NiriDisplayInfo?, log: (String) -> Unit): SpotikDisplayScale {
         val envRaw = System.getenv(ENV)
         val envScale = parseScale(envRaw)
@@ -223,20 +391,27 @@ object SpotikUiScaleResolver {
             niriScale = niri?.scale,
         )
         log(describe(result))
-        if (envRaw != null && envScale == null) {
-            log("[PonifyUi] warn: ignoring invalid $ENV (expected ${allowedRange.start}..${allowedRange.endInclusive})")
-        }
+        logEnvWarning(envRaw, envScale, log)
         return result
     }
 
-    fun resolve(log: (String) -> Unit = { println(it) }): SpotikDisplayScale =
-        resolveFromNiri(niriDisplayForIpc(SpotikMode.APP_NAME), log)
+    fun resolve(log: (String) -> Unit = { println(it) }): SpotikDisplayScale {
+        val snap = snapshot(SpotikMode.APP_NAME)
+        if (snap != null) {
+            val envRaw = System.getenv(ENV)
+            val envScale = parseScale(envRaw)
+            log(describe(snap.display))
+            logEnvWarning(envRaw, envScale, log)
+            return snap.display
+        }
+        return resolveFromNiri(niriDisplayForIpc(SpotikMode.APP_NAME), log)
+    }
 
     /** Re-resolve without logging (used by the monitor watcher; it logs only actual changes). */
     fun resolveCurrent(windowTitle: String = SpotikMode.APP_NAME): SpotikDisplayScale =
-        resolveFromNiri(niriDisplayForIpc(windowTitle), {})
+        snapshot(windowTitle)?.display ?: resolveFromNiri(niriDisplayForIpc(windowTitle), {})
 
-    /** Parse window ids from `niri msg --json windows` (title match). */
+    /** Parse window ids from `niri msg --json windows` (title match). Kept for callers/tests. */
     fun findWindowId(windowsJson: String, title: String): Long? = runCatching {
         json.parseToJsonElement(windowsJson).jsonArray
             .mapNotNull { it as? JsonObject }
@@ -252,51 +427,134 @@ object SpotikUiScaleResolver {
         size.firstOrNull()?.jsonPrimitive?.floatOrNull?.toInt()
     }.getOrNull()
 
+    fun tileHeight(windowsJson: String, id: Long): Int? = runCatching {
+        val window = json.parseToJsonElement(windowsJson).jsonArray
+            .mapNotNull { it as? JsonObject }
+            .firstOrNull { it["id"]?.jsonPrimitive?.intOrNull?.toLong() == id } ?: return@runCatching null
+        val size = window["layout"]?.jsonObject?.get("tile_size")?.jsonArray ?: return@runCatching null
+        size.getOrNull(1)?.jsonPrimitive?.floatOrNull?.toInt()
+    }.getOrNull()
+
+    /** Full niri tile: both width and height near the output's available area (not just width). */
+    fun isNiriTileFull(tileWidth: Float, tileHeight: Float, logicalWidth: Int, logicalHeight: Int): Boolean {
+        if (logicalWidth <= 0 || logicalHeight <= 0 || tileWidth <= 0f || tileHeight <= 0f) return false
+        return tileWidth >= logicalWidth * 0.95f && tileHeight >= logicalHeight * 0.90f
+    }
+
     /**
-     * niri tiles new columns at the configured default width (1/2 here). On HiDPI XWayland the full
-     * width keeps the desktop layout readable and fills the output; maximize the column via IPC once
-     * the window appears. No-op on X11/Xvfb/1x monitors or when already full-width.
+     * Desired WindowState size (platform dp) for a niri tile. [ratio] = scale/awtScale; the X11
+     * window frame insets (if any, physical px) are added so the Compose client surface matches the
+     * tile exactly instead of losing the bottom strip.
+     */
+    fun windowStateSizeForTile(
+        tileLogicalWidth: Float,
+        tileLogicalHeight: Float,
+        ratio: Float,
+        insetPxX: Float = 0f,
+        insetPxY: Float = 0f,
+        awtScale: Float = 1f,
+    ): Pair<Float, Float> {
+        val awt = awtScale.coerceAtLeast(0.1f)
+        return (tileLogicalWidth * ratio + insetPxX / awt) to
+            (tileLogicalHeight * ratio + insetPxY / awt)
+    }
+
+    /**
+     * Initial WindowState size for startup: on niri always the logical output size (for all scales,
+     * ratio applied), otherwise the saved logical window size. The watcher later replaces this with
+     * the actual maximized tile size.
+     */
+    fun initialWindowStateSize(
+        isNiri: Boolean,
+        niriLogicalWidth: Int?,
+        niriLogicalHeight: Int?,
+        savedLogicalWidth: Float,
+        savedLogicalHeight: Float,
+        ratio: Float,
+    ): Pair<Float, Float> {
+        val useNiri = isNiri && (niriLogicalWidth ?: 0) > 0 && (niriLogicalHeight ?: 0) > 0
+        return if (useNiri) {
+            (niriLogicalWidth!! * ratio) to (niriLogicalHeight!! * ratio)
+        } else {
+            savedLogicalWidth * ratio to savedLogicalHeight * ratio
+        }
+    }
+
+    /**
+     * niri tiles new columns at the configured default width (1/2 here). On niri maximize the
+     * column at ANY scale (1.0 included) so the window fills the output; no-op on X11/Xvfb.
+     * Checks both width and height of the tile, and avoids re-toggling maximize-column when the
+     * first call already resized the column. Returns the latest geometry of our window.
      */
     fun maximizeNiriWindowIfNeeded(
         info: SpotikDisplayScale,
         log: (String) -> Unit = { println(it) },
         force: Boolean = false,
-    ) {
-        if (!info.isNiri) return
-        if (!force && info.scale <= 1.05f) return
+    ): NiriWindowGeometry? {
+        if (!info.isNiri) return null
         val title = SpotikMode.APP_NAME
         val deadline = System.currentTimeMillis() + 5000L
-        var windowsJson: String? = null
-        var windowId: Long? = null
-        while (System.currentTimeMillis() < deadline && windowId == null) {
-            windowsJson = runCommand(listOf("niri", "msg", "--json", "windows"))
-            windowId = windowsJson?.let { findWindowId(it, title) }
-            if (windowId == null) Thread.sleep(120)
+        var selection: NiriWindowSelection? = null
+        // Reuse outputs/workspaces while waiting for the window to map; refresh windows each poll.
+        val outputs = runCommand(listOf("niri", "msg", "--json", "outputs"))
+        val workspaces = runCommand(listOf("niri", "msg", "--json", "workspaces"))
+        while (System.currentTimeMillis() < deadline) {
+            val windows = runCommand(listOf("niri", "msg", "--json", "windows")) ?: break
+            if (outputs != null && workspaces != null) {
+                selection = parseNiriWindowGeometry(outputs, workspaces, windows, title)
+                if (selection.window != null || selection.candidates > 1) break
+            } else {
+                val id = findWindowId(windows, title)
+                if (id != null) {
+                    selection = NiriWindowSelection(
+                        NiriWindowGeometry(id, null, null, false, 0f, 0f, 0, 0), 1,
+                    )
+                    break
+                }
+            }
+            Thread.sleep(120)
         }
-        val id = windowId
-        if (id == null) {
-            log("[PonifyUi] niri window not found for maximize (title=$title)")
-            return
+        val sel = selection
+        val current = sel?.window
+        if (sel != null && sel.candidates > 1) {
+            log(
+                "[PonifyUi] niri window ambiguity: title=$title candidates=${sel.candidates} " +
+                    "chosen=${current?.id ?: "-"} focused=${current?.focused ?: "-"} force=$force",
+            )
         }
-        // The new window may briefly inherit the previous column's animated width; let niri settle
-        // before deciding it is already full.
-        Thread.sleep(400)
-        val settledJson = runCommand(listOf("niri", "msg", "--json", "windows"))
-        val currentTile = settledJson?.let { tileWidth(it, id) }
-            ?: windowsJson?.let { tileWidth(it, id) } ?: 0
-        val fullWidth = info.niriLogicalWidth ?: 0
-        if (fullWidth > 0 && currentTile >= (fullWidth * 0.95f).toInt()) {
-            log("[PonifyUi] niri column already full width (tile=$currentTile logical=$fullWidth)")
-            return
+        if (current == null) {
+            if (sel == null || sel.candidates <= 1) {
+                log("[PonifyUi] niri window not found for maximize (title=$title)")
+            }
+            return null
         }
-        // The window may still be settling its initial AWT geometry right after mapping; retry until
-        // niri's tile covers the output (later Compose/AWT size assertions can reset a half tile).
-        var tileAfter = currentTile
+        val id = current.id
+        // Let niri settle the initial tile before deciding it is already full.
+        Thread.sleep(300)
+        val logicalW = info.niriLogicalWidth ?: 0
+        val logicalH = info.niriLogicalHeight ?: 0
+        fun readTile(): Pair<Float, Float>? {
+            val windows = runCommand(listOf("niri", "msg", "--json", "windows")) ?: return null
+            val tile = runCatching {
+                val win = json.parseToJsonElement(windows).jsonArray
+                    .mapNotNull { it as? JsonObject }
+                    .firstOrNull { it["id"]?.jsonPrimitive?.intOrNull?.toLong() == id }
+                    ?: return@runCatching null
+                floatPair(win, "tile_size")
+            }.getOrNull() ?: return null
+            return tile
+        }
+        var tile = readTile() ?: (current.tileWidth to current.tileHeight)
+        if (isNiriTileFull(tile.first, tile.second, logicalW, logicalH)) {
+            log("[PonifyUi] niri tile already full window=$id tile=${tile.first}x${tile.second} logical=${logicalW}x${logicalH}")
+            return current.copy(tileWidth = tile.first, tileHeight = tile.second)
+        }
         var attempt = 0
-        val target = if (fullWidth > 0) (fullWidth * 0.85f).toInt() else Int.MAX_VALUE
-        while (attempt < 6 && (fullWidth <= 0 || tileAfter < target)) {
+        while (attempt < 4 && !isNiriTileFull(tile.first, tile.second, logicalW, logicalH)) {
             attempt += 1
-            if (attempt > 1) Thread.sleep(250)
+            if (attempt > 1) Thread.sleep(180)
+            val beforeW = tile.first
+            val beforeH = tile.second
             val focused = runCommand(
                 listOf("niri", "msg", "action", "focus-window", "--id", id.toString()),
                 requireOutput = false,
@@ -305,17 +563,24 @@ object SpotikUiScaleResolver {
                 listOf("niri", "msg", "action", "maximize-column"),
                 requireOutput = false,
             )
-            Thread.sleep(300)
-            val afterJson = runCommand(listOf("niri", "msg", "--json", "windows"))
-            val after = afterJson?.let { tileWidth(it, id) }
+            Thread.sleep(280)
+            val afterTile = readTile()
+            if (afterTile != null) tile = afterTile
             log(
-                "[PonifyUi] niri maximize-column attempt=$attempt window=$id tile_before=${currentTile} " +
-                    "tile_after=${after ?: "-"} logical_width=$fullWidth ok=${maximized != null} " +
-                    "focus=${focused != null}",
+                "[PonifyUi] niri maximize-column attempt=$attempt window=$id " +
+                    "tile_before=${beforeW}x${beforeH} tile_after=${tile.first}x${tile.second} " +
+                    "logical=${logicalW}x${logicalH} ok=${maximized != null} focus=${focused != null}",
             )
-            if (after == null) break
-            tileAfter = after
-            if (maximized == null) break
+            if (afterTile == null || maximized == null) break
+            if (isNiriTileFull(tile.first, tile.second, logicalW, logicalH)) break
+            // A change means the action already took effect. Do not call the toggle again
+            // (a second maximize-column would un-maximize), just wait briefly for animation.
+            if (tile.first != beforeW || tile.second != beforeH) {
+                Thread.sleep(180)
+                readTile()?.let { tile = it }
+                break
+            }
         }
+        return current.copy(tileWidth = tile.first, tileHeight = tile.second)
     }
 }

@@ -65,3 +65,6 @@ iosApp/*.ipa
 *.AppImage
 /app-image/
 /tmp/
+
+# Local test/diagnostic artifacts (kept in repo-root artifacts/, ignored there)
+artifacts/

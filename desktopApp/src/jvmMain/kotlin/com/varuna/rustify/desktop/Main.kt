@@ -2,6 +2,8 @@
 package com.varuna.rustify.desktop
 
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -158,7 +160,6 @@ fun main(args: Array<String>) {
 
     val display = com.varuna.rustify.platform.SpotikUiScaleResolver.resolve()
     val geometryRatio = display.windowStateRatio
-    val niriHiDpi = display.isNiri && display.scale > 1.05f
 
     application {
         var currentDisplay by remember { mutableStateOf(display) }
@@ -233,22 +234,20 @@ fun main(args: Array<String>) {
         // requested window covers the monitor (tile is maximized via IPC); elsewhere logical dp are
         // converted to Compose window-state dp (state = logical * uiScale / awtScale).
         val savedWindow = remember { WindowMemory.load() }
-        val niriLogicalW = display.niriLogicalWidth
-        val niriLogicalH = display.niriLogicalHeight
-        val initialLogicalSize = if (niriHiDpi && niriLogicalW != null && niriLogicalH != null) {
-            DpSize(niriLogicalW.dp, niriLogicalH.dp)
-        } else {
-            savedWindow.size
-        }
+        val initialSize = com.varuna.rustify.platform.SpotikUiScaleResolver.initialWindowStateSize(
+            isNiri = display.isNiri,
+            niriLogicalWidth = display.niriLogicalWidth,
+            niriLogicalHeight = display.niriLogicalHeight,
+            savedLogicalWidth = savedWindow.size.width.value,
+            savedLogicalHeight = savedWindow.size.height.value,
+            ratio = geometryRatio,
+        )
         val initialPosition = if (display.isNiri) WindowPosition.PlatformDefault
         else scaleWindowPosition(savedWindow.position, geometryRatio)
         val windowState = rememberWindowState(
             placement = savedWindow.placement,
             position = initialPosition,
-            size = DpSize(
-                (initialLogicalSize.width.value * geometryRatio).dp,
-                (initialLogicalSize.height.value * geometryRatio).dp,
-            ),
+            size = DpSize(initialSize.first.dp, initialSize.second.dp),
         )
         // Hidden, not closed, when closing keeps the music playing: the tray brings it back.
         var windowVisible by remember { mutableStateOf(true) }
@@ -259,8 +258,7 @@ fun main(args: Array<String>) {
         fun quit() {
             runCatching {
                 val ratio = currentDisplay.windowStateRatio
-                val hiDpi = currentDisplay.isNiri && currentDisplay.scale > 1.05f
-                WindowMemory.save(windowState, ratio, saveGeometry = !hiDpi)
+                WindowMemory.save(windowState, ratio, saveGeometry = !currentDisplay.isNiri)
             }
             // The next launch is the first again.
             instance?.close()
@@ -312,8 +310,7 @@ fun main(args: Array<String>) {
             if (traySupported && appPlatform.prefs().getBoolean(DesktopSettings.CLOSE_TO_TRAY, false)) {
                 runCatching {
                     val ratio = currentDisplay.windowStateRatio
-                    val hiDpi = currentDisplay.isNiri && currentDisplay.scale > 1.05f
-                    WindowMemory.save(windowState, ratio, saveGeometry = !hiDpi)
+                    WindowMemory.save(windowState, ratio, saveGeometry = !currentDisplay.isNiri)
                 }
                 windowVisible = false
             } else {
@@ -355,57 +352,207 @@ fun main(args: Array<String>) {
                     (WindowMemory.MIN_SIZE.height.value * geometryRatio).toInt(),
                 )
             }
-            // niri tiles new columns at the default 1/2 width; on HiDPI maximize the column so the
-            // window fills the output (no-op on 1x/X11/Xvfb)
-            LaunchedEffect(Unit) {
-                withContext(Dispatchers.IO) {
-                    com.varuna.rustify.platform.SpotikUiScaleResolver.maximizeNiriWindowIfNeeded(display)
+            // Apply a niri tile's logical size to WindowState, with frame insets and verification.
+            // [decorW]/[decorH] are niri server-side decoration sizes (logical) if the compositor draws
+            // a titlebar/border inside the tile; they are measured back from the real client size so
+            // the tile never grows in a feedback loop on niri configs without prefer-no-csd.
+            suspend fun applyNiriTileSize(
+                windowId: Long,
+                tileW: Float,
+                tileH: Float,
+                ratio: Float,
+                reason: String,
+                decorW: Float,
+                decorH: Float,
+            ): Pair<Float, Float> {
+                val insets = window.insets
+                val insetX = (insets.left + insets.right).toFloat()
+                val insetY = (insets.top + insets.bottom).toFloat()
+                val awt = currentDisplay.awtScale.coerceAtLeast(0.1f)
+                val scale = currentDisplay.scale.coerceAtLeast(0.1f)
+                var dw = decorW
+                var dh = decorH
+                var attempt = 0
+                var success = false
+                while (attempt < 4) {
+                    attempt += 1
+                    val (tw, th) = com.varuna.rustify.platform.SpotikUiScaleResolver.windowStateSizeForTile(
+                        tileLogicalWidth = (tileW - dw).coerceAtLeast(1f),
+                        tileLogicalHeight = (tileH - dh).coerceAtLeast(1f),
+                        ratio = ratio,
+                        insetPxX = insetX,
+                        insetPxY = insetY,
+                        awtScale = awt,
+                    )
+                    val targetPxW = (tw * awt).roundToInt()
+                    val targetPxH = (th * awt).roundToInt()
+                    windowState.size = DpSize(tw.dp, th.dp)
+                    delay(140)
+                    val actualW = window.width
+                    val actualH = window.height
+                    val stateW = windowState.size.width.value
+                    val stateH = windowState.size.height.value
+                    val stateOk = abs(stateW - tw) <= 1.5f && abs(stateH - th) <= 1.5f
+                    val actualOk = abs(actualW - targetPxW) <= 3 && abs(actualH - targetPxH) <= 3
+                    val clientLogicalW = (actualW - insetX) / scale
+                    val clientLogicalH = (actualH - insetY) / scale
+                    // Re-read niri's tile after the resize: with server-side decorations niri adds a
+                    // titlebar to the tile, so the tile grows even when the client matches the request.
+                    // Only a fresh tile exposes that delta; the pre-resize tile would measure zero and
+                    // the next poll would request a larger client again (endless column growth).
+                    val freshTile = withContext(Dispatchers.IO) {
+                        runCatching {
+                            com.varuna.rustify.platform.SpotikUiScaleResolver
+                                .snapshot(SpotikMode.APP_NAME)?.window
+                        }.getOrNull()
+                    }?.takeIf { it.id == windowId }
+                    val currentTileW = freshTile?.tileWidth ?: tileW
+                    val currentTileH = freshTile?.tileHeight ?: tileH
+                    val measuredDW = (currentTileW - clientLogicalW).coerceIn(0f, 40f)
+                    val measuredDH = (currentTileH - clientLogicalH).coerceIn(0f, 80f)
+                    val decorStable = abs(measuredDW - dw) <= 1.5f && abs(measuredDH - dh) <= 1.5f
+                    println(
+                        "[PonifyUi] window resize reason=$reason attempt=$attempt tile=${tileW}x${tileH} " +
+                            "fresh_tile=${currentTileW}x${currentTileH} " +
+                            "decor=${dw}x${dh} ratio=$ratio insets=${insetX}x${insetY} " +
+                            "target=${"%.2f".format(tw)}x${"%.2f".format(th)} " +
+                            "state=${"%.2f".format(stateW)}x${"%.2f".format(stateH)} actual=${actualW}x${actualH} " +
+                            "expected_px=${targetPxW}x${targetPxH} state_ok=$stateOk actual_ok=$actualOk " +
+                            "measured_decor=${"%.1f".format(measuredDW)}x${"%.1f".format(measuredDH)}",
+                    )
+                    if (stateOk && actualOk && decorStable) {
+                        success = true
+                        break
+                    }
+                    dw = measuredDW
+                    dh = measuredDH
                 }
+                if (!success) {
+                    println("[PonifyUi] window resize warning: reason=$reason tile=${tileW}x${tileH} decor=${decorW}x${decorH} actual=${window.width}x${window.height}")
+                }
+                // Update the minimum only after the target resize, so AWT never clamps upward before it.
+                window.minimumSize = java.awt.Dimension(
+                    (WindowMemory.MIN_SIZE.width.value * ratio).toInt(),
+                    (WindowMemory.MIN_SIZE.height.value * ratio).toInt(),
+                )
+                return dw to dh
             }
-            // Follow the output the window is on: moving between monitors with different niri scale
-            // re-resolves Density, min/current window sizes, saved geometry and maximize-column.
+            // Single niri poll loop: display/scale, startup/display-change maximize, and tile resize
+            // sync (manual maximize/resize included). 600 ms keeps reaction under a second without
+            // spawning niri commands when nothing changes.
             LaunchedEffect(display.isNiri) {
                 if (!display.isNiri) return@LaunchedEffect
+                var startupMaximizeDone = false
+                var lastTileW = -1f
+                var lastTileH = -1f
+                var decorW = 0f
+                var decorH = 0f
+                var lastAmbiguityKey = ""
+                var lastSkipKey = ""
                 while (isActive) {
-                    delay(1500)
-                    val next = withContext(Dispatchers.IO) {
-                        runCatching { com.varuna.rustify.platform.SpotikUiScaleResolver.resolveCurrent(SpotikMode.APP_NAME) }.getOrNull()
-                    } ?: continue
-                    val prev = currentDisplay
-                    val changed = next.niriOutput != prev.niriOutput ||
-                        kotlin.math.abs(next.scale - prev.scale) > 0.0001f ||
-                        next.niriLogicalWidth != prev.niriLogicalWidth ||
-                        next.niriLogicalHeight != prev.niriLogicalHeight ||
-                        next.source != prev.source
-                    if (!changed) continue
-                    println(com.varuna.rustify.platform.SpotikUiScaleResolver.describe(next))
-                    println(
-                        "[PonifyUi] monitor change: output=${prev.niriOutput ?: "-"}->${next.niriOutput ?: "-"} " +
-                            "scale=${"%.4f".format(prev.scale)}->${"%.4f".format(next.scale)}",
-                    )
-                    currentDisplay = next
-                    val ratio = next.windowStateRatio
-                    val lw = next.niriLogicalWidth ?: 0
-                    val lh = next.niriLogicalHeight ?: 0
-                    window.minimumSize = java.awt.Dimension(
-                        (WindowMemory.MIN_SIZE.width.value * ratio).toInt(),
-                        (WindowMemory.MIN_SIZE.height.value * ratio).toInt(),
-                    )
-                    if (lw > 0 && lh > 0) {
-                        windowState.size = DpSize((lw * ratio).dp, (lh * ratio).dp)
+                    val poll = withContext(Dispatchers.IO) {
+                        runCatching {
+                            com.varuna.rustify.platform.SpotikUiScaleResolver.pollSnapshot(SpotikMode.APP_NAME)
+                        }.getOrNull()
                     }
-                    runCatching {
-                        WindowMemory.save(windowState, ratio, saveGeometry = !(next.isNiri && next.scale > 1.05f))
-                    }
-                    if (next.isNiri) {
-                        withContext(Dispatchers.IO) {
-                            com.varuna.rustify.platform.SpotikUiScaleResolver.maximizeNiriWindowIfNeeded(
-                                info = next,
-                                log = { line -> println(line) },
-                                force = true,
+                    val snapshot = poll?.snapshot
+                    if (snapshot == null) {
+                        val reason = poll?.skippedReason
+                        if (reason != null) {
+                            val key = "skip:$reason"
+                            if (key != lastSkipKey) {
+                                lastSkipKey = key
+                                println("[PonifyUi] niri snapshot skipped: $reason attempts=${poll.attempts}")
+                            }
+                        }
+                    } else {
+                        lastSkipKey = ""
+                        val next = snapshot.display
+                        val prev = currentDisplay
+                        val displayChanged = next.niriOutput != prev.niriOutput ||
+                            abs(next.scale - prev.scale) > 0.0001f ||
+                            next.niriLogicalWidth != prev.niriLogicalWidth ||
+                            next.niriLogicalHeight != prev.niriLogicalHeight ||
+                            next.source != prev.source
+                        if (displayChanged) {
+                            println(com.varuna.rustify.platform.SpotikUiScaleResolver.describe(next))
+                            println(
+                                "[PonifyUi] monitor change: output=${prev.niriOutput ?: "-"}->${next.niriOutput ?: "-"} " +
+                                    "scale=${"%.4f".format(prev.scale)}->${"%.4f".format(next.scale)} " +
+                                    "logical=${prev.niriLogicalWidth ?: 0}x${prev.niriLogicalHeight ?: 0}->${next.niriLogicalWidth ?: 0}x${next.niriLogicalHeight ?: 0}",
                             )
+                            currentDisplay = next
+                        }
+                        val win = snapshot.window
+                        if (win != null) {
+                            if (snapshot.candidates > 1) {
+                                val key = "${snapshot.candidates}:${win.id}"
+                                if (key != lastAmbiguityKey) {
+                                    lastAmbiguityKey = key
+                                    println(
+                                        "[PonifyUi] niri window ambiguity: title=${SpotikMode.APP_NAME} " +
+                                            "candidates=${snapshot.candidates} chosen=${win.id} focused=${win.focused}",
+                                    )
+                                }
+                            }
+                            var tileW = win.tileWidth
+                            var tileH = win.tileHeight
+                            if (!startupMaximizeDone || displayChanged) {
+                                val display = currentDisplay
+                                val full = com.varuna.rustify.platform.SpotikUiScaleResolver.isNiriTileFull(
+                                    tileW, tileH, display.niriLogicalWidth ?: 0, display.niriLogicalHeight ?: 0,
+                                )
+                                if (!full) {
+                                    val updated = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            com.varuna.rustify.platform.SpotikUiScaleResolver.maximizeNiriWindowIfNeeded(
+                                                info = display,
+                                                log = { line -> println(line) },
+                                                force = true,
+                                            )
+                                        }.getOrNull()
+                                    }
+                                    if (updated != null && updated.id == win.id) {
+                                        tileW = updated.tileWidth
+                                        tileH = updated.tileHeight
+                                    }
+                                } else {
+                                    println(
+                                        "[PonifyUi] niri tile already full window=${win.id} tile=${tileW}x${tileH} " +
+                                            "logical=${display.niriLogicalWidth}x${display.niriLogicalHeight}",
+                                    )
+                                }
+                                startupMaximizeDone = true
+                            }
+                            val display = currentDisplay
+                            val ratio = display.windowStateRatio
+                            val tileChanged = abs(tileW - lastTileW) > 0.5f || abs(tileH - lastTileH) > 0.5f
+                            val insets = window.insets
+                            val expected = com.varuna.rustify.platform.SpotikUiScaleResolver.windowStateSizeForTile(
+                                tileLogicalWidth = (tileW - decorW).coerceAtLeast(1f),
+                                tileLogicalHeight = (tileH - decorH).coerceAtLeast(1f),
+                                ratio = ratio,
+                                insetPxX = (insets.left + insets.right).toFloat(),
+                                insetPxY = (insets.top + insets.bottom).toFloat(),
+                                awtScale = display.awtScale.coerceAtLeast(0.1f),
+                            )
+                            val stateMismatch = abs(windowState.size.width.value - expected.first) > 1.5f ||
+                                abs(windowState.size.height.value - expected.second) > 1.5f
+                            if (displayChanged || tileChanged || stateMismatch) {
+                                val reason = when {
+                                    displayChanged -> "display-change"
+                                    tileChanged -> "tile-change"
+                                    else -> "state-sync"
+                                }
+                                val measured = applyNiriTileSize(win.id, tileW, tileH, ratio, reason, decorW, decorH)
+                                decorW = measured.first
+                                decorH = measured.second
+                                lastTileW = tileW
+                                lastTileH = tileH
+                            }
                         }
                     }
+                    delay(600)
                 }
             }
             // Kept as the user leaves it, a moment after they stop moving it.
@@ -415,8 +562,7 @@ fun main(args: Array<String>) {
                         delay(500)
                         runCatching {
                             val ratio = currentDisplay.windowStateRatio
-                            val hiDpi = currentDisplay.isNiri && currentDisplay.scale > 1.05f
-                            WindowMemory.save(windowState, ratio, saveGeometry = !hiDpi)
+                            WindowMemory.save(windowState, ratio, saveGeometry = !currentDisplay.isNiri)
                         }
                     }
             }
