@@ -164,6 +164,8 @@ dependencies {
     implementation(project(":shared"))
     // The interface, shared with the desktop (docs serie-4.x/26).
     implementation(project(":sharedUi"))
+    // Spotik sync store, wire models, HLC, and log redaction.
+    implementation(project(":spotik-core"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -182,6 +184,18 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
+    implementation("androidx.media3:media3-muxer:${libs.versions.media3.get()}")
+    // Embedded Ponify downloader (YouTube, torrent, tagging, encrypted creds, push).
+    implementation(libs.newpipe.extractor)
+    implementation(libs.libtorrent4j)
+    val libtorrent4jVersion = libs.versions.libtorrent4j.get()
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:$libtorrent4jVersion")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm:$libtorrent4jVersion")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86_64:$libtorrent4jVersion")
+    implementation(libs.taglib)
+    implementation(libs.jaudiotagger)
+    implementation(libs.androidx.security.crypto)
+    implementation(libs.unifiedpush.connector)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -290,8 +304,17 @@ val cargoHome = System.getenv("CARGO_HOME") ?: (System.getProperty("user.home") 
 val cargoPath = file("$cargoHome/bin/$cargoExecutableName")
 val cargoCommand: String = if (cargoPath.exists()) cargoPath.absolutePath else cargoExecutableName
 
-// Get the number of CPU cores for parallel compilation
-val cpuCount = Runtime.getRuntime().availableProcessors()
+// Optional flags for safe local development:
+//   -Pponify.skipRustCore=true   skip cargo-ndk compilation tasks
+//   CARGO_BUILD_JOBS=<n>         override parallel cargo job count (defaults to availableProcessors)
+val skipRustCore = providers.gradleProperty("ponify.skipRustCore")
+    .getOrElse("false")
+    .toBoolean()
+val cargoBuildJobs = System.getenv("CARGO_BUILD_JOBS")
+    ?.trim()
+    ?.toIntOrNull()
+    ?.takeIf { it > 0 }
+    ?: Runtime.getRuntime().availableProcessors()
 
 // Dynamically register an individual Gradle 'Exec' task for each specified architecture
 targets.forEach { target ->
@@ -299,6 +322,7 @@ targets.forEach { target ->
         group = "rust"
         description = "Compiles the Rust core_engine for $target architecture via cargo-ndk"
         workingDir = file("../core_engine")
+        onlyIf { !skipRustCore }
 
         // Retrieve the NDK path from Android components
         val androidComponents = project.extensions.getByType<com.android.build.api.variant.ApplicationAndroidComponentsExtension>()
@@ -354,7 +378,7 @@ targets.forEach { target ->
             "-t", target,
             "-o", "../app/src/main/jniLibs",
             "build", "--release",
-            "-j", cpuCount.toString() // Use all available CPU cores for compilation
+            "-j", cargoBuildJobs.toString()
         )
     }
 }
@@ -363,6 +387,7 @@ targets.forEach { target ->
 tasks.register("buildRustCoreAll") {
     group = "rust"
     description = "Compiles the Rust core_engine for all supported Android ABIs (in parallel)"
+    onlyIf { !skipRustCore }
 
     // Each architecture task will run in parallel with others
     dependsOn(targets.map { "buildRustCore_${it}" })
@@ -371,7 +396,7 @@ tasks.register("buildRustCoreAll") {
 // Hook into the Android build lifecycle to automate Rust compilation
 // This intercepts the package generation phase right before Android merges the native JNI libraries
 tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("JniLibFolders")) {
+    if (!skipRustCore && name.startsWith("merge") && name.endsWith("JniLibFolders")) {
         dependsOn("buildRustCoreAll")
     }
 }
