@@ -207,6 +207,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -354,8 +355,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import com.varuna.rustify.ui.resources.Res
+import com.varuna.rustify.ui.resources.ponify_logo
 import com.varuna.rustify.ui.resources.nav_home
 import com.varuna.rustify.ui.resources.nav_library
 import com.varuna.rustify.ui.resources.nav_search
@@ -787,20 +790,12 @@ internal fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, o
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(SpotikShapeCache.cookie)
-                                .background(colors.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = colors.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        Image(
+                            painter = painterResource(Res.drawable.ponify_logo),
+                            contentDescription = "Ponify",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(42.dp),
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "Ponify",
