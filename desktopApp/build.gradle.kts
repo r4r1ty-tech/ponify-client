@@ -144,10 +144,13 @@ val coreLibraryName: String = when (hostOs) {
 // The app's versionName ("5.0.0b") as jpackage accepts it ("5.0.0"). Read from app/build.gradle.kts
 // rather than repeated here, where it was once written by hand and stayed behind.
 val appPackageVersion: String = run {
-    val appBuild = rootProject.file("app/build.gradle.kts").readText()
-    val name = Regex("""versionName\s*=\s*"([^"]+)"""").find(appBuild)?.groupValues?.get(1)
+    val propName = providers.gradleProperty("ponify.versionName").orNull
+    val name = propName ?: run {
+        val appBuild = rootProject.file("app/build.gradle.kts").readText()
+        Regex("""versionName\s*=\s*"([^"]+)"""").find(appBuild)?.groupValues?.get(1)
+    }
     name?.let { Regex("""^\d+\.\d+\.\d+""").find(it)?.value }
-        ?: error("app/build.gradle.kts has no versionName of the form MAJOR.MINOR.PATCH…")
+        ?: error("No versionName of the form MAJOR.MINOR.PATCH found in gradle.properties or app/build.gradle.kts")
 }
 
 val coreTargetDir = rootProject.file("core_engine/target/desktop")

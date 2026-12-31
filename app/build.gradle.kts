@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -42,6 +43,44 @@ val resolvedNdkVersion = if (configuredSdkDir != null && file("$configuredSdkDir
         ?: preferredNdkVersion
 }
 
+val ponifyVersionCode = providers.gradleProperty("ponify.versionCode")
+    .orNull
+    ?.trim()
+    ?.toIntOrNull()
+    ?: 4
+val ponifyVersionName = providers.gradleProperty("ponify.versionName")
+    .orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "0.0.0-dev4"
+
+val signingPropsPath = providers.gradleProperty("ponify.signingProps")
+    .orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+val signingPropsFile = if (signingPropsPath != null) {
+    File(signingPropsPath)
+} else {
+    File(System.getProperty("user.home"), ".config/ponify/signing.properties")
+}
+val signingProperties = Properties().apply {
+    if (signingPropsFile.isFile) {
+        signingPropsFile.inputStream().use { load(it) }
+    }
+}
+val releaseStoreFile = System.getenv("PONIFY_KEYSTORE_PATH")
+    ?.takeIf { it.isNotBlank() }
+    ?: signingProperties.getProperty("storeFile")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseStorePassword = System.getenv("PONIFY_KEYSTORE_PASSWORD")
+    ?.takeIf { it.isNotBlank() }
+    ?: signingProperties.getProperty("storePassword")?.takeIf { it.isNotEmpty() }
+val releaseKeyAlias = System.getenv("PONIFY_KEYSTORE_ALIAS")
+    ?.takeIf { it.isNotBlank() }
+    ?: signingProperties.getProperty("keyAlias")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseKeyPassword = System.getenv("PONIFY_KEY_PASSWORD")
+    ?.takeIf { it.isNotBlank() }
+    ?: signingProperties.getProperty("keyPassword")?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "com.varuna.rustify"
     compileSdk {
@@ -54,8 +93,8 @@ android {
         applicationId = "fun.r4r1ty.ponify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "6.1.2b"
+        versionCode = ponifyVersionCode
+        versionName = ponifyVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -117,6 +156,27 @@ android {
         abortOnError = false
     }
 
+    signingConfigs {
+        val keystoreFile = releaseStoreFile?.let { File(it) }
+        if (
+            keystoreFile != null &&
+            keystoreFile.isFile &&
+            releaseStorePassword != null &&
+            releaseKeyAlias != null &&
+            releaseKeyPassword != null
+        ) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Installs beside the release build instead of over it: a phone that has the real app,
@@ -133,6 +193,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
         }
         // The release build — R8, shrunk resources — under its own id and the debug key, so it can
         // be measured on a phone that has the real app without touching it (`23` §5, against
