@@ -295,4 +295,6 @@
     <string name="ponify_settings_short">Настр.</string>
     <string name="ponify_auto_download_desc_android">Скачивать недостающие треки встроенным загрузчиком после синка</string>
     <string name="ponify_token_saved_android">Токен сохранён в Android Keystore</string>
+    <string name="ponify_allow_external_sources">Сторонние источники музыки</string>
+    <string name="ponify_allow_external_sources_desc">По умолчанию используется только Ponify. Включите, чтобы показать YouTube, Deezer, Subsonic и другие источники</string>
 </resources>

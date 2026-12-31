@@ -459,5 +459,9 @@ class SpotikP0ContractTest {
         val desktopSections = source("sharedUi/src/desktopMain/kotlin/com/varuna/rustify/ui/DesktopSettingsSections.kt")
         assertTrue("SpotikUiPolicy.showDesktopSection" in desktopSections)
         assertFalse("SpotikMode.ENABLED" in desktopSections)
+
+        val androidSettings = source("app/src/main/java/com/varuna/rustify/ui/screens/SettingsScreen.kt")
+        assertTrue("SpotikUiPolicy.showUpstreamSources" in androidSettings)
+        assertFalse("SpotikMode.ENABLED" in androidSettings)
     }
 }

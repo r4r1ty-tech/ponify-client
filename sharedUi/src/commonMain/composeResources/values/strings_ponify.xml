@@ -295,4 +295,6 @@
     <string name="ponify_settings_short">Settings</string>
     <string name="ponify_auto_download_desc_android">Download missing tracks using the built-in downloader after sync</string>
     <string name="ponify_token_saved_android">Token saved in Android Keystore</string>
+    <string name="ponify_allow_external_sources">Allow third-party music sources</string>
+    <string name="ponify_allow_external_sources_desc">Only Ponify is used by default. Enable to show YouTube, Deezer, Subsonic, and other sources</string>
 </resources>

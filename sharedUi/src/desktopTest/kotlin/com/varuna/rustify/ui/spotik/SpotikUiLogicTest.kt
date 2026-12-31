@@ -6,6 +6,7 @@ import com.varuna.rustify.bridge.LyricLine
 import com.varuna.rustify.bridge.LyricsResult
 import com.varuna.rustify.player.RepeatMode
 import com.varuna.rustify.player.toggledShuffle
+import com.varuna.rustify.ui.SpotikUiPolicy
 import com.varuna.rustify.ui.theme.Look
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -336,5 +337,33 @@ class SpotikUiLogicTest {
         )
         assertEquals(null, parsePonifyPairUri("ABCD1234"))
         assertEquals(null, parsePonifyPairUri("ponify://pair?c=only_challenge"))
+    }
+
+    @Test
+    fun allowExternalSourcesPersistsAndGatesPolicyDynamically() {
+        val prefs = MemoryStore()
+        try {
+            SpotikUiPolicy.loadExternalSources(prefs)
+            assertFalse(SpotikUiPolicy.allowExternalSources)
+            assertFalse(SpotikUiPolicy.showUpstreamSources())
+            assertFalse(SpotikUiPolicy.showYoutubeMusic())
+            assertFalse(ponifyShowExternalSourcesRow())
+
+            SpotikUiPolicy.setAllowExternalSources(prefs, true)
+            assertTrue(prefs.getBoolean(SpotikUiPolicy.PREF_ALLOW_EXTERNAL_SOURCES, false))
+            assertTrue(SpotikUiPolicy.allowExternalSources)
+            assertTrue(SpotikUiPolicy.showUpstreamSources())
+            assertTrue(SpotikUiPolicy.showYoutubeMusic())
+            assertTrue(ponifyShowExternalSourcesRow())
+
+            SpotikUiPolicy.setAllowExternalSources(prefs, false)
+            assertFalse(prefs.getBoolean(SpotikUiPolicy.PREF_ALLOW_EXTERNAL_SOURCES, true))
+            assertFalse(SpotikUiPolicy.allowExternalSources)
+            assertFalse(SpotikUiPolicy.showUpstreamSources())
+            assertFalse(SpotikUiPolicy.showYoutubeMusic())
+            assertFalse(ponifyShowExternalSourcesRow())
+        } finally {
+            SpotikUiPolicy.setAllowExternalSources(prefs, false)
+        }
     }
 }

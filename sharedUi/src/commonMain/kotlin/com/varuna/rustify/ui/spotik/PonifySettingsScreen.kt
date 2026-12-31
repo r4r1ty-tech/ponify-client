@@ -7,6 +7,8 @@ import com.varuna.rustify.ui.resources.ponify_album
 import com.varuna.rustify.ui.resources.ponify_album_not_found
 import com.varuna.rustify.ui.resources.ponify_album_present_of
 import com.varuna.rustify.ui.resources.ponify_albums
+import com.varuna.rustify.ui.resources.ponify_allow_external_sources
+import com.varuna.rustify.ui.resources.ponify_allow_external_sources_desc
 import com.varuna.rustify.ui.resources.ponify_all
 import com.varuna.rustify.ui.resources.ponify_amoled
 import com.varuna.rustify.ui.resources.ponify_amoled_desc
@@ -339,6 +341,7 @@ import com.varuna.rustify.ui.AppShell
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.LocalAppServices
 import com.varuna.rustify.ui.ShellHost
+import com.varuna.rustify.ui.SpotikUiPolicy
 import com.varuna.rustify.ui.isLandscape
 import com.varuna.rustify.ui.theme.Look
 import com.varuna.rustify.ui.theme.RustifySwitch
@@ -447,6 +450,10 @@ private fun PonifySettingRow(
     }
 }
 
+internal fun ponifyShowExternalSourcesRow(
+    allowExternalSources: Boolean = SpotikUiPolicy.allowExternalSources,
+): Boolean = !SpotikMode.ENABLED || allowExternalSources
+
 @Composable
 internal fun PonifySettingsScreen(
     status: PonifySyncStatus,
@@ -456,6 +463,7 @@ internal fun PonifySettingsScreen(
     onLegacy: (String) -> Unit,
     bridge: PonifyBridge = EmptyPonifyBridge,
 ) {
+    val prefs = LocalAppPlatform.current.prefs()
     var query by remember { mutableStateOf("") }
     var statsRefreshNonce by remember { mutableStateOf(0) }
     data class RowItem(
@@ -464,7 +472,8 @@ internal fun PonifySettingsScreen(
         val icon: ImageVector,
         val iconTone: Color,
         val iconTint: Color,
-        val action: () -> Unit,
+        val action: (() -> Unit)? = null,
+        val trailing: (@Composable () -> Unit)? = null,
     )
     data class SettingSection(
         val title: String?,
@@ -499,40 +508,69 @@ internal fun PonifySettingsScreen(
         ),
         SettingSection(
             title = stringResource(Res.string.ponify_playback),
-            rows = listOf(
-                RowItem(
-                    title = stringResource(Res.string.ponify_playback),
-                    subtitle = stringResource(Res.string.ponify_playback_desc),
-                    icon = Icons.Rounded.MusicNote,
-                    iconTone = MaterialTheme.colorScheme.tertiaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                    action = { onLegacy("PLAYBACK") },
-                ),
-                RowItem(
-                    title = stringResource(Res.string.ponify_sound),
-                    subtitle = stringResource(Res.string.ponify_sound_desc),
-                    icon = Icons.Rounded.GraphicEq,
-                    iconTone = MaterialTheme.colorScheme.secondaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    action = { onLegacy("SOUND") },
-                ),
-                RowItem(
-                    title = stringResource(Res.string.ponify_sources),
-                    subtitle = stringResource(Res.string.ponify_sources_desc),
-                    icon = Icons.Rounded.LibraryMusic,
-                    iconTone = MaterialTheme.colorScheme.secondaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    action = { onLegacy("SOURCES") },
-                ),
-                RowItem(
-                    title = stringResource(Res.string.ponify_downloads_memory),
-                    subtitle = stringResource(Res.string.ponify_downloads_desc),
-                    icon = Icons.Rounded.Download,
-                    iconTone = MaterialTheme.colorScheme.secondaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    action = { onLegacy("DOWNLOADS") },
-                ),
-            ),
+            rows = buildList {
+                add(
+                    RowItem(
+                        title = stringResource(Res.string.ponify_playback),
+                        subtitle = stringResource(Res.string.ponify_playback_desc),
+                        icon = Icons.Rounded.MusicNote,
+                        iconTone = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        action = { onLegacy("PLAYBACK") },
+                    ),
+                )
+                add(
+                    RowItem(
+                        title = stringResource(Res.string.ponify_sound),
+                        subtitle = stringResource(Res.string.ponify_sound_desc),
+                        icon = Icons.Rounded.GraphicEq,
+                        iconTone = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        action = { onLegacy("SOUND") },
+                    ),
+                )
+                add(
+                    RowItem(
+                        title = stringResource(Res.string.ponify_allow_external_sources),
+                        subtitle = stringResource(Res.string.ponify_allow_external_sources_desc),
+                        icon = Icons.Rounded.LibraryMusic,
+                        iconTone = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        action = {
+                            SpotikUiPolicy.setAllowExternalSources(prefs, !SpotikUiPolicy.allowExternalSources)
+                        },
+                        trailing = {
+                            Switch(
+                                checked = SpotikUiPolicy.allowExternalSources,
+                                onCheckedChange = { SpotikUiPolicy.setAllowExternalSources(prefs, it) },
+                                colors = RustifySwitch.colors(),
+                            )
+                        },
+                    ),
+                )
+                if (ponifyShowExternalSourcesRow()) {
+                    add(
+                        RowItem(
+                            title = stringResource(Res.string.ponify_sources),
+                            subtitle = stringResource(Res.string.ponify_sources_desc),
+                            icon = Icons.Rounded.LibraryMusic,
+                            iconTone = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            action = { onLegacy("SOURCES") },
+                        ),
+                    )
+                }
+                add(
+                    RowItem(
+                        title = stringResource(Res.string.ponify_downloads_memory),
+                        subtitle = stringResource(Res.string.ponify_downloads_desc),
+                        icon = Icons.Rounded.Download,
+                        iconTone = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        action = { onLegacy("DOWNLOADS") },
+                    ),
+                )
+            },
         ),
         SettingSection(
             title = stringResource(Res.string.ponify_advanced),
@@ -594,15 +632,30 @@ internal fun PonifySettingsScreen(
                     }
                 }
                 itemsIndexed(section.rows, key = { _, it -> "${sectionIndex}_${it.title}" }) { idx, row ->
-                    PonifySettingRow(
-                        title = row.title,
-                        subtitle = row.subtitle,
-                        icon = row.icon,
-                        shape = ponifyGroupedRowShape(idx, section.rows.size),
-                        iconContainerColor = row.iconTone,
-                        iconTint = row.iconTint,
-                        onClick = row.action,
-                    )
+                    val shape = ponifyGroupedRowShape(idx, section.rows.size)
+                    val trailing = row.trailing
+                    if (trailing != null) {
+                        PonifySettingRow(
+                            title = row.title,
+                            subtitle = row.subtitle,
+                            icon = row.icon,
+                            shape = shape,
+                            iconContainerColor = row.iconTone,
+                            iconTint = row.iconTint,
+                            onClick = row.action,
+                            trailing = trailing,
+                        )
+                    } else {
+                        PonifySettingRow(
+                            title = row.title,
+                            subtitle = row.subtitle,
+                            icon = row.icon,
+                            shape = shape,
+                            iconContainerColor = row.iconTone,
+                            iconTint = row.iconTint,
+                            onClick = row.action,
+                        )
+                    }
                 }
             }
             item(key = "stats_spacer") {

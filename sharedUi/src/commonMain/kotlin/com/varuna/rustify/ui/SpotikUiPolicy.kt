@@ -1,6 +1,10 @@
 package com.varuna.rustify.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.varuna.rustify.Screen
+import com.varuna.rustify.platform.KeyValueStore
 import com.varuna.rustify.platform.SpotikMode
 import com.varuna.rustify.ui.screens.LibraryTab
 import com.varuna.rustify.ui.spotik.PonifyShellSupported
@@ -13,6 +17,20 @@ import com.varuna.rustify.ui.spotik.PonifyShellSupported
  * the codebase but hidden and unreachable while [SpotikMode.ENABLED].
  */
 object SpotikUiPolicy {
+    const val PREF_ALLOW_EXTERNAL_SOURCES: String = "ponify_allow_external_sources"
+
+    var allowExternalSources: Boolean by mutableStateOf(false)
+        private set
+
+    fun loadExternalSources(prefs: KeyValueStore) {
+        allowExternalSources = prefs.getBoolean(PREF_ALLOW_EXTERNAL_SOURCES, false)
+    }
+
+    fun setAllowExternalSources(prefs: KeyValueStore, enabled: Boolean) {
+        prefs.putBoolean(PREF_ALLOW_EXTERNAL_SOURCES, enabled)
+        allowExternalSources = enabled
+    }
+
     /** Settings categories shown on Linux in Spotik mode; upstream accounts/AI/backup/devices hidden. */
     fun settingsSlots(): List<SettingsSlot> =
         if (!SpotikMode.ENABLED) SettingsSlot.entries
@@ -61,10 +79,10 @@ object SpotikUiPolicy {
 
     fun showKaraokeAndDj(): Boolean = !SpotikMode.ENABLED
     fun showRadioAndPodcasts(): Boolean = !SpotikMode.ENABLED
-    fun showYoutubeMusic(): Boolean = !SpotikMode.ENABLED
+    fun showYoutubeMusic(): Boolean = !SpotikMode.ENABLED || allowExternalSources
     fun showRustifyLinkSettings(): Boolean = !SpotikMode.ENABLED
     fun showAutoDownloads(): Boolean = !SpotikMode.ENABLED
-    fun showUpstreamSources(): Boolean = !SpotikMode.ENABLED
+    fun showUpstreamSources(): Boolean = !SpotikMode.ENABLED || allowExternalSources
     fun showAdvancedTools(): Boolean = !SpotikMode.ENABLED
     fun showAlarm(): Boolean = !SpotikMode.ENABLED
 

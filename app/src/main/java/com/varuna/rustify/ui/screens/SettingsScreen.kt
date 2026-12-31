@@ -49,6 +49,7 @@ import com.varuna.rustify.R
 import com.varuna.rustify.Screen
 import com.varuna.rustify.ui.SettingsSlot
 import com.varuna.rustify.ui.ShellHost
+import com.varuna.rustify.ui.SpotikUiPolicy
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,18 +86,24 @@ fun AndroidSettingsSections(slot: SettingsSlot, host: ShellHost) {
             AudioOffloadSection(context)
         }
         SettingsSlot.SOURCES -> {
-            AudioSourcesOrderSection()
+            if (SpotikUiPolicy.showUpstreamSources()) {
+                AudioSourcesOrderSection()
+            }
             LocalMusicSection()
-            // The same decision as the chain ("what plays my music"), though it cannot live inside it.
-            WebPlayerSection(context)
-            InvidiousBackendSection()
-            DeezerBackendSection()
-            SubsonicBackendSection()
-            ExtractionEngineSection(context)
+            if (SpotikUiPolicy.showUpstreamSources()) {
+                // The same decision as the chain ("what plays my music"), though it cannot live inside it.
+                WebPlayerSection(context)
+                InvidiousBackendSection()
+                DeezerBackendSection()
+                SubsonicBackendSection()
+                ExtractionEngineSection(context)
+            }
         }
         SettingsSlot.DOWNLOADS -> {
             DownloadFolderSection { DownloadMp3Switch(context) }
-            CustomDownloadSection(com.varuna.rustify.ui.LocalAppServices.current.customDownloads!!) { host.navigate(Screen.CustomDownload) }
+            if (SpotikUiPolicy.showDesktopSection("customDownload")) {
+                CustomDownloadSection(com.varuna.rustify.ui.LocalAppServices.current.customDownloads!!) { host.navigate(Screen.CustomDownload) }
+            }
             StreamCacheSection(context)
         }
         SettingsSlot.STORAGE -> StorageSection(context)
@@ -107,10 +114,16 @@ fun AndroidSettingsSections(slot: SettingsSlot, host: ShellHost) {
             AndroidAutoPreviewSection(context)
         }
         SettingsSlot.ADVANCED -> {
-            UpdatesSection(context)
+            if (SpotikUiPolicy.showDesktopSection("updates")) {
+                UpdatesSection(context)
+            }
             LoggingSection(context) { host.navigate(Screen.LogViewer) }
-            TravelMapSection(context)
-            SpotifyHashInspectorSection()
+            if (SpotikUiPolicy.showAdvancedTools()) {
+                TravelMapSection(context)
+            }
+            if (SpotikUiPolicy.showDesktopSection("spotifyHashInspector")) {
+                SpotifyHashInspectorSection()
+            }
         }
         else -> Unit
     }
@@ -118,26 +131,34 @@ fun AndroidSettingsSections(slot: SettingsSlot, host: ShellHost) {
 
 /** What only the phone has, by name, for the search over all the settings. */
 @Composable
-fun androidSettingsIndex(): List<Pair<String, SettingsSlot>> = listOf(
-    R.string.settings_battery_title to SettingsSlot.PLAYBACK,
-    R.string.settings_disconnect to SettingsSlot.PLAYBACK,
-    R.string.settings_headset to SettingsSlot.PLAYBACK,
-    R.string.settings_silent_pause to SettingsSlot.PLAYBACK,
-    R.string.settings_home_icon to SettingsSlot.LOOK,
-    R.string.settings_max_video_quality to SettingsSlot.PLAYBACK,
-    R.string.settings_canvas_fit_title to SettingsSlot.PLAYBACK,
-    R.string.settings_bitperfect to SettingsSlot.SOUND,
-    R.string.settings_offload to SettingsSlot.SOUND,
-    R.string.settings_playback_engine to SettingsSlot.SOURCES,
-    R.string.settings_extraction_engine to SettingsSlot.SOURCES,
-    R.string.settings_stream_cache to SettingsSlot.DOWNLOADS,
-    R.string.settings_storage to SettingsSlot.DOWNLOADS,
-    R.string.jam_title to SettingsSlot.DEVICES,
-    R.string.settings_watch to SettingsSlot.DEVICES,
-    R.string.settings_debug to SettingsSlot.DEVICES,
-    R.string.update_check to SettingsSlot.ADVANCED,
-    R.string.travel_title to SettingsSlot.ADVANCED,
-).map { (name, slot) -> stringResource(name) to slot }
+fun androidSettingsIndex(): List<Pair<String, SettingsSlot>> = buildList {
+    add(R.string.settings_battery_title to SettingsSlot.PLAYBACK)
+    add(R.string.settings_disconnect to SettingsSlot.PLAYBACK)
+    add(R.string.settings_headset to SettingsSlot.PLAYBACK)
+    add(R.string.settings_silent_pause to SettingsSlot.PLAYBACK)
+    add(R.string.settings_home_icon to SettingsSlot.LOOK)
+    add(R.string.settings_max_video_quality to SettingsSlot.PLAYBACK)
+    add(R.string.settings_canvas_fit_title to SettingsSlot.PLAYBACK)
+    add(R.string.settings_bitperfect to SettingsSlot.SOUND)
+    add(R.string.settings_offload to SettingsSlot.SOUND)
+    if (SpotikUiPolicy.showUpstreamSources()) {
+        add(R.string.settings_playback_engine to SettingsSlot.SOURCES)
+        add(R.string.settings_extraction_engine to SettingsSlot.SOURCES)
+    }
+    add(R.string.settings_stream_cache to SettingsSlot.DOWNLOADS)
+    add(R.string.settings_storage to SettingsSlot.DOWNLOADS)
+    if (SpotikUiPolicy.showSettingsSlot(SettingsSlot.DEVICES)) {
+        add(R.string.jam_title to SettingsSlot.DEVICES)
+        add(R.string.settings_watch to SettingsSlot.DEVICES)
+        add(R.string.settings_debug to SettingsSlot.DEVICES)
+    }
+    if (SpotikUiPolicy.showDesktopSection("updates")) {
+        add(R.string.update_check to SettingsSlot.ADVANCED)
+    }
+    if (SpotikUiPolicy.showAdvancedTools()) {
+        add(R.string.travel_title to SettingsSlot.ADVANCED)
+    }
+}.map { (name, slot) -> stringResource(name) to slot }
 
 /** The update check in Settings' top bar (only in the root menu), with the dialog it opens. */
 @Composable

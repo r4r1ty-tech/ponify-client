@@ -2,6 +2,7 @@
 package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.Screen
+import com.varuna.rustify.ui.SpotikUiPolicy
 import com.varuna.rustify.ui.resources.ponify_add_favorite
 import com.varuna.rustify.ui.resources.ponify_advanced
 import com.varuna.rustify.ui.resources.ponify_album
@@ -484,11 +485,12 @@ fun PonifyShell(
         statusLoaded = true
     }
     LaunchedEffect(bridge) {
+        val prefs = platform.prefs()
+        SpotikUiPolicy.loadExternalSources(prefs)
         val first = runCatching { withContext(Dispatchers.IO) { bridge.load() } }.getOrElse { PonifySyncStatus() }
         status = first
         statusLoaded = true
         // Default local library is ~/Music/Ponify (bridge resolves it via SpotikConfigLoader).
-        val prefs = platform.prefs()
         val dirs = prefs.getStringSet("local_music_directories", emptySet())
         if (SpotikMode.ENABLED && dirs.isEmpty() && first.libraryRoot.isNotBlank()) {
             prefs.putStringSet("local_music_directories", setOf(first.libraryRoot))
