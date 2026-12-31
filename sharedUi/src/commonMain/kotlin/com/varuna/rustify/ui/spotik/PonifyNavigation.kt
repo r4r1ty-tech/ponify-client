@@ -66,6 +66,9 @@ import com.varuna.rustify.ui.resources.ponify_download_progress_title
 import com.varuna.rustify.ui.resources.ponify_download_summary
 import com.varuna.rustify.ui.resources.ponify_download_summary_short
 import com.varuna.rustify.ui.resources.ponify_downloads_title
+import com.varuna.rustify.ui.resources.ponify_eta_hour_min_fmt
+import com.varuna.rustify.ui.resources.ponify_eta_min_sec_fmt
+import com.varuna.rustify.ui.resources.ponify_eta_sec_fmt
 import com.varuna.rustify.ui.resources.ponify_download_missing_fmt
 import com.varuna.rustify.ui.resources.ponify_download_queue
 import com.varuna.rustify.ui.resources.ponify_download_queue_empty
@@ -536,7 +539,7 @@ fun PonifyShell(
         statusLoaded = true
         // Default local library is ~/Music/Ponify (bridge resolves it via SpotikConfigLoader).
         val dirs = prefs.getStringSet("local_music_directories", emptySet())
-        if (SpotikMode.ENABLED && dirs.isEmpty() && first.libraryRoot.isNotBlank()) {
+        if (SpotikMode.ENABLED && platform.kind != com.varuna.rustify.ui.AppPlatform.Kind.ANDROID && dirs.isEmpty() && first.libraryRoot.isNotBlank()) {
             prefs.putStringSet("local_music_directories", setOf(first.libraryRoot))
         }
         if (!spotifyRepo.isScanningLocalTracks) spotifyRepo.scanLocalMusic()
@@ -715,6 +718,7 @@ fun PonifyShell(
                     status = status,
                     localTracks = localTracks,
                     player = player,
+                    downloadProgress = downloadProgress,
                     onOpenLocalAlbum = { route = PonifyRoute.LocalAlbumDetail(it) },
                     onOpenManifestAlbum = { route = PonifyRoute.AlbumDetail(it) },
                     onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
@@ -732,6 +736,7 @@ fun PonifyShell(
                     status = status,
                     localTracks = localTracks,
                     player = player,
+                    downloadProgress = downloadProgress,
                     onBack = { route = PonifyRoute.Home },
                     onDownload = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
                 )
@@ -747,6 +752,7 @@ fun PonifyShell(
                     albumKey = r.key,
                     localTracks = localTracks,
                     player = player,
+                    downloadProgress = downloadProgress,
                     onBack = { route = PonifyRoute.Albums },
                     onDownloadAlbum = { key -> requestDownload { q -> bridge.downloadAlbum(key, writeM3uNow(), q) } },
                     onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
@@ -1419,31 +1425,31 @@ internal fun PonifyDownloadDetailsSheet(
 @Composable
 private fun PonifyDownloadItemRow(item: PonifyDownloadItem) {
     val colors = MaterialTheme.colorScheme
-    val phaseLabel = when (item.phase) {
-        PonifyDownloadItemPhase.QUEUED -> stringResource(Res.string.ponify_download_phase_queued)
-        PonifyDownloadItemPhase.SEARCHING -> stringResource(Res.string.ponify_download_phase_searching)
-        PonifyDownloadItemPhase.DOWNLOADING -> stringResource(Res.string.ponify_download_phase_downloading)
-        PonifyDownloadItemPhase.VERIFYING -> stringResource(Res.string.ponify_download_phase_verifying)
-        PonifyDownloadItemPhase.TAGGING -> stringResource(Res.string.ponify_download_phase_tagging)
-        PonifyDownloadItemPhase.IMPORTING -> stringResource(Res.string.ponify_download_phase_importing)
-        PonifyDownloadItemPhase.DONE -> stringResource(Res.string.ponify_download_phase_done)
-        PonifyDownloadItemPhase.FAILED -> stringResource(Res.string.ponify_download_phase_failed)
-        PonifyDownloadItemPhase.NEEDS_MANUAL -> stringResource(Res.string.ponify_download_phase_manual)
-        PonifyDownloadItemPhase.CANCELLED -> stringResource(Res.string.ponify_download_phase_cancelled)
-    }
+    val phaseLabel = ponifyPhaseLabel(item.phase)
     val isError = item.phase == PonifyDownloadItemPhase.FAILED || item.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
     val isDone = item.phase == PonifyDownloadItemPhase.DONE
     val pctText = item.progress?.let { "${(it * 100f).toInt().coerceIn(0, 100)}%" }
+    val hasRealBytes = item.totalBytes == null || item.totalBytes > 1000L
     val bytesText = when {
-        item.downloadedBytes > 0L && item.totalBytes != null && item.totalBytes > 0L ->
+        hasRealBytes && item.downloadedBytes > 0L && item.totalBytes != null && item.totalBytes > 0L ->
             stringResource(
                 Res.string.ponify_download_bytes_fmt,
                 formatDownloadMb(item.downloadedBytes),
                 formatDownloadMb(item.totalBytes),
             )
-        item.downloadedBytes > 0L ->
+        hasRealBytes && item.downloadedBytes > 0L ->
             stringResource(Res.string.ponify_download_bytes_single_fmt, formatDownloadMb(item.downloadedBytes))
         else -> null
+    }
+    val speedText = if (item.phase == PonifyDownloadItemPhase.DOWNLOADING && hasRealBytes) {
+        formatDownloadSpeed(item.speedBytesPerSec)
+    } else {
+        null
+    }
+    val etaText = if (item.phase == PonifyDownloadItemPhase.DOWNLOADING) {
+        ponifyEtaLabel(item.etaSeconds)
+    } else {
+        null
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1499,7 +1505,7 @@ private fun PonifyDownloadItemRow(item: PonifyDownloadItem) {
                         else -> colors.onSurfaceVariant
                     },
                 )
-                val metric = listOfNotNull(pctText, bytesText).joinToString(" · ")
+                val metric = listOfNotNull(pctText, bytesText, speedText, etaText).joinToString(" · ")
                 if (metric.isNotBlank()) {
                     Text(
                         text = metric,
@@ -1534,6 +1540,50 @@ private fun PonifyDownloadItemRow(item: PonifyDownloadItem) {
 private fun formatDownloadMb(bytes: Long): String {
     val tenths = ((bytes.coerceAtLeast(0L) * 10L) / (1024L * 1024L)).toInt()
     return "${tenths / 10}.${tenths % 10}"
+}
+
+internal fun formatDownloadSpeed(bytesPerSec: Long?): String? {
+    val speed = bytesPerSec?.takeIf { it > 0L } ?: return null
+    return if (speed >= 1024L * 1024L) {
+        val tenths = ((speed * 10L) / (1024L * 1024L)).toInt()
+        "${tenths / 10}.${tenths % 10} MB/s"
+    } else {
+        val kb = (speed / 1024L).coerceAtLeast(1L)
+        "$kb KB/s"
+    }
+}
+
+internal fun formatPonifyEta(etaSeconds: Long?): String? {
+    val s = etaSeconds?.takeIf { it > 0L } ?: return null
+    return when {
+        s < 60L -> "~${s}s"
+        s < 3600L -> "~${s / 60L}m ${s % 60L}s"
+        else -> "~${s / 3600L}h ${(s % 3600L) / 60L}m"
+    }
+}
+
+@Composable
+internal fun ponifyEtaLabel(etaSeconds: Long?): String? {
+    val s = etaSeconds?.takeIf { it > 0L } ?: return null
+    return when {
+        s < 60L -> stringResource(Res.string.ponify_eta_sec_fmt, s.toInt())
+        s < 3600L -> stringResource(Res.string.ponify_eta_min_sec_fmt, (s / 60L).toInt(), (s % 60L).toInt())
+        else -> stringResource(Res.string.ponify_eta_hour_min_fmt, (s / 3600L).toInt(), ((s % 3600L) / 60L).toInt())
+    }
+}
+
+@Composable
+internal fun ponifyPhaseLabel(phase: PonifyDownloadItemPhase): String = when (phase) {
+    PonifyDownloadItemPhase.QUEUED -> stringResource(Res.string.ponify_download_phase_queued)
+    PonifyDownloadItemPhase.SEARCHING -> stringResource(Res.string.ponify_download_phase_searching)
+    PonifyDownloadItemPhase.DOWNLOADING -> stringResource(Res.string.ponify_download_phase_downloading)
+    PonifyDownloadItemPhase.VERIFYING -> stringResource(Res.string.ponify_download_phase_verifying)
+    PonifyDownloadItemPhase.TAGGING -> stringResource(Res.string.ponify_download_phase_tagging)
+    PonifyDownloadItemPhase.IMPORTING -> stringResource(Res.string.ponify_download_phase_importing)
+    PonifyDownloadItemPhase.DONE -> stringResource(Res.string.ponify_download_phase_done)
+    PonifyDownloadItemPhase.FAILED -> stringResource(Res.string.ponify_download_phase_failed)
+    PonifyDownloadItemPhase.NEEDS_MANUAL -> stringResource(Res.string.ponify_download_phase_manual)
+    PonifyDownloadItemPhase.CANCELLED -> stringResource(Res.string.ponify_download_phase_cancelled)
 }
 
 @Composable

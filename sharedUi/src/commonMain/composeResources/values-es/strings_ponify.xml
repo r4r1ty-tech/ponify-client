@@ -313,4 +313,7 @@
     <string name="ponify_liked_downloaded_empty_title">No hay canciones favoritas descargadas</string>
     <string name="ponify_liked_downloaded_empty_body">Ninguna de las canciones favoritas coincidentes está descargada aún.</string>
     <string name="ponify_show_all">Mostrar todo</string>
+    <string name="ponify_eta_sec_fmt">~%1$d s</string>
+    <string name="ponify_eta_min_sec_fmt">~%1$dm %2$ds</string>
+    <string name="ponify_eta_hour_min_fmt">~%1$dh %2$dm</string>
 </resources>

@@ -313,4 +313,7 @@
     <string name="ponify_liked_downloaded_empty_title">ダウンロード済みのお気に入り曲はありません</string>
     <string name="ponify_liked_downloaded_empty_body">一致するお気に入り曲はまだダウンロードされていません。</string>
     <string name="ponify_show_all">すべて表示</string>
+    <string name="ponify_eta_sec_fmt">~%1$d秒</string>
+    <string name="ponify_eta_min_sec_fmt">~%1$d分%2$d秒</string>
+    <string name="ponify_eta_hour_min_fmt">~%1$d時間%2$d分</string>
 </resources>

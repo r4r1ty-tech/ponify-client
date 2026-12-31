@@ -61,7 +61,8 @@ class PonifyDownloadRuntime private constructor(
         SpotikHttpDownloadConfig(allowInsecureLocalHttp = isDebugBuild)
     )
     val youtubeExecutor = YoutubeDownloadExecutor(
-        client = YoutubeDownloadExecutor.buildClient(allowInsecureLocalHttp = isDebugBuild)
+        client = YoutubeDownloadExecutor.buildClient(allowInsecureLocalHttp = isDebugBuild),
+        context = appContext,
     )
     val torrentEngine = LibtorrentTorrentEngine()
     val torrentExecutor = TorrentDownloadExecutor(

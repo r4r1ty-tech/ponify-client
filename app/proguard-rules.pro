@@ -60,3 +60,43 @@
 # build — never in debug, which is not minified — every ML Kit feature failed to start ("Could not
 # instantiate …CommonComponentRegistrar" in logcat) and Gemini Nano read as "no on-device AI".
 -keep class * implements com.google.firebase.components.ComponentRegistrar { public <init>(); }
+
+# libtorrent4j + SWIG native callbacks (SwigDirector_*)
+-keep class org.libtorrent4j.** { *; }
+-keepclassmembers class org.libtorrent4j.** { *; }
+-keep class org.libtorrent4j.swig.** { *; }
+-keepclassmembers class org.libtorrent4j.swig.** { *; }
+-keepclasseswithmembernames class org.libtorrent4j.** {
+    native <methods>;
+}
+-keepclasseswithmembernames class org.libtorrent4j.swig.** {
+    native <methods>;
+}
+-dontwarn org.libtorrent4j.**
+
+# TagLib (Android native audio tagging)
+-keep class com.kyant.taglib.** { *; }
+-keepclassmembers class com.kyant.taglib.** { *; }
+-dontwarn com.kyant.taglib.**
+
+# JAudioTagger
+-keep class org.jaudiotagger.** { *; }
+-keepclassmembers class org.jaudiotagger.** { *; }
+-dontwarn org.jaudiotagger.**
+-dontwarn java.awt.**
+-dontwarn javax.swing.**
+-dontwarn javax.imageio.**
+
+# NewPipeExtractor + Rhino JS + Jsoup
+-keep class org.schabi.newpipe.** { *; }
+-keepclassmembers class org.schabi.newpipe.** { *; }
+-dontwarn org.schabi.newpipe.**
+
+-keep class org.mozilla.javascript.** { *; }
+-keepclassmembers class org.mozilla.javascript.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+
+-keep class org.jsoup.** { *; }
+-keepclassmembers class org.jsoup.** { *; }
+-dontwarn org.jsoup.**

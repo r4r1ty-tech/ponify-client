@@ -337,4 +337,7 @@
     <string name="ponify_liked_downloaded_empty_title">Нет скачанных любимых песен</string>
     <string name="ponify_liked_downloaded_empty_body">Среди подходящих любимых песен пока нет скачанных.</string>
     <string name="ponify_show_all">Показать все</string>
+    <string name="ponify_eta_sec_fmt">~%1$d сек</string>
+    <string name="ponify_eta_min_sec_fmt">~%1$d мин %2$d сек</string>
+    <string name="ponify_eta_hour_min_fmt">~%1$d ч %2$d мин</string>
 </resources>

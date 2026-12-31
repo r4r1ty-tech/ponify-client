@@ -10,6 +10,9 @@ import com.varuna.rustify.ui.resources.playlist_find_none
 import com.varuna.rustify.ui.resources.ponify_download_details_count
 import com.varuna.rustify.ui.resources.ponify_download_hide
 import com.varuna.rustify.ui.resources.ponify_downloads_title
+import com.varuna.rustify.ui.resources.ponify_eta_hour_min_fmt
+import com.varuna.rustify.ui.resources.ponify_eta_min_sec_fmt
+import com.varuna.rustify.ui.resources.ponify_eta_sec_fmt
 import com.varuna.rustify.ui.resources.ponify_liked_downloaded_fmt
 import com.varuna.rustify.ui.resources.ponify_show_all
 import com.varuna.rustify.ui.resources.track_count
@@ -107,5 +110,8 @@ class StringsTest {
         assertEquals("Hide", getString(Res.string.ponify_download_hide))
         assertEquals("Downloaded (12)", getString(Res.string.ponify_liked_downloaded_fmt, 12))
         assertEquals("Show all", getString(Res.string.ponify_show_all))
+        assertEquals("~14 s", getString(Res.string.ponify_eta_sec_fmt, 14))
+        assertEquals("~2m 5s", getString(Res.string.ponify_eta_min_sec_fmt, 2, 5))
+        assertEquals("~1h 12m", getString(Res.string.ponify_eta_hour_min_fmt, 1, 12))
     }
 }

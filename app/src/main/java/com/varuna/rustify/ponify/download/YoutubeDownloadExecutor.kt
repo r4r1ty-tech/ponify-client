@@ -1,7 +1,10 @@
 package com.varuna.rustify.ponify.download
 
+import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
 import androidx.annotation.OptIn
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
@@ -50,6 +53,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request as NewPipeRequest
 import org.schabi.newpipe.extractor.downloader.Response as NewPipeResponse
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ExtractionException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.Localization
@@ -364,6 +368,7 @@ class YoutubeDownloadExecutor internal constructor(
     private val backoffMs: Long = 30_000L,
     private val extractor: YoutubeExtractor = NewPipeYoutubeExtractor(client),
     private val remuxer: (File, File) -> Boolean = YoutubeOpusRemuxer::remuxWebmToOgg,
+    private val context: Context? = null,
 ) : SpotikDownloadExecutor {
     override val type: String = "youtube"
 
@@ -372,6 +377,9 @@ class YoutubeDownloadExecutor internal constructor(
     private val activeCalls = ConcurrentHashMap<String, Call>()
     private val cancelledJobs = ConcurrentHashMap.newKeySet<String>()
     private val cooldownUntilMs = AtomicLong(0L)
+    private val ytDlpInitLock = Any()
+    @Volatile
+    private var ytDlpInitialized = false
 
     override suspend fun download(
         jobId: String,
@@ -385,9 +393,15 @@ class YoutubeDownloadExecutor internal constructor(
         if (normalized.type != "youtube") return@withContext DownloadOutcome.NeedsManual("manual_required")
         val videoId = YoutubeRecipeSupport.videoId(normalized)
             ?: return@withContext DownloadOutcome.NeedsManual("youtube_not_found")
+        if (!targetDir.exists() && !targetDir.mkdirs()) {
+            return@withContext DownloadOutcome.Failed("no_space")
+        }
         val now = System.currentTimeMillis()
         val cooldown = cooldownUntilMs.get()
         if (cooldown > now) {
+            if (context != null) {
+                tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
+            }
             return@withContext DownloadOutcome.Retry("youtube_rate_limited", cooldown - now)
         }
         val streams = try {
@@ -413,14 +427,17 @@ class YoutubeDownloadExecutor internal constructor(
                 if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
                     throw CancellationException("download cancelled")
                 }
-                Log.w(TAG, "YouTube network extraction failed for $videoId")
-            } else if (outcome is DownloadOutcome.NeedsManual && outcome.reason == "youtube_unavailable") {
-                Log.w(TAG, "YouTube extraction failed for $videoId (${error.javaClass.simpleName})")
+                Log.w(TAG, "YouTube network extraction failed for $videoId (${error.javaClass.simpleName}): ${sanitizeErrorMessage(error)}")
+            } else {
+                Log.w(TAG, "YouTube extraction failed for $videoId (${error.javaClass.simpleName}): ${sanitizeErrorMessage(error)}")
+            }
+            val shouldFallback = error is ContentNotAvailableException ||
+                (outcome is DownloadOutcome.NeedsManual && outcome.reason == "youtube_unavailable") ||
+                (outcome is DownloadOutcome.Retry && outcome.reason == "youtube_rate_limited")
+            if (shouldFallback && context != null) {
+                tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
             }
             return@withContext outcome
-        }
-        if (!targetDir.exists() && !targetDir.mkdirs()) {
-            return@withContext DownloadOutcome.Failed("no_space")
         }
         val streamsById = streams.filter { it.url.isNotBlank() }.associateBy { it.itag }
         val orderedItags = YoutubeRecipeSupport.ITAG_ORDER.filter { streamsById.containsKey(it) } +
@@ -428,6 +445,9 @@ class YoutubeDownloadExecutor internal constructor(
                 .map { it.itag }
                 .distinct()
         if (orderedItags.isEmpty()) {
+            if (context != null) {
+                tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
+            }
             return@withContext DownloadOutcome.NeedsManual("youtube_unavailable")
         }
         var lastFailure: DownloadOutcome? = null
@@ -443,6 +463,13 @@ class YoutubeDownloadExecutor internal constructor(
             if (outcome is DownloadOutcome.Done) return@withContext outcome
             lastFailure = outcome
             if (outcome is DownloadOutcome.NeedsManual) break
+        }
+        val shouldFallbackAfterStream = context != null && (
+            (lastFailure is DownloadOutcome.Retry && lastFailure.reason == "youtube_rate_limited") ||
+                (lastFailure is DownloadOutcome.NeedsManual && lastFailure.reason == "youtube_unavailable")
+            )
+        if (shouldFallbackAfterStream) {
+            tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
         }
         lastFailure ?: DownloadOutcome.NeedsManual("youtube_unavailable")
     }
@@ -577,16 +604,127 @@ class YoutubeDownloadExecutor internal constructor(
         }
     }
 
+    private fun ensureYtDlpInit(appContext: Context) {
+        if (ytDlpInitialized) return
+        synchronized(ytDlpInitLock) {
+            if (!ytDlpInitialized) {
+                YoutubeDL.getInstance().init(appContext.applicationContext)
+                ytDlpInitialized = true
+            }
+        }
+    }
+
+    private suspend fun tryYtDlpFallback(
+        jobId: String,
+        videoId: String,
+        recipe: RecipeDto,
+        targetDir: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ): DownloadOutcome? {
+        val appContext = context?.applicationContext ?: return null
+        if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
+            throw CancellationException("download cancelled")
+        }
+        return try {
+            ensureYtDlpInit(appContext)
+            targetDir.listFiles()?.filter { it.name.startsWith("audio.ytdlp.") }?.forEach { it.delete() }
+            val watchUrl = YoutubeRecipeSupport.watchUrl(videoId)
+            val request = YoutubeDLRequest(watchUrl).apply {
+                addOption("--no-playlist")
+                addOption("-f", "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio")
+                addOption("--extractor-args", "youtube:player_client=android_vr,android,web_safari")
+                addOption("-o", File(targetDir, "audio.ytdlp.%(ext)s").absolutePath)
+            }
+            val processId = "ponify:$jobId"
+            YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
+                if (progress >= 0f) {
+                    onProgress((progress * 10f).toLong().coerceIn(0L, 1000L), 1000L)
+                }
+            }
+            if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
+                throw CancellationException("download cancelled")
+            }
+            val rawFile = targetDir.listFiles()
+                ?.filter { it.isFile && it.name.startsWith("audio.ytdlp.") && it.length() > 0L }
+                ?.maxByOrNull { it.lastModified() }
+                ?: return null
+            val rawExt = rawFile.extension.lowercase(Locale.ROOT)
+            val (finalFile, format) = when (rawExt) {
+                "webm", "mkv" -> {
+                    val ogg = File(targetDir, "audio.opus")
+                    if (ogg.exists()) ogg.delete()
+                    val ok = remuxer(rawFile, ogg)
+                    rawFile.delete()
+                    if (!ok || !ogg.isFile || ogg.length() <= 0L) {
+                        return DownloadOutcome.Failed("remux_failed")
+                    }
+                    ogg to "opus"
+                }
+                "m4a", "opus", "mp3" -> {
+                    val target = File(targetDir, "audio.$rawExt")
+                    if (target.exists()) target.delete()
+                    if (!rawFile.renameTo(target)) {
+                        rawFile.copyTo(target, overwrite = true)
+                        rawFile.delete()
+                    }
+                    target to rawExt
+                }
+                else -> {
+                    val target = File(targetDir, "audio.$rawExt")
+                    if (target.exists()) target.delete()
+                    if (!rawFile.renameTo(target)) {
+                        rawFile.copyTo(target, overwrite = true)
+                        rawFile.delete()
+                    }
+                    target to rawExt
+                }
+            }
+            val sha = SpotikDigest.sha256(finalFile) ?: return DownloadOutcome.Failed("sha_error")
+            DownloadOutcome.Done(
+                DownloadResult(
+                    stagingFile = finalFile,
+                    format = format,
+                    quality = recipe.quality ?: if (format == "opus") "opus_128" else format,
+                    sha256 = sha,
+                    sizeBytes = finalFile.length(),
+                    durationMs = 0L,
+                    lossy = true,
+                    recipe = recipe.canonical(),
+                )
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
+                throw CancellationException("download cancelled")
+            }
+            Log.w(TAG, "YouTube yt-dlp fallback failed for $videoId (${error.javaClass.simpleName}): ${sanitizeErrorMessage(error)}")
+            null
+        }
+    }
+
+    private fun sanitizeErrorMessage(error: Throwable): String {
+        val raw = error.message.orEmpty()
+            .replace(URL_SANITIZE_REGEX, "[url]")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        return if (raw.length > 160) raw.take(160) + "..." else raw
+    }
+
     private fun cooldownMs(): Long = backoffMs.coerceAtLeast(30_000L)
 
     override fun cancel(jobId: String) {
         cancelledJobs.add(jobId)
         activeCalls.remove(jobId)?.cancel()
         (extractor as? NewPipeYoutubeExtractor)?.cancelJob(jobId)
+        if (context != null && ytDlpInitialized) {
+            runCatching { YoutubeDL.getInstance().destroyProcessById("ponify:$jobId") }
+        }
     }
 
     companion object {
         private const val TAG = "PonifyDownload"
+        private val URL_SANITIZE_REGEX = Regex("""https?://\S+""")
         private const val MAX_YOUTUBE_BYTES = 512L * 1024L * 1024L
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"

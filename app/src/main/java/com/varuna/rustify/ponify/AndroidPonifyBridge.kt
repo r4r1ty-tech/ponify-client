@@ -1302,6 +1302,8 @@ internal fun buildPonifyDownloadItems(
             progress = progress,
             downloadedBytes = downloaded,
             totalBytes = total,
+            speedBytesPerSec = p?.speedBytesPerSec,
+            etaSeconds = p?.etaSeconds,
             error = error,
         )
     }

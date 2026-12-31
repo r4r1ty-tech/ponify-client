@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -35,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -250,50 +250,55 @@ internal fun PonifyAuthTabsCard(
         }
     }
 
-    Column(
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = colors.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OutlinedTextField(
-            value = serverUrl,
-            onValueChange = onServerUrlChange,
-            label = { Text(stringResource(Res.string.ponify_server)) },
-            placeholder = { Text("https://player.r4r1ty.fun") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = deviceId,
-            onValueChange = onDeviceIdChange,
-            label = { Text(stringResource(Res.string.ponify_device_id)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FilterChip(
-                selected = activeTab == PonifyAuthTab.TELEGRAM,
-                onClick = { activeTab = PonifyAuthTab.TELEGRAM },
-                leadingIcon = { Icon(Icons.Rounded.Send, null, Modifier.size(16.dp)) },
-                label = { Text(stringResource(Res.string.ponify_auth_tab_telegram)) },
+            OutlinedTextField(
+                value = serverUrl,
+                onValueChange = onServerUrlChange,
+                label = { Text(stringResource(Res.string.ponify_server)) },
+                placeholder = { Text("https://player.r4r1ty.fun") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
-            FilterChip(
-                selected = activeTab == PonifyAuthTab.QR,
-                onClick = { activeTab = PonifyAuthTab.QR },
-                leadingIcon = { Icon(Icons.Rounded.QrCode2, null, Modifier.size(16.dp)) },
-                label = { Text(stringResource(Res.string.ponify_auth_tab_qr)) },
+            OutlinedTextField(
+                value = deviceId,
+                onValueChange = onDeviceIdChange,
+                label = { Text(stringResource(Res.string.ponify_device_id)) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
-            FilterChip(
-                selected = activeTab == PonifyAuthTab.TOKEN,
-                onClick = { activeTab = PonifyAuthTab.TOKEN },
-                leadingIcon = { Icon(Icons.Rounded.Key, null, Modifier.size(16.dp)) },
-                label = { Text(stringResource(Res.string.ponify_auth_tab_token)) },
+
+            PonifyPillSelector(
+                items = PonifyAuthTab.entries,
+                selected = activeTab,
+                onSelect = { activeTab = it },
+                label = { tab ->
+                    when (tab) {
+                        PonifyAuthTab.TELEGRAM -> stringResource(Res.string.ponify_auth_tab_telegram)
+                        PonifyAuthTab.QR -> stringResource(Res.string.ponify_auth_tab_qr)
+                        PonifyAuthTab.TOKEN -> stringResource(Res.string.ponify_auth_tab_token)
+                    }
+                },
+                icon = { tab ->
+                    when (tab) {
+                        PonifyAuthTab.TELEGRAM -> Icons.Rounded.Send
+                        PonifyAuthTab.QR -> Icons.Rounded.QrCode2
+                        PonifyAuthTab.TOKEN -> Icons.Rounded.Key
+                    }
+                },
+                containerColor = colors.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
 
         AnimatedContent(
             targetState = activeTab,
@@ -305,6 +310,7 @@ internal fun PonifyAuthTabsCard(
             PonifyAuthTab.TELEGRAM -> {
                 val active = telegramChallenge
                 if (active == null) {
+                    val startTgInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = {
                             scope.launch {
@@ -326,7 +332,8 @@ internal fun PonifyAuthTabsCard(
                             }
                         },
                         enabled = !busy && serverUrl.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        interactionSource = startTgInteraction,
+                        modifier = Modifier.fillMaxWidth().height(50.dp).ponifyPressScale(startTgInteraction),
                         shapes = ButtonDefaults.shapes(),
                     ) {
                         if (busy) {
@@ -341,13 +348,13 @@ internal fun PonifyAuthTabsCard(
                     val clipboard = LocalClipboardManager.current
                     var linkCopied by remember(active.challengeId) { mutableStateOf(false) }
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            Modifier.fillMaxWidth().padding(14.dp),
+                            Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -370,7 +377,7 @@ internal fun PonifyAuthTabsCard(
                             Text(
                                 text = active.deepLink,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                color = colors.onPrimaryContainer.copy(alpha = 0.85f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -379,23 +386,29 @@ internal fun PonifyAuthTabsCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                val openAgainInteraction = remember { MutableInteractionSource() }
                                 FilledTonalButton(
                                     onClick = {
                                         if (!bridge.openExternalUrl(active.deepLink)) {
                                             runCatching { platform.openUrl(active.deepLink) }
                                         }
                                     },
+                                    interactionSource = openAgainInteraction,
+                                    modifier = Modifier.height(50.dp).ponifyPressScale(openAgainInteraction),
                                     shapes = ButtonDefaults.shapes(),
                                 ) {
                                     Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(Res.string.ponify_auth_telegram_open_again))
                                 }
+                                val copyInteraction = remember { MutableInteractionSource() }
                                 OutlinedButton(
                                     onClick = {
                                         clipboard.setText(AnnotatedString(active.deepLink))
                                         linkCopied = true
                                     },
+                                    interactionSource = copyInteraction,
+                                    modifier = Modifier.height(50.dp).ponifyPressScale(copyInteraction),
                                     shapes = ButtonDefaults.shapes(),
                                 ) {
                                     Icon(
@@ -417,25 +430,29 @@ internal fun PonifyAuthTabsCard(
             }
 
             PonifyAuthTab.QR -> {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FilterChip(
-                        selected = qrMode == PonifyQrMode.LOGIN,
-                        onClick = { qrMode = PonifyQrMode.LOGIN },
-                        label = { Text(stringResource(Res.string.ponify_auth_qr_mode_login)) },
-                    )
-                    FilterChip(
-                        selected = qrMode == PonifyQrMode.APPROVE,
-                        onClick = { qrMode = PonifyQrMode.APPROVE },
-                        label = { Text(stringResource(Res.string.ponify_auth_qr_mode_approve)) },
-                    )
-                }
+                PonifyPillSelector(
+                    items = PonifyQrMode.entries,
+                    selected = qrMode,
+                    onSelect = { qrMode = it },
+                    label = { mode ->
+                        when (mode) {
+                            PonifyQrMode.LOGIN -> stringResource(Res.string.ponify_auth_qr_mode_login)
+                            PonifyQrMode.APPROVE -> stringResource(Res.string.ponify_auth_qr_mode_approve)
+                        }
+                    },
+                    icon = { mode ->
+                        when (mode) {
+                            PonifyQrMode.LOGIN -> Icons.Rounded.QrCode2
+                            PonifyQrMode.APPROVE -> Icons.Rounded.CheckCircle
+                        }
+                    },
+                    containerColor = colors.surfaceContainerHigh,
+                )
 
                 if (qrMode == PonifyQrMode.LOGIN) {
                     val activePair = pairChallenge
                     if (activePair == null) {
+                        val startPairInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = {
                                 scope.launch {
@@ -452,7 +469,8 @@ internal fun PonifyAuthTabsCard(
                                 }
                             },
                             enabled = !busy && serverUrl.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            interactionSource = startPairInteraction,
+                            modifier = Modifier.fillMaxWidth().height(50.dp).ponifyPressScale(startPairInteraction),
                             shapes = ButtonDefaults.shapes(),
                         ) {
                             Icon(Icons.Rounded.QrCode2, null, Modifier.size(18.dp))
@@ -462,7 +480,7 @@ internal fun PonifyAuthTabsCard(
                     } else {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = colors.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -481,7 +499,7 @@ internal fun PonifyAuthTabsCard(
                                     Text(
                                         text = stringResource(Res.string.ponify_auth_qr_code_title),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = colors.onSurfaceVariant,
                                     )
                                     Text(
                                         text = activePair.pairCode,
@@ -497,7 +515,7 @@ internal fun PonifyAuthTabsCard(
                                     Text(
                                         stringResource(Res.string.ponify_auth_qr_waiting),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = colors.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -517,6 +535,7 @@ internal fun PonifyAuthTabsCard(
                         },
                         label = { Text(stringResource(Res.string.ponify_auth_qr_approve_code)) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -532,8 +551,10 @@ internal fun PonifyAuthTabsCard(
                         },
                         label = { Text(stringResource(Res.string.ponify_auth_qr_approve_challenge)) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    val approveInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = {
                             scope.launch {
@@ -557,7 +578,8 @@ internal fun PonifyAuthTabsCard(
                             }
                         },
                         enabled = !busy && approveCode.isNotBlank() && approveChallengeId.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
+                        interactionSource = approveInteraction,
+                        modifier = Modifier.fillMaxWidth().height(50.dp).ponifyPressScale(approveInteraction),
                         shapes = ButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp))
@@ -574,8 +596,10 @@ internal fun PonifyAuthTabsCard(
                     label = { Text(stringResource(Res.string.ponify_server_token)) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val connectInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
                         scope.launch {
@@ -606,7 +630,8 @@ internal fun PonifyAuthTabsCard(
                         }
                     },
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
+                    interactionSource = connectInteraction,
+                    modifier = Modifier.fillMaxWidth().height(50.dp).ponifyPressScale(connectInteraction),
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(Res.string.ponify_save_and_connect))
@@ -619,12 +644,12 @@ internal fun PonifyAuthTabsCard(
         AnimatedVisibility(visible = statusText != null) {
             statusText?.let { msg ->
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isError) colors.errorContainer else colors.primaryContainer,
+                    contentColor = if (isError) colors.onErrorContainer else colors.onPrimaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                    Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(14.dp))
                 }
             }
         }
@@ -635,6 +660,7 @@ internal fun PonifyAuthTabsCard(
                     Text(stringResource(Res.string.ponify_later))
                 }
             }
+        }
         }
     }
 }
@@ -667,7 +693,7 @@ internal fun PonifyLinkedDevicesCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -697,7 +723,7 @@ internal fun PonifyLinkedDevicesCard(
                     devices.forEachIndexed { idx, dev ->
                         Surface(
                             shape = ponifyGroupedRowShape(idx, devices.size),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
@@ -738,6 +764,7 @@ internal fun PonifyLinkedDevicesCard(
                                     )
                                 }
                                 if (!dev.current && !dev.revoked) {
+                                    val revokeInteraction = remember { MutableInteractionSource() }
                                     OutlinedButton(
                                         onClick = {
                                             scope.launch {
@@ -752,6 +779,8 @@ internal fun PonifyLinkedDevicesCard(
                                             }
                                         },
                                         enabled = !busy,
+                                        interactionSource = revokeInteraction,
+                                        modifier = Modifier.height(50.dp).ponifyPressScale(revokeInteraction),
                                         shapes = ButtonDefaults.shapes(),
                                     ) {
                                         Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp))

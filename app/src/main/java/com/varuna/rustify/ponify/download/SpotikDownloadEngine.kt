@@ -27,6 +27,8 @@ data class SpotikDownloadProgress(
     val artist: String? = null,
     val title: String? = null,
     val source: String? = null,
+    val speedBytesPerSec: Long? = null,
+    val etaSeconds: Long? = null,
 )
 
 internal fun formatSpotikSourceLabel(type: String?, quality: String?): String? {
@@ -352,6 +354,11 @@ class SpotikDownloadEngine(
                 val recipePinned = pinnedProvider.pinnedFor(track, recipe)
                 var lastSpaceCheckBytes = 0L
                 var lastSpaceCheckMs = nowMs()
+                var lastSpeedBytes = 0L
+                var lastSpeedMs = lastSpaceCheckMs
+                var emaSpeed = 0.0
+                var currentSpeed: Long? = null
+                var currentEta: Long? = null
                 val outcome = try {
                     executor.download(
                         jobId = track.id,
@@ -367,7 +374,41 @@ class SpotikDownloadEngine(
                                 lastSpaceCheckMs = now
                                 if (!storage.hasRoomFor(0L, targetDir)) throw SpotikNoSpaceException()
                             }
-                            onProgress(SpotikDownloadProgress(SpotikWantedStates.DOWNLOADING, downloaded, total, source = sourceLabel))
+                            val deltaMs = now - lastSpeedMs
+                            if (deltaMs >= 300L && downloaded >= lastSpeedBytes) {
+                                val deltaBytes = downloaded - lastSpeedBytes
+                                val instantSpeed = (deltaBytes * 1000.0) / deltaMs.toDouble()
+                                emaSpeed = if (emaSpeed <= 0.0) instantSpeed else (0.3 * instantSpeed + 0.7 * emaSpeed)
+                                lastSpeedBytes = downloaded
+                                lastSpeedMs = now
+                                val speedRounded = emaSpeed.toLong()
+                                if (speedRounded > 0L) {
+                                    currentSpeed = speedRounded
+                                    currentEta = if (total != null && total > downloaded) {
+                                        ((total - downloaded) / speedRounded).coerceAtLeast(1L)
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    currentSpeed = null
+                                    currentEta = null
+                                }
+                            } else if (currentSpeed != null && total != null && total > downloaded) {
+                                val s = currentSpeed ?: 0L
+                                currentEta = if (s > 0L) ((total - downloaded) / s).coerceAtLeast(1L) else null
+                            } else if (total != null && downloaded >= total) {
+                                currentEta = null
+                            }
+                            onProgress(
+                                SpotikDownloadProgress(
+                                    phase = SpotikWantedStates.DOWNLOADING,
+                                    downloaded = downloaded,
+                                    total = total,
+                                    source = sourceLabel,
+                                    speedBytesPerSec = currentSpeed,
+                                    etaSeconds = currentEta,
+                                )
+                            )
                         },
                     )
                 } catch (error: CancellationException) {

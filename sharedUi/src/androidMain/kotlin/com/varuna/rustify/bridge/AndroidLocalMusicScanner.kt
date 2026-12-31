@@ -161,7 +161,7 @@ class AndroidLocalMusicScanner(context: Context) : LocalMusicScanner {
         }
 
         return coroutineScope {
-            dirs.map { dir ->
+            dirs.filter { it.startsWith("content://") }.map { dir ->
                 async(listing) {
                     runCatching {
                         val tree = Uri.parse(dir)

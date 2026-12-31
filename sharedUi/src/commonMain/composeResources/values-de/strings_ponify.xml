@@ -313,4 +313,7 @@
     <string name="ponify_liked_downloaded_empty_title">Keine heruntergeladenen Lieblingssongs</string>
     <string name="ponify_liked_downloaded_empty_body">Keine der passenden Lieblingssongs wurden bisher heruntergeladen.</string>
     <string name="ponify_show_all">Alle anzeigen</string>
+    <string name="ponify_eta_sec_fmt">~%1$d s</string>
+    <string name="ponify_eta_min_sec_fmt">~%1$d Min. %2$d s</string>
+    <string name="ponify_eta_hour_min_fmt">~%1$d Std. %2$d Min.</string>
 </resources>

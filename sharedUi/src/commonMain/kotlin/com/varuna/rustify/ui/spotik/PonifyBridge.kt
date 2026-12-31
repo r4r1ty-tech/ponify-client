@@ -154,6 +154,8 @@ data class PonifyDownloadItem(
     val progress: Float? = null,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long? = null,
+    val speedBytesPerSec: Long? = null,
+    val etaSeconds: Long? = null,
     val error: String? = null,
 )
 

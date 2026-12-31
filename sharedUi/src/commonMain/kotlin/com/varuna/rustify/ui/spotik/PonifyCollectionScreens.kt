@@ -376,6 +376,7 @@ internal fun PonifySearchScreen(
     status: PonifySyncStatus,
     localTracks: List<FullTrack>,
     player: PlayerController,
+    downloadProgress: PonifyDownloadProgress = PonifyDownloadProgress(),
     onOpenLocalAlbum: (String) -> Unit,
     onOpenManifestAlbum: (String) -> Unit,
     onDownloadTrack: (String) -> Unit,
@@ -461,6 +462,9 @@ internal fun PonifySearchScreen(
                     if (manifestHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_ponify_manifest), Modifier.padding(top = 12.dp, bottom = 4.dp)) }
                     itemsIndexed(manifestHits, key = { _, it -> it.id }) { i, t ->
                         val playable = ponifyPlayableTrack(t, localTracks)
+                        val downloadItem = downloadProgress.items.firstOrNull {
+                            it.trackId == t.id && it.phase in PONIFY_ACTIVE_DOWNLOAD_PHASES
+                        }
                         Surface(
                             shape = ponifyGroupedRowShape(i, manifestHits.size),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -478,15 +482,24 @@ internal fun PonifySearchScreen(
                                     Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     t.album?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    PonifyPill(
-                                        if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
-                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
+                                    if (downloadItem != null) {
+                                        PonifyTrackInlineDownloadStatus(downloadItem, Modifier.padding(top = 4.dp))
+                                    } else {
+                                        PonifyPill(
+                                            if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
+                                            containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                    }
                                 }
                                 if (playable != null) {
                                     Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                } else if (downloadItem != null) {
+                                    androidx.compose.material3.CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
                                 } else if (!t.onDevice) {
                                     IconButton(onClick = { onDownloadTrack(t.id) }) {
                                         Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
@@ -748,6 +761,7 @@ internal fun PonifyLikedScreen(
     status: PonifySyncStatus,
     localTracks: List<FullTrack>,
     player: PlayerController,
+    downloadProgress: PonifyDownloadProgress = PonifyDownloadProgress(),
     onBack: () -> Unit,
     onDownload: (String) -> Unit,
 ) {
@@ -874,6 +888,9 @@ internal fun PonifyLikedScreen(
                 itemsIndexed(items, key = { _, it -> it.id }) { index, t ->
                     val playableTrack = ponifyPlayableTrack(t, localTracks)
                     val wanted = status.wanted.firstOrNull { it.trackId == t.id }
+                    val downloadItem = downloadProgress.items.firstOrNull {
+                        it.trackId == t.id && it.phase in PONIFY_ACTIVE_DOWNLOAD_PHASES
+                    }
                     Surface(shape = ponifyGroupedRowShape(index, items.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = playableTrack != null) {
                         playableTrack?.let { l ->
                             val list = items.mapNotNull { ponifyPlayableTrack(it, localTracks) }
@@ -887,14 +904,18 @@ internal fun PonifyLikedScreen(
                                 Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 t.album?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    PonifyPill(
-                                        if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
-                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (wanted != null && wanted.state != "done") {
-                                        PonifyPill(wanted.state, containerColor = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer)
+                                if (downloadItem != null) {
+                                    PonifyTrackInlineDownloadStatus(downloadItem, Modifier.padding(top = 4.dp))
+                                } else {
+                                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        PonifyPill(
+                                            if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
+                                            containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (wanted != null && wanted.state != "done") {
+                                            PonifyPill(wanted.state, containerColor = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer)
+                                        }
                                     }
                                 }
                             }
@@ -902,6 +923,11 @@ internal fun PonifyLikedScreen(
                                 Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (playableTrack != null) {
                                     Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp).size(20.dp))
+                                } else if (downloadItem != null) {
+                                    androidx.compose.material3.CircularProgressIndicator(
+                                        modifier = Modifier.padding(top = 6.dp).size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
                                 } else if (!t.onDevice) {
                                     IconButton(onClick = { onDownload(t.id) }) { Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary) }
                                 }
@@ -1041,6 +1067,7 @@ internal fun PonifyAlbumDetailScreen(
     albumKey: String,
     localTracks: List<FullTrack>,
     player: PlayerController,
+    downloadProgress: PonifyDownloadProgress = PonifyDownloadProgress(),
     onBack: () -> Unit,
     onDownloadAlbum: (String) -> Unit,
     onDownloadTrack: (String) -> Unit,
@@ -1167,6 +1194,9 @@ internal fun PonifyAlbumDetailScreen(
                     }
                     itemsIndexed(tracks, key = { _, it -> it.id }) { index, t ->
                         val local = ponifyPlayableTrack(t, localTracks)
+                        val downloadItem = downloadProgress.items.firstOrNull {
+                            it.trackId == t.id && it.phase in PONIFY_ACTIVE_DOWNLOAD_PHASES
+                        }
                         Surface(shape = ponifyGroupedRowShape(index, tracks.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
                             if (local != null) {
                                 val list = tracks.mapNotNull { ponifyPlayableTrack(it, localTracks) }
@@ -1178,22 +1208,79 @@ internal fun PonifyAlbumDetailScreen(
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    PonifyPill(
-                                        if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
-                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
+                                    if (downloadItem != null) {
+                                        PonifyTrackInlineDownloadStatus(downloadItem, Modifier.padding(top = 4.dp))
+                                    } else {
+                                        PonifyPill(
+                                            if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
+                                            containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                    }
                                 }
                                 Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
-                                    Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
+                                if (downloadItem != null) {
+                                    androidx.compose.material3.CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else if (!t.onDevice) {
+                                    IconButton(onClick = { onDownloadTrack(t.id) }) {
+                                        Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+private val PONIFY_ACTIVE_DOWNLOAD_PHASES = setOf(
+    PonifyDownloadItemPhase.QUEUED,
+    PonifyDownloadItemPhase.SEARCHING,
+    PonifyDownloadItemPhase.DOWNLOADING,
+    PonifyDownloadItemPhase.VERIFYING,
+    PonifyDownloadItemPhase.TAGGING,
+    PonifyDownloadItemPhase.IMPORTING,
+)
+
+@Composable
+private fun PonifyTrackInlineDownloadStatus(
+    item: PonifyDownloadItem,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val phaseText = ponifyPhaseLabel(item.phase)
+    val pctText = item.progress?.let { "${(it * 100f).toInt().coerceIn(0, 100)}%" }
+    val etaText = if (item.phase == PonifyDownloadItemPhase.DOWNLOADING) ponifyEtaLabel(item.etaSeconds) else null
+    val sourceText = item.source?.takeIf { it.isNotBlank() }
+    val statusLine = listOfNotNull(phaseText, pctText, etaText, sourceText).joinToString(" · ")
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = statusLine,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = colors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val p = item.progress
+        if (p != null) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { p.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                color = colors.primary,
+                trackColor = colors.surfaceContainerHighest,
+            )
+        } else {
+            androidx.compose.material3.LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                color = colors.primary,
+                trackColor = colors.surfaceContainerHighest,
+            )
         }
     }
 }

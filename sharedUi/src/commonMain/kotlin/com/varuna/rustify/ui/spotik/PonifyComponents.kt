@@ -853,11 +853,13 @@ fun <T> PonifyPillSelector(
     onSelect: (T) -> Unit,
     label: @Composable (T) -> String,
     modifier: Modifier = Modifier,
+    icon: ((T) -> ImageVector)? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = CircleShape,
-        color = colors.surfaceContainerLow,
+        color = containerColor,
         modifier = modifier,
     ) {
         Row(
@@ -870,18 +872,18 @@ fun <T> PonifyPillSelector(
             items.forEach { item ->
                 val isSelected = item == selected
                 val interactionSource = remember { MutableInteractionSource() }
-                val containerColor by animateColorAsState(
+                val pillContainerColor by animateColorAsState(
                     targetValue = if (isSelected) colors.primaryContainer else Color.Transparent,
                     animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
                 )
-                val contentColor by animateColorAsState(
+                val pillContentColor by animateColorAsState(
                     targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
                     animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
                 )
                 Surface(
                     shape = CircleShape,
-                    color = containerColor,
-                    contentColor = contentColor,
+                    color = pillContainerColor,
+                    contentColor = pillContentColor,
                     modifier = Modifier
                         .ponifyPressScale(interactionSource)
                         .clip(CircleShape)
@@ -891,14 +893,26 @@ fun <T> PonifyPillSelector(
                             onClick = { onSelect(item) },
                         ),
                 ) {
-                    Text(
-                        text = label(item),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
+                    Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (icon != null) {
+                            Icon(
+                                imageVector = icon(item),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = label(item),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }

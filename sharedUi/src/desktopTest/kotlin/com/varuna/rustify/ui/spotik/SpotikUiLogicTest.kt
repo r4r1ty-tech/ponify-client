@@ -511,4 +511,19 @@ class SpotikUiLogicTest {
         assertEquals(PonifyDownloadItemPhase.DONE, p.items.first().phase)
         assertEquals(1f, p.items.first().progress)
     }
+
+    @Test
+    fun formatPonifyEtaAndSpeedHandleBounds() {
+        assertEquals(null, formatPonifyEta(null))
+        assertEquals(null, formatPonifyEta(0L))
+        assertEquals(null, formatPonifyEta(-10L))
+        assertEquals("~14s", formatPonifyEta(14L))
+        assertEquals("~1m 15s", formatPonifyEta(75L))
+        assertEquals("~1h 1m", formatPonifyEta(3665L))
+
+        assertEquals(null, formatDownloadSpeed(null))
+        assertEquals(null, formatDownloadSpeed(0L))
+        assertEquals("512 KB/s", formatDownloadSpeed(512L * 1024L))
+        assertEquals("2.5 MB/s", formatDownloadSpeed((2.5 * 1024 * 1024).toLong()))
+    }
 }

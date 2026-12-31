@@ -440,6 +440,8 @@ class AndroidPonifyBridgeTest {
                 artist = "Artist",
                 title = "Active Song",
                 source = "Torrent · FLAC",
+                speedBytesPerSec = 256_000L,
+                etaSeconds = 14L,
             ),
         )
         val tracks = mapOf(
@@ -452,6 +454,8 @@ class AndroidPonifyBridgeTest {
         assertEquals(PonifyDownloadItemPhase.DOWNLOADING, items.first().phase)
         assertEquals("Torrent · FLAC", items.first().source)
         assertEquals(0.5f, items.first().progress)
+        assertEquals(256_000L, items.first().speedBytesPerSec)
+        assertEquals(14L, items.first().etaSeconds)
 
         val failedItem = items.first { it.trackId == "fail_1" }
         assertEquals(PonifyDownloadItemPhase.FAILED, failedItem.phase)

@@ -251,6 +251,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -298,6 +299,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -305,6 +307,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -502,6 +505,8 @@ internal fun PonifyQualityDialog(
     onDismiss: () -> Unit,
     onConfirm: (PonifyDownloadQuality, Boolean) -> Unit,
 ) {
+    val compactPhone = LocalPonifyCompactPhone.current
+    val colors = MaterialTheme.colorScheme
     var selected by remember { mutableStateOf(PonifyDownloadQuality.BEST_AVAILABLE) }
     var rememberChoice by remember { mutableStateOf(false) }
     val options = listOf(
@@ -509,80 +514,195 @@ internal fun PonifyQualityDialog(
         Triple(PonifyDownloadQuality.LOSSLESS_ONLY, stringResource(Res.string.ponify_quality_lossless), stringResource(Res.string.ponify_quality_lossless_desc)),
         Triple(PonifyDownloadQuality.LOSSY_HIGH, stringResource(Res.string.ponify_quality_lossy), stringResource(Res.string.ponify_quality_lossy_desc)),
     )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.ponify_quality_dialog_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (sources.isNotEmpty()) {
+
+    val content: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = if (compactPhone) 12.dp else 24.dp)
+                .then(if (compactPhone) Modifier.navigationBarsPadding() else Modifier),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = stringResource(Res.string.ponify_quality_dialog_title),
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                color = colors.onSurface,
+            )
+
+            if (sources.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        stringResource(Res.string.ponify_quality_available_sources),
+                        text = stringResource(Res.string.ponify_quality_available_sources),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         sources.forEach { src ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            PonifyPill(text = src.displayLabel())
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                options.forEachIndexed { index, (quality, title, desc) ->
+                    val isSelected = selected == quality
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val containerColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                        label = "qualityOptionContainer",
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                        label = "qualityOptionContent",
+                    )
+                    val descColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                        label = "qualityOptionDesc",
+                    )
+                    val optionShape = ponifyGroupedRowShape(index, options.size)
+                    val optionIcon = when (quality) {
+                        PonifyDownloadQuality.BEST_AVAILABLE -> Icons.Rounded.GraphicEq
+                        PonifyDownloadQuality.LOSSLESS_ONLY -> Icons.Rounded.Album
+                        PonifyDownloadQuality.LOSSY_HIGH,
+                        PonifyDownloadQuality.ASK_EVERY_TIME -> Icons.Rounded.MusicNote
+                    }
+                    Surface(
+                        shape = optionShape,
+                        color = containerColor,
+                        contentColor = contentColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .ponifyPressScale(interactionSource)
+                            .clip(optionShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = androidx.compose.material3.ripple(),
+                                onClick = { selected = quality },
+                            ),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = optionIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = if (isSelected) colors.onPrimaryContainer else colors.primary,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    src.displayLabel(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    text = title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = descColor,
+                                )
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = colors.onPrimaryContainer,
                                 )
                             }
                         }
                     }
                 }
-                options.forEach { (quality, title, desc) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { selected = quality }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = selected == quality, onClick = { selected = quality })
-                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                            Text(title, style = MaterialTheme.typography.bodyLarge)
-                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+            }
+
+            val rememberInteraction = remember { MutableInteractionSource() }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .ponifyPressScale(rememberInteraction)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = rememberInteraction,
+                        indication = androidx.compose.material3.ripple(),
+                        onClick = { rememberChoice = !rememberChoice },
+                    ),
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { rememberChoice = !rememberChoice }
-                        .padding(vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Checkbox(checked = rememberChoice, onCheckedChange = { rememberChoice = it })
                     Text(
-                        stringResource(Res.string.ponify_quality_remember),
+                        text = stringResource(Res.string.ponify_quality_remember),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 4.dp),
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = rememberChoice,
+                        onCheckedChange = { rememberChoice = it },
+                        colors = RustifySwitch.colors(),
                     )
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(selected, rememberChoice) }) {
-                Text(stringResource(Res.string.ponify_quality_start_download))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val cancelInteraction = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    interactionSource = cancelInteraction,
+                    modifier = Modifier.weight(1f).height(48.dp).ponifyPressScale(cancelInteraction),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(Res.string.ponify_download_cancel))
+                }
+                val confirmInteraction = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { onConfirm(selected, rememberChoice) },
+                    interactionSource = confirmInteraction,
+                    modifier = Modifier.weight(1f).height(48.dp).ponifyPressScale(confirmInteraction),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(Res.string.ponify_quality_start_download))
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.ponify_download_cancel))
+        }
+    }
+
+    if (compactPhone) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = colors.surfaceContainerLow,
+        ) {
+            content()
+        }
+    } else {
+        Dialog(onDismissRequest = onDismiss) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = colors.surfaceContainerLow,
+                modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+            ) {
+                content()
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable
