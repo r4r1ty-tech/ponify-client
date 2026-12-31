@@ -1,7 +1,13 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.varuna.rustify.ui.spotik
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -289,7 +295,13 @@ internal fun PonifyAuthTabsCard(
             )
         }
 
-        when (activeTab) {
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = { (fadeIn(tween(180)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = false)) },
+            label = "authTab",
+        ) { currentTab ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (currentTab) {
             PonifyAuthTab.TELEGRAM -> {
                 val active = telegramChallenge
                 if (active == null) {
@@ -601,6 +613,8 @@ internal fun PonifyAuthTabsCard(
                 }
             }
         }
+            }
+        }
 
         AnimatedVisibility(visible = statusText != null) {
             statusText?.let { msg ->
@@ -699,6 +713,7 @@ internal fun PonifyLinkedDevicesCard(
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
                                         )
                                         if (dev.current) {
                                             PonifyPill(

@@ -292,4 +292,5 @@
     </plurals>
     <string name="ponify_copy_link">リンクをコピー</string>
     <string name="ponify_link_copied">リンクをコピーしました</string>
+    <string name="ponify_rail_collection">コレクション</string>
 </resources>

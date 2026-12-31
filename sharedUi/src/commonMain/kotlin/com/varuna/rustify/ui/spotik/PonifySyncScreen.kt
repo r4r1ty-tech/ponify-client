@@ -874,32 +874,32 @@ private fun PonifySyncStatusCard(
             val onDeviceCount = ponifySyncOnDeviceCount(status, localTracksCount)
             val pendingWantedCount = ponifyPendingWantedCount(status)
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PonifySyncMetricTile(
-                    label = stringResource(Res.string.ponify_tracks),
-                    value = status.tracks.size.toString(),
-                    modifier = Modifier.weight(1f).widthIn(min = 112.dp),
-                )
-                PonifySyncMetricTile(
-                    label = stringResource(Res.string.ponify_on_device),
-                    value = onDeviceCount.toString(),
-                    modifier = Modifier.weight(1f).widthIn(min = 112.dp),
-                )
-                PonifySyncMetricTile(
-                    label = stringResource(Res.string.ponify_wanted),
-                    value = pendingWantedCount.toString(),
-                    highlighted = pendingWantedCount > 0,
-                    modifier = Modifier.weight(1f).widthIn(min = 112.dp),
-                )
-                PonifySyncMetricTile(
-                    label = stringResource(Res.string.ponify_cursor),
-                    value = status.cursor.toString(),
-                    modifier = Modifier.weight(1f).widthIn(min = 112.dp),
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PonifySyncMetricTile(
+                        label = stringResource(Res.string.ponify_tracks),
+                        value = status.tracks.size.toString(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    PonifySyncMetricTile(
+                        label = stringResource(Res.string.ponify_on_device),
+                        value = onDeviceCount.toString(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PonifySyncMetricTile(
+                        label = stringResource(Res.string.ponify_wanted),
+                        value = pendingWantedCount.toString(),
+                        highlighted = pendingWantedCount > 0,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PonifySyncMetricTile(
+                        label = stringResource(Res.string.ponify_cursor),
+                        value = status.cursor.toString(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -927,7 +927,14 @@ private fun PonifySyncStatusCard(
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        softWrap = true,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(12.dp),
+                    )
                 }
             }
 
@@ -1074,9 +1081,16 @@ private fun PonifySyncConnectionAndSettingsCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Link, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(stringResource(Res.string.ponify_ponify_server), style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Link, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(Res.string.ponify_ponify_server),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 PonifyPill(
                     text = if (status.hasToken) {
                         stringResource(if (isAndroid) Res.string.ponify_token_saved_android else Res.string.ponify_token_saved_file)
@@ -1085,6 +1099,7 @@ private fun PonifySyncConnectionAndSettingsCard(
                     },
                     containerColor = if (status.hasToken) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = if (status.hasToken) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
                 )
             }
 
@@ -1150,7 +1165,14 @@ private fun PonifySyncConnectionAndSettingsCard(
                     contentColor = if (testOk) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        softWrap = true,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(12.dp),
+                    )
                 }
             }
 
@@ -1189,12 +1211,14 @@ private fun PonifySyncConnectionAndSettingsCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
                             stringResource(Res.string.ponify_quality_setting_title),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
                         )
                         if (currentQualityLabel.isNotBlank()) {
                             PonifyPill(

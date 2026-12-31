@@ -292,4 +292,5 @@
     </plurals>
     <string name="ponify_copy_link">复制链接</string>
     <string name="ponify_link_copied">已复制链接</string>
+    <string name="ponify_rail_collection">收藏</string>
 </resources>

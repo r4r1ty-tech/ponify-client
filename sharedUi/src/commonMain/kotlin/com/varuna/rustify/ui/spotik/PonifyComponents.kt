@@ -155,9 +155,17 @@ import com.varuna.rustify.ui.resources.ponify_write_m3u
 import com.varuna.rustify.ui.resources.ponify_write_m3u_desc
 import com.varuna.rustify.ui.resources.ponify_your_mix
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -362,12 +370,13 @@ fun PonifyPill(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    maxLines: Int = 1,
 ) {
     Surface(modifier = modifier, shape = RoundedCornerShape(50), color = containerColor, contentColor = contentColor) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
@@ -723,8 +732,16 @@ fun PonifyNavItem(
     selectedIcon: ImageVector = icon,
     compact: Boolean = false,
 ) {
-    val containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-    val contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "navContainerColor",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "navContentColor",
+    )
     val pillShape = if (compact) CircleShape else RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier,
@@ -742,25 +759,42 @@ fun PonifyNavItem(
                     if (compact) {
                         Modifier.padding(horizontal = if (selected) 10.dp else 4.dp)
                     } else {
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
                     },
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(
+                space = if (compact) 4.dp else 12.dp,
+                alignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
+            ),
         ) {
             Icon(
                 if (selected) selectedIcon else icon,
                 contentDescription = label,
                 modifier = Modifier.size(if (compact) 20.dp else 24.dp),
             )
-            if (!compact || selected) {
+            if (!compact) {
                 Text(
                     label,
-                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
+            } else {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = fadeIn(tween(180)) + expandHorizontally(animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)),
+                    exit = fadeOut(tween(100)) + shrinkHorizontally(tween(140)),
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

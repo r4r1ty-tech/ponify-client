@@ -292,4 +292,5 @@
     </plurals>
     <string name="ponify_copy_link">Copiar link</string>
     <string name="ponify_link_copied">Link copiado</string>
+    <string name="ponify_rail_collection">Coleção</string>
 </resources>

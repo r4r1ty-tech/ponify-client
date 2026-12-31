@@ -402,4 +402,24 @@ class SpotikUiLogicTest {
         assertEquals("30.12.2026, 23:31 UTC", formatPonifySyncTimestamp("2026-12-30T23:31:18Z"))
         assertEquals("custom-ts", formatPonifySyncTimestamp("custom-ts"))
     }
+
+    @Test
+    fun ponifyRouteIndexOrdersTopLevelAndDetailRoutes() {
+        assertEquals(0, ponifyRouteIndex(PonifyRoute.Home))
+        assertEquals(1, ponifyRouteIndex(PonifyRoute.Search))
+        assertEquals(2, ponifyRouteIndex(PonifyRoute.Library))
+        assertEquals(2, ponifyRouteIndex(PonifyRoute.LocalAlbumDetail("alb")))
+        assertEquals(3, ponifyRouteIndex(PonifyRoute.Liked))
+        assertEquals(4, ponifyRouteIndex(PonifyRoute.Albums))
+        assertEquals(4, ponifyRouteIndex(PonifyRoute.AlbumDetail("alb")))
+        assertEquals(5, ponifyRouteIndex(PonifyRoute.Sync))
+        assertEquals(6, ponifyRouteIndex(PonifyRoute.Settings))
+        assertEquals(7, ponifyRouteIndex(PonifyRoute.Appearance))
+        assertEquals(7, ponifyRouteIndex(PonifyRoute.LegacySettings("AUDIO")))
+        assertEquals(8, ponifyRouteIndex(PonifyRoute.LogViewer))
+        assertEquals(9, ponifyRouteIndex(PonifyRoute.NowPlaying))
+        assertTrue(ponifyRouteIndex(PonifyRoute.Home) < ponifyRouteIndex(PonifyRoute.Search))
+        assertTrue(ponifyRouteIndex(PonifyRoute.Sync) < ponifyRouteIndex(PonifyRoute.Settings))
+        assertTrue(ponifyRouteIndex(PonifyRoute.Settings) < ponifyRouteIndex(PonifyRoute.NowPlaying))
+    }
 }

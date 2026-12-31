@@ -198,15 +198,20 @@ import com.varuna.rustify.ui.resources.ponify_quality_start_download
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -454,15 +459,20 @@ internal fun PonifySearchScreen(
                         Surface(shape = ponifyGroupedRowShape(i, manifestHits.size), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 PonifyCover(t.artworkUrl, 52.dp, 12.dp)
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    t.album?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                                    t.album?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    PonifyPill(
+                                        if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
+                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
                                 }
                                 if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
                                     Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
                                 }
-                                PonifyPill(if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file), containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -578,11 +588,27 @@ internal fun PonifyLibraryScreen(
                 }
             }
         }
-        when (tab) {
+        AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                val forward = tabs.indexOf(targetState) >= tabs.indexOf(initialState)
+                (
+                    (slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) {
+                        if (forward) it / 20 else -it / 20
+                    } + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) {
+                            if (forward) -it / 20 else it / 20
+                        } + fadeOut(tween(120)))
+                    ).using(SizeTransform(clip = false))
+            },
+            label = "libraryTab",
+        ) { currentTab ->
+        when (currentTab) {
             PonifyFilter.TRACKS -> if (filtered.isEmpty()) {
-                PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_tracks_title), stringResource(Res.string.ponify_empty_library_body), Modifier.weight(1f))
+                PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_tracks_title), stringResource(Res.string.ponify_empty_library_body), Modifier.fillMaxSize())
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(filtered, key = { i, t -> t.id ?: "t$i" }) { index, track ->
                         val isCur = track.id == currentTrackId
                         PonifyTrackRow(
@@ -612,9 +638,9 @@ internal fun PonifyLibraryScreen(
                 }
             }
             PonifyFilter.ALBUMS -> if (albums.isEmpty()) {
-                PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_no_albums_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.weight(1f))
+                PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_no_albums_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.fillMaxSize())
             } else {
-                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val cols = if (maxWidth < 600.dp) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 190.dp)
                     LazyVerticalGrid(
                         columns = cols,
@@ -630,9 +656,9 @@ internal fun PonifyLibraryScreen(
                 }
             }
             PonifyFilter.ARTISTS -> if (artists.isEmpty()) {
-                PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_artists_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.weight(1f))
+                PonifyEmptyState(Icons.Rounded.MusicNote, stringResource(Res.string.ponify_no_artists_title), stringResource(Res.string.ponify_empty_local_albums_body), Modifier.fillMaxSize())
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(artists, key = { _, it -> it.first }) { index, (name, tracks) ->
                         Surface(shape = ponifyGroupedRowShape(index, artists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { player.loadPlaylist(tracks, 0) }) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -649,9 +675,9 @@ internal fun PonifyLibraryScreen(
                 }
             }
             PonifyFilter.PLAYLISTS -> if (playlists.isEmpty()) {
-                PonifyEmptyState(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_no_playlists_title), stringResource(Res.string.ponify_no_playlists_body), Modifier.weight(1f))
+                PonifyEmptyState(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_no_playlists_title), stringResource(Res.string.ponify_no_playlists_body), Modifier.fillMaxSize())
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(playlists, key = { _, it -> it.id }) { index, pl ->
                         val tracks = remember(pl.id, localTracks.size) { spotifyRepo.localPlaylistTracks(pl.id) }
                         Surface(shape = ponifyGroupedRowShape(index, playlists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { if (tracks.isNotEmpty()) player.loadPlaylist(tracks, 0) }) {
@@ -670,9 +696,9 @@ internal fun PonifyLibraryScreen(
                 }
             }
             else -> if (favorites.isEmpty()) {
-                PonifyEmptyState(Icons.Rounded.Favorite, stringResource(Res.string.ponify_no_favorites_title), stringResource(Res.string.ponify_no_favorites_body), Modifier.weight(1f))
+                PonifyEmptyState(Icons.Rounded.Favorite, stringResource(Res.string.ponify_no_favorites_title), stringResource(Res.string.ponify_no_favorites_body), Modifier.fillMaxSize())
             } else {
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(favorites, key = { i, t -> t.id ?: "f$i" }) { i, t ->
                         val isCur = t.id == currentTrackId
                         PonifyTrackRow(
@@ -692,6 +718,7 @@ internal fun PonifyLibraryScreen(
                     }
                 }
             }
+        }
         }
         }
     }
@@ -1077,16 +1104,17 @@ internal fun PonifyAlbumDetailScreen(
                         }) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PonifyCover(ponifyCoverUrl(local?.album?.images?.lastOrNull()?.url, t.artworkUrl), 42.dp, 10.dp)
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    PonifyPill(
+                                        if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
+                                        containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
                                 }
                                 Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                PonifyPill(
-                                    if (t.onDevice) stringResource(Res.string.ponify_on_device) else stringResource(Res.string.ponify_no_file),
-                                    containerColor = if (t.onDevice) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = if (t.onDevice) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                                 if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
                                     Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
                                 }
