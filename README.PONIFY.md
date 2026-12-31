@@ -1,29 +1,30 @@
-# Ponify — единый кроссплатформенный клиент (Linux Desktop + Android)
+# Ponify Client — архитектура, возможности и сборка
 
 <p align="center">
-  <img alt="Ponify" src="https://img.shields.io/badge/Ponify-Unified%20Client-1DB954?style=for-the-badge&labelColor=0b1a13">
+  <img alt="Ponify Client" src="https://img.shields.io/badge/Ponify-Unified%20Client-1DB954?style=for-the-badge&labelColor=0b1a13">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-1DB954?style=for-the-badge&labelColor=0b1a13">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Linux%20%7C%20Android-1DB954?style=for-the-badge&labelColor=0b1a13">
   <img alt="Stack" src="https://img.shields.io/badge/stack-Compose%20MP%20%2B%20KMP%20%2B%20Rust-1DB954?style=for-the-badge&labelColor=0b1a13">
 </p>
 
-Этот репозиторий (`r4r1ty-tech/ponify-linux`) — **единый клиент Ponify** для **Linux Desktop** (Fedora / Wayland / niri / XWayland) и **Android**. Обе платформы делят общий интерфейс **Compose Multiplatform Material 3 Expressive**, общую тему и дизайн-токены, единое KMP-ядро синхронизации и протокол `ponify-syncd 0.4.0`.
+Этот репозиторий (**`r4r1ty-tech/ponify-client`**) — единое кроссплатформенное приложение **Ponify** для **Linux Desktop** (Fedora / Wayland / niri / XWayland) и **Android**. Обе платформы делят общий интерфейс **Compose Multiplatform Material 3 Expressive**, общую тему и дизайн-токены, единое KMP-ядро синхронизации и протокол **`ponify-syncd 0.4.0`**.
 
 - **Идентификаторы приложения:** **Ponify** · `fun.r4r1ty.ponify` (Linux `.desktop` / MPRIS / Secret Service и Android `applicationId`).
 - **Лицензия:** **GPL-3.0-only** — [LICENSE](LICENSE), [NOTICE](NOTICE), [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) сохранены без изменений.
-- **Сервер и спецификация:** [r4r1ty-tech/ponify](https://github.com/r4r1ty-tech/ponify) (`ponify-syncd 0.4.0`, Go + SQLite, без хранения аудио на сервере).
-- **Сайт проекта:** https://r4r1ty-tech.github.io/ponify/
-
-> **Архивный репозиторий:** предыдущий отдельный Android-клиент [r4r1ty-tech/ponify-player](https://github.com/r4r1ty-tech/ponify-player) помечен как архивный legacy; вся актуальная разработка для Android и Linux объединена здесь.
+- **Сервер и спецификация:** [r4r1ty-tech/ponify-server](https://github.com/r4r1ty-tech/ponify-server) (`ponify-syncd 0.4.0`, Go + SQLite, без хранения аудио на сервере).
+- **Готовые сборки:** [github.com/r4r1ty-tech/ponify-client/releases](https://github.com/r4r1ty-tech/ponify-client/releases)
+- **Сайт проекта:** https://r4r1ty-tech.github.io/ponify-server/
 
 ---
 
-## Архитектура единого клиента
+## Архитектура и стек
+
+Единое кроссплатформенное ядро объединяет **Kotlin / Compose Multiplatform** и **Rust audio engine**:
 
 | Слой | Назначение |
 |---|---|
 | Общий Compose Multiplatform UI (`:sharedUi`) | Адаптивный Material 3 Expressive интерфейс: боковая панель (rail 232 dp) на ПК и компактная мобильная навигация на телефоне; общие экраны «Главная», «Поиск», «Медиатека», «Любимые песни», «Альбомы», «Синхронизация», «Ponify Connect», «Статистика», «Сейчас играет» и «Настройки» |
-| Единое KMP-ядро синка | Клиент HTTP API `ponify-syncd 0.4.0`, HLC/LWW-редьюсер, offline-outbox, проверка v1/v2 `features`, локальное хранилище SQLite (WAL), Connect-клиент (SSE + polling fallback), буфер offline-first статистики и генерация M3U8 |
+| Единое KMP-ядро синхронизации | Клиент HTTP API `ponify-syncd 0.4.0`, HLC/LWW-редьюсер, offline-outbox, проверка v1/v2 `features`, локальное хранилище SQLite (WAL), Connect-клиент (SSE + polling fallback), буфер offline-first статистики и генерация M3U8 |
 | Платформа Linux (`:desktopApp`) | Окно Compose Desktop, адаптивный HiDPI-масштаб (в т.ч. niri IPC), MPRIS (`org.mpris.MediaPlayer2.fun.r4r1ty.ponify`), Secret Service keyring (fallback `~/.config/ponify/token` `0600`), фоновый CLI `--ponify-sync` и systemd-таймер, внешний `ponify-fetcher` |
 | Платформа Android (`:app`) | MediaStore (`Music/Ponify`), Android Keystore, встроенная докачка аудио в APK (HTTP / YouTube / торренты), пробуждение спящего устройства через self-hosted `ntfy` + UnifiedPush |
 | Аудиоядро (`core_engine`, Rust) | Воспроизведение локальных FLAC, Ogg Opus (pure-Rust декодер с `pre-skip`/`end-trim`), MP3 и других форматов |
@@ -48,7 +49,7 @@
 
 - **Первый синк:** строго `GET /v1/snapshot?include_deleted=1` (включая tombstone) + replay `GET /v1/ops?since=0` для точного восстановления per-field HLC-клоков в одной транзакции.
 - **Инкрементальный цикл:** `GET /v1/ops?since=<cursor>&limit=500`, атомарный `POST /v1/ops` батчами ≤500 операций / ≤1 MiB; деление батча при `413` / `too_many_ops`, карантин одиночного `400 invalid_op`, ожидание `Retry-After` на `429`.
-- **Поля v2:** `album_completion`, `artwork_url`, `lyrics`, **`synced_lyrics` (LRC с временными метками)** и **`genres` (`[]string`)**. Все опциональные поля gated по списку `features` из `/healthz`.
+- **Поля v2:** `album_completion`, `artwork_url`, `lyrics`, **`synced_lyrics` (LRC с временными метками)** и **`genres` (`[]string`)**. Опциональные поля проверяются по списку `features` из `/healthz`.
 - **Синхронные тексты:** парсер LRC (`[mm:ss.xx]`, `[mm:ss.xxx]`, несколько меток, `[offset:ms]`), подсветка текущей строки по `positionMs`, автоскролл и fallback на plain `lyrics` или встроенный текст / `.lrc` рядом с файлом.
 - **Сканер, корзина и плейлисты:** потоковый SHA-256 с кэшированием по `(path, size, mtime)`, детерминированный `trk_<ULID>` без ISRC, grace-период 24 ч / 2 скана перед `delete`, корзина (trash) вне библиотеки на 30 дней и атомарная запись `liked_newest.m3u8`, `liked_oldest.m3u8`, `top_2026.m3u8`.
 
@@ -57,13 +58,13 @@
 - **Telegram:** `POST /v1/auth/telegram/start` → подтверждение в боте → `POST /v1/auth/poll`.
 - **QR-пейринг:** новое устройство вызывает `POST /v1/auth/pair/start` и показывает QR/код; авторизованное устройство сканирует и подтверждает через `POST /v1/auth/pair/approve`.
 - **Управление устройствами:** просмотр подключённых клиентов (`GET /v1/auth/devices`) и мгновенный отзыв доступа (`POST /v1/auth/devices/{id}/revoke`).
-- **Секреты:** на Android — Android Keystore (`EncryptedSharedPreferences`), на Linux — Secret Service (`service=fun.r4r1ty.ponify`) или файл `~/.config/ponify/token` с правами `0600`. В логах и `config.json` токены никогда не хранятся.
+- **Секреты:** на Android — **Android Keystore** (`EncryptedSharedPreferences`, без plain-fallback, исключён из системного бэкапа), на Linux — **Secret Service** (`service=fun.r4r1ty.ponify`) или файл `~/.config/ponify/token` с правами `0600`. В логах и `config.json` токены никогда не хранятся.
 
 ### 3. Ponify Connect (`ntfy` + UnifiedPush)
 
 - **Управление и перенос воспроизведения:** просмотр онлайн-устройств (`GET /v1/connect/devices`), публикация состояния (`POST /v1/connect/state`), отправка команд play/pause/seek/skip (`POST /v1/connect/command`), перенос очереди (`POST /v1/connect/transfer`).
 - **Realtime:** постоянный поток `GET /v1/connect/stream` (SSE) с автоматическим fallback на `GET /v1/connect/pending`.
-- **Пробуждение спящего Android:** клиент регистрирует подписку **UnifiedPush** на **self-hosted `ntfy`** (на той же VDS) через `PUT /v1/connect/push` (и удаляет при выходе через `DELETE /v1/connect/push`). Push служит сигналом «проснуться и забрать pending-команды», не перенося токены или секреты.
+- **Пробуждение спящего Android:** клиент регистрирует подписку **UnifiedPush** на **self-hosted `ntfy`** через `PUT /v1/connect/push` (и удаляет при выходе через `DELETE /v1/connect/push`). Push служит сигналом «проснуться и забрать pending-команды», не перенося токены или секреты.
 - **Сценарий отсутствующего трека:** если при переносе воспроизведения выбранного трека нет на целевом устройстве, клиент **автоматически пропускает его на следующий доступный трек**, отправляет уведомление через `POST /v1/connect/event` и предлагает скачать отсутствующий трек (встроенно на Android или через `ponify-fetcher` на Linux).
 
 ### 4. Опциональная offline-first статистика прослушиваний
@@ -75,7 +76,7 @@
 ### 5. Докачка аудио (Android APK и Linux `ponify-fetcher`)
 
 - **Android (внутри APK):** HTTP (`Range`/`If-Range`, безопасные редиректы, проверка `sha256` и длительности), YouTube (Opus/AAC), торренты (выборочный файл, seeding off), Soulseek — статус `needs_manual`; публикация в `Music/Ponify` через MediaStore.
-- **Linux (`ponify-fetcher`):** внешний Go-бинарник для qBittorrent / yt-dlp / HTTP / Soulseek, проверка `ffprobe`/`flac -t`/`sha256`, запись тегов/обложки/`SYNCEDLYRICS` (`tagwriter`) и публикация в `~/Music/Ponify`.
+- **Linux (`ponify-fetcher`):** внешний Go-бинарник из [ponify-server](https://github.com/r4r1ty-tech/ponify-server) для qBittorrent / `yt-dlp` / HTTP / Soulseek, проверка `ffprobe`/`flac -t`/`sha256`, запись тегов/обложки/`SYNCEDLYRICS` (`tagwriter`) и публикация в `~/Music/Ponify`.
 - **Выбор качества:** настройка `ASK_EVERY_TIME` по умолчанию с возможностью запомнить предпочтение.
 
 ---
@@ -96,6 +97,28 @@
 
 ---
 
+## Установка и подключение к серверу
+
+### Готовые пакеты
+
+Скачайте сборки из **[github.com/r4r1ty-tech/ponify-client/releases](https://github.com/r4r1ty-tech/ponify-client/releases)**:
+
+```bash
+# Linux Desktop (RPM, x86_64)
+sudo dnf install ./ponify-*.x86_64.rpm
+
+# Android APK (arm64-v8a для телефонов, universal для эмуляторов/x86_64)
+adb install -r ponify-android-*-arm64-v8a.apk
+```
+
+### Подключение к `ponify-server`
+
+1. Разверните **`ponify-syncd 0.4.0`** (и `ntfy` для UnifiedPush) по инструкции в **[r4r1ty-tech/ponify-server](https://github.com/r4r1ty-tech/ponify-server#deploy)**.
+2. На экране входа укажите HTTPS-адрес вашего сервера и авторизуйтесь через **Telegram**, **QR-пейринг** или **Bearer-токен**.
+3. Для пробуждения Android в фоне установите дистрибьютор UnifiedPush (`ntfy`), подключённый к вашему self-hosted `ntfy`.
+
+---
+
 ## Пути данных, CLI и systemd (Linux)
 
 - Конфиг: `~/.config/ponify/config.json` (`0644`, без токена)
@@ -108,7 +131,7 @@
 Пример headless-синхронизации:
 
 ```bash
-ponify-linux --ponify-sync --config ~/.config/ponify/config.json
+ponify --ponify-sync --config ~/.config/ponify/config.json
 ```
 
 Коды выхода CLI: `0` — успех, `1` — ошибка синка/HTTP, `2` — ошибка конфига/токена, `3` — офлайн (outbox сохранён). Юниты user-systemd: `packaging/systemd/ponify-sync.service` и `ponify-sync.timer`.
@@ -117,16 +140,15 @@ HiDPI на Wayland/niri: приоритет масштаба `PONIFY_UI_SCALE` �
 
 ---
 
-## Сборка
+## Сборка из исходников
 
 Требования: **JDK 21**, **Rust 1.96+**, **Android SDK** (`platforms;android-37.1` и `ANDROID_HOME` / `local.properties`), а для Linux-пакета также `alsa-lib-devel`, `dbus-devel`, `rpm-build`, `pkgconf-pkg-config`, `clang`, `cmake`, `ninja-build`.
 
 ```bash
 # Linux Desktop (RPM / distributable)
-# Примечание: модуль :desktopApp включается opt-in через desktop-свойство
-# в gradle.properties (см. условие include(":desktopApp") в settings.gradle.kts)
-# или передачей соответствующего -P-флага из settings.gradle.kts — иначе Gradle
-# вернёт "Project with path ':desktopApp' could not be found".
+# Модуль :desktopApp включается opt-in через desktop-флаг в settings.gradle.kts
+# (передайте соответствующее -P-свойство или включите его в gradle.properties) —
+# иначе Gradle вернёт "Project with path ':desktopApp' could not be found".
 ./gradlew :desktopApp:createDistributable
 ./gradlew :desktopApp:packageDistributionForCurrentOS
 
