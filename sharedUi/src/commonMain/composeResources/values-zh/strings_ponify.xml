@@ -293,4 +293,24 @@
     <string name="ponify_copy_link">复制链接</string>
     <string name="ponify_link_copied">已复制链接</string>
     <string name="ponify_rail_collection">收藏</string>
+    <string name="ponify_downloads_title">下载</string>
+    <string name="ponify_download_details_count">%1$d / %2$d</string>
+    <string name="ponify_download_hide">隐藏</string>
+    <string name="ponify_download_summary_short">完成 %1$d · 失败 %2$d · 手动 %3$d</string>
+    <string name="ponify_download_phase_queued">排队中</string>
+    <string name="ponify_download_phase_searching">搜索中</string>
+    <string name="ponify_download_phase_downloading">下载中</string>
+    <string name="ponify_download_phase_verifying">校验中</string>
+    <string name="ponify_download_phase_tagging">写入标签</string>
+    <string name="ponify_download_phase_importing">导入中</string>
+    <string name="ponify_download_phase_done">已完成</string>
+    <string name="ponify_download_phase_failed">失败</string>
+    <string name="ponify_download_phase_manual">需手动处理</string>
+    <string name="ponify_download_phase_cancelled">已取消</string>
+    <string name="ponify_download_bytes_fmt">%1$s / %2$s MB</string>
+    <string name="ponify_download_bytes_single_fmt">%1$s MB</string>
+    <string name="ponify_liked_downloaded_fmt">已下载 (%1$d)</string>
+    <string name="ponify_liked_downloaded_empty_title">没有已下载的喜欢歌曲</string>
+    <string name="ponify_liked_downloaded_empty_body">匹配的喜欢歌曲尚未下载。</string>
+    <string name="ponify_show_all">显示全部</string>
 </resources>

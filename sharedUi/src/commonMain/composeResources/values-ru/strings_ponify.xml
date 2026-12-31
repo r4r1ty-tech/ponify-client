@@ -317,4 +317,24 @@
     <string name="ponify_copy_link">Копировать ссылку</string>
     <string name="ponify_link_copied">Ссылка скопирована</string>
     <string name="ponify_rail_collection">Коллекция</string>
+    <string name="ponify_downloads_title">Загрузки</string>
+    <string name="ponify_download_details_count">%1$d из %2$d</string>
+    <string name="ponify_download_hide">Скрыть</string>
+    <string name="ponify_download_summary_short">Готово: %1$d · Ошибок: %2$d · Вручную: %3$d</string>
+    <string name="ponify_download_phase_queued">В очереди</string>
+    <string name="ponify_download_phase_searching">Поиск</string>
+    <string name="ponify_download_phase_downloading">Скачивание</string>
+    <string name="ponify_download_phase_verifying">Проверка</string>
+    <string name="ponify_download_phase_tagging">Теги</string>
+    <string name="ponify_download_phase_importing">Импорт</string>
+    <string name="ponify_download_phase_done">Готово</string>
+    <string name="ponify_download_phase_failed">Ошибка</string>
+    <string name="ponify_download_phase_manual">Нужен разбор</string>
+    <string name="ponify_download_phase_cancelled">Отменено</string>
+    <string name="ponify_download_bytes_fmt">%1$s / %2$s МБ</string>
+    <string name="ponify_download_bytes_single_fmt">%1$s МБ</string>
+    <string name="ponify_liked_downloaded_fmt">Скачанные (%1$d)</string>
+    <string name="ponify_liked_downloaded_empty_title">Нет скачанных любимых песен</string>
+    <string name="ponify_liked_downloaded_empty_body">Среди подходящих любимых песен пока нет скачанных.</string>
+    <string name="ponify_show_all">Показать все</string>
 </resources>

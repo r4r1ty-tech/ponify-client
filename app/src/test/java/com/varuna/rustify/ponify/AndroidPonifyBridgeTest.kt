@@ -1,9 +1,14 @@
 package com.varuna.rustify.ponify
 
 import com.varuna.rustify.bridge.FullTrack
+import com.varuna.rustify.bridge.TrackRef
 import com.varuna.rustify.player.AudioPlayerState
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.player.RepeatMode
+import com.varuna.rustify.ponify.download.SpotikDownloadProgress
+import com.varuna.rustify.ponify.download.SpotikDownloadStateRecord
+import com.varuna.rustify.ponify.download.SpotikDownloadStateStore
+import com.varuna.rustify.ponify.download.SpotikWantedStates
 import com.varuna.rustify.spotik.core.FieldClock
 import com.varuna.rustify.spotik.core.ListeningEvent
 import com.varuna.rustify.spotik.core.LocalTrackRow
@@ -16,6 +21,7 @@ import com.varuna.rustify.spotik.core.WireOp
 import com.varuna.rustify.ui.spotik.PonifyConnectCommandPayload
 import com.varuna.rustify.ui.spotik.PonifyConnectController
 import com.varuna.rustify.ui.spotik.PonifyConnectTransferPayload
+import com.varuna.rustify.ui.spotik.PonifyDownloadItemPhase
 import com.varuna.rustify.ui.spotik.PonifyListeningSegment
 import com.varuna.rustify.ui.spotik.PonifyMessageCode
 import com.varuna.rustify.ui.spotik.PonifyPushStatus
@@ -311,5 +317,145 @@ class AndroidPonifyBridgeTest {
         assertEquals(1, status.tracks.size)
         assertTrue(status.tracks.first().onDevice)
         assertEquals("Ponify Tester/E2E Album/Ponify E2E Tone.wav", status.tracks.first().relPath)
+    }
+
+    @Test
+    fun `load populates playbackUri from download state and localPath fallback and builds TrackRef Local`() = runBlocking {
+        val store = InMemorySpotikFullStore()
+        store.replaceState(
+            tracks = listOf(
+                Track(
+                    id = "trk_content",
+                    path = "Artist/Album/One.flac",
+                    title = "One",
+                    artists = listOf("Artist"),
+                    album = "Album",
+                    artworkUrl = "https://cdn.example/one.jpg",
+                ),
+                Track(
+                    id = "trk_file",
+                    path = "Artist/Album/Two.flac",
+                    title = "Two",
+                    artists = listOf("Artist"),
+                    album = "Album",
+                ),
+            ),
+            clocks = emptyList(),
+            cursor = 1L,
+            initialized = true,
+        )
+        store.upsertLocalTrack(
+            LocalTrackRow(
+                relPath = "Artist/Album/One.flac",
+                trackId = "trk_content",
+                absPath = "/storage/emulated/0/Music/Ponify/Artist/Album/One.flac",
+                sizeBytes = 100L,
+                mtimeMs = 1L,
+                sha256 = "a",
+                format = "flac",
+                durationMs = 1000L,
+                isrc = null,
+                updatedAt = "2026-12-30T00:00:00Z",
+                state = "present",
+            ),
+        )
+        store.upsertLocalTrack(
+            LocalTrackRow(
+                relPath = "Artist/Album/Two.flac",
+                trackId = "trk_file",
+                absPath = "/storage/emulated/0/Music/Ponify/Artist/Album/Two.flac",
+                sizeBytes = 100L,
+                mtimeMs = 1L,
+                sha256 = "b",
+                format = "flac",
+                durationMs = 1000L,
+                isrc = null,
+                updatedAt = "2026-12-30T00:00:00Z",
+                state = "present",
+            ),
+        )
+        SpotikDownloadStateStore.save(
+            store,
+            SpotikDownloadStateRecord(
+                trackId = "trk_content",
+                localUri = "content://media/external/audio/media/77",
+            ),
+        )
+        val bridge = AndroidPonifyBridge(
+            context = null,
+            storeProvider = { store },
+            accountStore = AndroidPonifyAccountStore(FakeVault(), FakeMetaPrefs()),
+            downloadRuntimeProvider = null,
+            externalUrlOpener = { true },
+            debugBuild = true,
+        )
+
+        val status = bridge.load()
+        val first = status.tracks.first { it.id == "trk_content" }
+        val second = status.tracks.first { it.id == "trk_file" }
+        assertEquals("content://media/external/audio/media/77", first.playbackUri)
+        assertEquals("file:/storage/emulated/0/Music/Ponify/Artist/Album/Two.flac", second.playbackUri)
+
+        val fullTracks = bridge.cachedLocalFullTracks()
+        val fullFirst = fullTracks.first { it.name == "One" }
+        assertEquals(TrackRef.Local("content://media/external/audio/media/77").raw, fullFirst.id)
+        assertEquals("https://cdn.example/one.jpg", fullFirst.externalUri)
+        assertEquals("https://cdn.example/one.jpg", fullFirst.album?.images?.firstOrNull()?.url)
+    }
+
+    @Test
+    fun `finished tracker sets finishedAt on transition from running and resets on restart`() {
+        var now = 1000L
+        val tracker = SpotikDownloadFinishedTracker(nowMs = { now })
+        assertNull(tracker.update(running = false, completed = false))
+
+        now = 2000L
+        assertNull(tracker.update(running = true, completed = false))
+
+        now = 3000L
+        assertEquals(3000L, tracker.update(running = false, completed = true))
+
+        now = 4000L
+        assertEquals(3000L, tracker.update(running = false, completed = true))
+
+        now = 5000L
+        assertNull(tracker.update(running = true, completed = false))
+    }
+
+    @Test
+    fun `buildPonifyDownloadItems maps sources sorts phases and caps at 150`() {
+        val wanted = buildList {
+            add(WantedRow("done_1", "done.flac", SpotikWantedStates.DONE, """{"type":"youtube"}""", 1, lastError = null))
+            add(WantedRow("fail_1", "fail.flac", SpotikWantedStates.FAILED, """{"type":"http","quality":"flac"}""", 2, lastError = "network_error"))
+            add(WantedRow("active_1", "active.flac", SpotikWantedStates.DOWNLOADING, """{"type":"torrent","quality":"flac"}""", 0, lastError = null))
+            repeat(160) { i ->
+                add(WantedRow("q_$i", "q_$i.flac", SpotikWantedStates.PENDING, """{"type":"youtube"}""", 0, lastError = null))
+            }
+        }
+        val progress = mapOf(
+            "active_1" to SpotikDownloadProgress(
+                phase = SpotikWantedStates.DOWNLOADING,
+                downloaded = 512L,
+                total = 1024L,
+                artist = "Artist",
+                title = "Active Song",
+                source = "Torrent · FLAC",
+            ),
+        )
+        val tracks = mapOf(
+            "fail_1" to Track(id = "fail_1", title = "Failed Song", artists = listOf("Bad Artist")),
+        )
+
+        val items = buildPonifyDownloadItems(wanted = wanted, progressMap = progress, tracksById = tracks)
+        assertEquals(150, items.size)
+        assertEquals("active_1", items.first().trackId)
+        assertEquals(PonifyDownloadItemPhase.DOWNLOADING, items.first().phase)
+        assertEquals("Torrent · FLAC", items.first().source)
+        assertEquals(0.5f, items.first().progress)
+
+        val failedItem = items.first { it.trackId == "fail_1" }
+        assertEquals(PonifyDownloadItemPhase.FAILED, failedItem.phase)
+        assertEquals("HTTP · FLAC", failedItem.source)
+        assertEquals("network_error", failedItem.error)
     }
 }

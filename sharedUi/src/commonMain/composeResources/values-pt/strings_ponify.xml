@@ -293,4 +293,24 @@
     <string name="ponify_copy_link">Copiar link</string>
     <string name="ponify_link_copied">Link copiado</string>
     <string name="ponify_rail_collection">Coleção</string>
+    <string name="ponify_downloads_title">Downloads</string>
+    <string name="ponify_download_details_count">%1$d de %2$d</string>
+    <string name="ponify_download_hide">Ocultar</string>
+    <string name="ponify_download_summary_short">%1$d concluídos · %2$d falhas · %3$d manual</string>
+    <string name="ponify_download_phase_queued">Na fila</string>
+    <string name="ponify_download_phase_searching">Buscando</string>
+    <string name="ponify_download_phase_downloading">Baixando</string>
+    <string name="ponify_download_phase_verifying">Verificando</string>
+    <string name="ponify_download_phase_tagging">Gravando tags</string>
+    <string name="ponify_download_phase_importing">Importando</string>
+    <string name="ponify_download_phase_done">Concluído</string>
+    <string name="ponify_download_phase_failed">Falha</string>
+    <string name="ponify_download_phase_manual">Requer ação</string>
+    <string name="ponify_download_phase_cancelled">Cancelado</string>
+    <string name="ponify_download_bytes_fmt">%1$s / %2$s MB</string>
+    <string name="ponify_download_bytes_single_fmt">%1$s MB</string>
+    <string name="ponify_liked_downloaded_fmt">Baixadas (%1$d)</string>
+    <string name="ponify_liked_downloaded_empty_title">Nenhuma música favorita baixada</string>
+    <string name="ponify_liked_downloaded_empty_body">Nenhuma das músicas favoritas correspondentes foi baixada ainda.</string>
+    <string name="ponify_show_all">Mostrar tudo</string>
 </resources>

@@ -4,6 +4,7 @@ import com.varuna.rustify.Screen
 import com.varuna.rustify.platform.MemoryStore
 import com.varuna.rustify.bridge.LyricLine
 import com.varuna.rustify.bridge.LyricsResult
+import com.varuna.rustify.bridge.TrackRef
 import com.varuna.rustify.player.RepeatMode
 import com.varuna.rustify.player.toggledShuffle
 import com.varuna.rustify.ui.SpotikUiPolicy
@@ -421,5 +422,93 @@ class SpotikUiLogicTest {
         assertTrue(ponifyRouteIndex(PonifyRoute.Home) < ponifyRouteIndex(PonifyRoute.Search))
         assertTrue(ponifyRouteIndex(PonifyRoute.Sync) < ponifyRouteIndex(PonifyRoute.Settings))
         assertTrue(ponifyRouteIndex(PonifyRoute.Settings) < ponifyRouteIndex(PonifyRoute.NowPlaying))
+    }
+
+    @Test
+    fun filterAndSortLikedSupportsOnlyOnDeviceFlag() {
+        val items = listOf(
+            track("1", "Alpha", liked = true, added = "2024-01-01").copy(onDevice = true),
+            track("2", "Beta", liked = true, added = "2024-01-02").copy(onDevice = false),
+            track("3", "Gamma", liked = false, added = "2024-01-03").copy(onDevice = true),
+        )
+        assertEquals(listOf("Beta", "Alpha"), filterAndSortLiked(items, "", PonifyLikedSort.NEWEST).map { it.title })
+        assertEquals(listOf("Alpha"), filterAndSortLiked(items, "", PonifyLikedSort.NEWEST, onlyOnDevice = true).map { it.title })
+    }
+
+    @Test
+    fun ponifyPlayableTrackBuildsFullTrackFromPlaybackUriWhenOnDevice() {
+        val t = PonifyTrackInfo(
+            id = "trk_1",
+            title = "Instant Song",
+            artists = listOf("Artist 1"),
+            album = "Album 1",
+            albumKey = "Artist 1|Album 1",
+            addedAt = null,
+            topRank = null,
+            contexts = listOf("liked"),
+            relPath = "Artist 1/Album 1/Instant Song.flac",
+            localPath = "/music/Instant Song.flac",
+            durationMs = 123_000L,
+            onDevice = true,
+            isLiked = true,
+            artworkUrl = "https://cdn.example/cover.jpg",
+            playbackUri = "content://media/external/audio/media/42",
+        )
+        val playable = ponifyPlayableTrack(t, emptyList())
+        assertTrue(playable != null)
+        assertEquals(TrackRef.Local("content://media/external/audio/media/42").raw, playable.id)
+        assertEquals("Instant Song", playable.name)
+        assertEquals("https://cdn.example/cover.jpg", playable.externalUri)
+        assertEquals("https://cdn.example/cover.jpg", playable.album?.images?.firstOrNull()?.url)
+
+        val offline = t.copy(onDevice = false)
+        assertEquals(null, ponifyPlayableTrack(offline, emptyList()))
+    }
+
+    @Test
+    fun reducePonifyDownloadProgressUpdatesItemsWithSourceAndPhase() {
+        val t = PonifyTrackInfo(
+            id = "trk_A", title = "Track A", artists = listOf("Artist A"), album = "Album A", albumKey = "Artist A|Album A",
+            addedAt = null, topRank = null, contexts = emptyList(), relPath = null, localPath = null,
+            durationMs = 1000, onDevice = false, isLiked = true, isrc = "AEA2L2275478",
+        )
+        val lookup = ponifyTrackLookup(listOf(t))
+        var p = PonifyDownloadProgress(running = true, total = 1, startedAt = 1L)
+        p = reducePonifyDownloadProgress(
+            p,
+            parsePonifyFetcherLine("""{"msg":"старт загрузки","isrc":"AEA2L2275478","recipe_type":"http"}""")!!,
+            lookup,
+            2L,
+        )
+        assertEquals(1, p.items.size)
+        assertEquals(PonifyDownloadItemPhase.DOWNLOADING, p.items.first().phase)
+        assertEquals("HTTP", p.items.first().source)
+
+        p = reducePonifyDownloadProgress(
+            p,
+            parsePonifyFetcherLine("""{"msg":"http файл скачан","isrc":"AEA2L2275478"}""")!!,
+            lookup,
+            3L,
+        )
+        assertEquals(PonifyDownloadItemPhase.TAGGING, p.items.first().phase)
+        assertEquals(0.75f, p.items.first().progress)
+
+        p = reducePonifyDownloadProgress(
+            p,
+            parsePonifyFetcherLine("""{"msg":"теги записаны","isrc":"AEA2L2275478"}""")!!,
+            lookup,
+            4L,
+        )
+        assertEquals(PonifyDownloadItemPhase.IMPORTING, p.items.first().phase)
+        assertEquals(0.9f, p.items.first().progress)
+
+        p = reducePonifyDownloadProgress(
+            p,
+            parsePonifyFetcherLine("""{"msg":"трек импортирован","isrc":"AEA2L2275478"}""")!!,
+            lookup,
+            5L,
+        )
+        assertEquals(PonifyDownloadItemPhase.DONE, p.items.first().phase)
+        assertEquals(1f, p.items.first().progress)
     }
 }

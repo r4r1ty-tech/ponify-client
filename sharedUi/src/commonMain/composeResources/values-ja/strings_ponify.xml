@@ -293,4 +293,24 @@
     <string name="ponify_copy_link">リンクをコピー</string>
     <string name="ponify_link_copied">リンクをコピーしました</string>
     <string name="ponify_rail_collection">コレクション</string>
+    <string name="ponify_downloads_title">ダウンロード</string>
+    <string name="ponify_download_details_count">%1$d / %2$d</string>
+    <string name="ponify_download_hide">非表示</string>
+    <string name="ponify_download_summary_short">完了: %1$d · 失敗: %2$d · 手動: %3$d</string>
+    <string name="ponify_download_phase_queued">待機中</string>
+    <string name="ponify_download_phase_searching">検索中</string>
+    <string name="ponify_download_phase_downloading">ダウンロード中</string>
+    <string name="ponify_download_phase_verifying">検証中</string>
+    <string name="ponify_download_phase_tagging">タグ書き込み中</string>
+    <string name="ponify_download_phase_importing">インポート中</string>
+    <string name="ponify_download_phase_done">完了</string>
+    <string name="ponify_download_phase_failed">失敗</string>
+    <string name="ponify_download_phase_manual">要確認</string>
+    <string name="ponify_download_phase_cancelled">キャンセル</string>
+    <string name="ponify_download_bytes_fmt">%1$s / %2$s MB</string>
+    <string name="ponify_download_bytes_single_fmt">%1$s MB</string>
+    <string name="ponify_liked_downloaded_fmt">ダウンロード済み (%1$d)</string>
+    <string name="ponify_liked_downloaded_empty_title">ダウンロード済みのお気に入り曲はありません</string>
+    <string name="ponify_liked_downloaded_empty_body">一致するお気に入り曲はまだダウンロードされていません。</string>
+    <string name="ponify_show_all">すべて表示</string>
 </resources>

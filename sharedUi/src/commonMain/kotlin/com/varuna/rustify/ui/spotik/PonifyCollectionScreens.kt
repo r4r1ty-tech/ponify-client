@@ -71,9 +71,13 @@ import com.varuna.rustify.ui.resources.ponify_later
 import com.varuna.rustify.ui.resources.ponify_library
 import com.varuna.rustify.ui.resources.ponify_library_title
 import com.varuna.rustify.ui.resources.ponify_liked_count_fmt
+import com.varuna.rustify.ui.resources.ponify_liked_downloaded_empty_body
+import com.varuna.rustify.ui.resources.ponify_liked_downloaded_empty_title
+import com.varuna.rustify.ui.resources.ponify_liked_downloaded_fmt
 import com.varuna.rustify.ui.resources.ponify_liked_in_manifest
 import com.varuna.rustify.ui.resources.ponify_liked_short
 import com.varuna.rustify.ui.resources.ponify_liked_title
+import com.varuna.rustify.ui.resources.ponify_show_all
 import com.varuna.rustify.ui.resources.ponify_listen
 import com.varuna.rustify.ui.resources.ponify_local_albums
 import com.varuna.rustify.ui.resources.ponify_local_tracks
@@ -456,7 +460,18 @@ internal fun PonifySearchScreen(
                     }
                     if (manifestHits.isNotEmpty()) item { PonifySectionTitle(stringResource(Res.string.ponify_ponify_manifest), Modifier.padding(top = 12.dp, bottom = 4.dp)) }
                     itemsIndexed(manifestHits, key = { _, it -> it.id }) { i, t ->
-                        Surface(shape = ponifyGroupedRowShape(i, manifestHits.size), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        val playable = ponifyPlayableTrack(t, localTracks)
+                        Surface(
+                            shape = ponifyGroupedRowShape(i, manifestHits.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = playable != null) {
+                                playable?.let { track ->
+                                    val list = manifestHits.mapNotNull { ponifyPlayableTrack(it, localTracks) }
+                                    val idx = list.indexOf(track).coerceAtLeast(0)
+                                    if (list.isNotEmpty()) player.loadPlaylist(list, idx)
+                                }
+                            },
+                        ) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 PonifyCover(t.artworkUrl, 52.dp, 12.dp)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -470,8 +485,12 @@ internal fun PonifySearchScreen(
                                         modifier = Modifier.padding(top = 4.dp),
                                     )
                                 }
-                                if (!t.onDevice) IconButton(onClick = { onDownloadTrack(t.id) }) {
-                                    Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
+                                if (playable != null) {
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                } else if (!t.onDevice) {
+                                    IconButton(onClick = { onDownloadTrack(t.id) }) {
+                                        Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                         }
@@ -724,7 +743,6 @@ internal fun PonifyLibraryScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PonifyLikedScreen(
     status: PonifySyncStatus,
@@ -735,15 +753,25 @@ internal fun PonifyLikedScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(PonifyLikedSort.NEWEST) }
+    var onlyDownloaded by remember { mutableStateOf(false) }
     val sorts = PonifyLikedSort.entries
     val allLiked = remember(status.tracks) { status.tracks.filter { it.isLiked } }
+    val downloadedCount = remember(allLiked, localTracks) {
+        allLiked.count { it.onDevice || localFor(it, localTracks) != null }
+    }
     val selectedSort = sort
-    val items = remember(status.tracks, query, selectedSort) {
-        filterAndSortLiked(status.tracks, query, selectedSort)
+    val items = remember(status.tracks, localTracks, query, selectedSort, onlyDownloaded) {
+        val sorted = filterAndSortLiked(status.tracks, query, selectedSort)
+        if (!onlyDownloaded) {
+            sorted
+        } else {
+            sorted.filter { it.onDevice || localFor(it, localTracks) != null }
+        }
     }
     val playable = remember(items, localTracks) {
-        items.mapNotNull { t -> localFor(t, localTracks)?.let { t to it } }
+        items.mapNotNull { t -> ponifyPlayableTrack(t, localTracks)?.let { t to it } }
     }
+    val isCompactPhone = LocalPonifyCompactPhone.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
             PonifyTopBar(title = stringResource(Res.string.ponify_liked_title), onBack = onBack)
@@ -754,7 +782,7 @@ internal fun PonifyLikedScreen(
                             stringResource(
                                 Res.string.ponify_liked_summary_fmt,
                                 pluralStringResource(Res.plurals.ponify_tracks_plural, allLiked.size, allLiked.size),
-                                allLiked.count { it.onDevice },
+                                downloadedCount,
                             ),
                             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -765,25 +793,48 @@ internal fun PonifyLikedScreen(
                             placeholder = stringResource(Res.string.ponify_search_liked),
                             modifier = Modifier.widthIn(max = 560.dp),
                         )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            sorts.forEach { s ->
-                                FilterChip(
-                                    selected = sort == s,
-                                    onClick = { sort = s },
-                                    label = {
-                                        Text(
-                                            when (s) {
-                                                PonifyLikedSort.NEWEST -> stringResource(Res.string.ponify_sort_newest)
-                                                PonifyLikedSort.OLDEST -> stringResource(Res.string.ponify_sort_oldest)
-                                                PonifyLikedSort.TOP -> stringResource(Res.string.ponify_sort_top)
-                                                PonifyLikedSort.TITLE -> stringResource(Res.string.ponify_sort_title)
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                        )
-                                    },
+                        val sortLabel: @Composable (PonifyLikedSort) -> String = { s ->
+                            when (s) {
+                                PonifyLikedSort.NEWEST -> stringResource(Res.string.ponify_sort_newest)
+                                PonifyLikedSort.OLDEST -> stringResource(Res.string.ponify_sort_oldest)
+                                PonifyLikedSort.TOP -> stringResource(Res.string.ponify_sort_top)
+                                PonifyLikedSort.TITLE -> stringResource(Res.string.ponify_sort_title)
+                            }
+                        }
+                        val downloadedLabel = stringResource(Res.string.ponify_liked_downloaded_fmt, downloadedCount)
+                        if (isCompactPhone) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PonifyPillSelector(
+                                    items = sorts,
+                                    selected = sort,
+                                    onSelect = { sort = it },
+                                    label = sortLabel,
+                                )
+                                PonifyTogglePill(
+                                    checked = onlyDownloaded,
+                                    onToggle = { onlyDownloaded = !onlyDownloaded },
+                                    text = downloadedLabel,
+                                    icon = Icons.Rounded.Download,
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PonifyPillSelector(
+                                    items = sorts,
+                                    selected = sort,
+                                    onSelect = { sort = it },
+                                    label = sortLabel,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                PonifyTogglePill(
+                                    checked = onlyDownloaded,
+                                    onToggle = { onlyDownloaded = !onlyDownloaded },
+                                    text = downloadedLabel,
+                                    icon = Icons.Rounded.Download,
                                 )
                             }
                         }
@@ -797,25 +848,41 @@ internal fun PonifyLikedScreen(
                 }
             if (items.isEmpty()) {
                 item {
-                    PonifyEmptyState(
-                        icon = Icons.Rounded.MusicNote,
-                        title = stringResource(Res.string.ponify_no_liked_title),
-                        body = stringResource(Res.string.ponify_no_liked_body),
-                    )
+                    if (onlyDownloaded) {
+                        PonifyEmptyState(
+                            icon = Icons.Rounded.Download,
+                            title = stringResource(Res.string.ponify_liked_downloaded_empty_title),
+                            body = stringResource(Res.string.ponify_liked_downloaded_empty_body),
+                            action = {
+                                FilledTonalButton(
+                                    onClick = { onlyDownloaded = false },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Text(stringResource(Res.string.ponify_show_all))
+                                }
+                            },
+                        )
+                    } else {
+                        PonifyEmptyState(
+                            icon = Icons.Rounded.MusicNote,
+                            title = stringResource(Res.string.ponify_no_liked_title),
+                            body = stringResource(Res.string.ponify_no_liked_body),
+                        )
+                    }
                 }
             } else {
                 itemsIndexed(items, key = { _, it -> it.id }) { index, t ->
-                    val local = localFor(t, localTracks)
+                    val playableTrack = ponifyPlayableTrack(t, localTracks)
                     val wanted = status.wanted.firstOrNull { it.trackId == t.id }
-                    Surface(shape = ponifyGroupedRowShape(index, items.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
-                        local?.let { l ->
-                            val list = items.mapNotNull { localFor(it, localTracks) }
+                    Surface(shape = ponifyGroupedRowShape(index, items.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = playableTrack != null) {
+                        playableTrack?.let { l ->
+                            val list = items.mapNotNull { ponifyPlayableTrack(it, localTracks) }
                             val idx = list.indexOf(l).coerceAtLeast(0)
                             if (list.isNotEmpty()) player.loadPlaylist(list, idx)
                         }
                     }) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PonifyCover(ponifyCoverUrl(local?.album?.images?.lastOrNull()?.url, t.artworkUrl), 52.dp, 12.dp)
+                            PonifyCover(ponifyCoverUrl(playableTrack?.album?.images?.lastOrNull()?.url, t.artworkUrl), 52.dp, 12.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -833,7 +900,11 @@ internal fun PonifyLikedScreen(
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
                                 Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (!t.onDevice) IconButton(onClick = { onDownload(t.id) }) { Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary) }
+                                if (playableTrack != null) {
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp).size(20.dp))
+                                } else if (!t.onDevice) {
+                                    IconButton(onClick = { onDownload(t.id) }) { Icon(Icons.Rounded.Download, stringResource(Res.string.ponify_download), tint = MaterialTheme.colorScheme.primary) }
+                                }
                             }
                         }
                     }
@@ -976,7 +1047,7 @@ internal fun PonifyAlbumDetailScreen(
 ) {
     val album = status.albums.firstOrNull { it.key == albumKey }
     val tracks = status.tracks.filter { it.albumKey == albumKey }
-    val playable = tracks.mapNotNull { localFor(it, localTracks) }
+    val playable = tracks.mapNotNull { ponifyPlayableTrack(it, localTracks) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
             PonifyTopBar(title = album?.title?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.ponify_album), onBack = onBack)
@@ -1095,10 +1166,10 @@ internal fun PonifyAlbumDetailScreen(
                         }
                     }
                     itemsIndexed(tracks, key = { _, it -> it.id }) { index, t ->
-                        val local = localFor(t, localTracks)
+                        val local = ponifyPlayableTrack(t, localTracks)
                         Surface(shape = ponifyGroupedRowShape(index, tracks.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
                             if (local != null) {
-                                val list = tracks.mapNotNull { localFor(it, localTracks) }
+                                val list = tracks.mapNotNull { ponifyPlayableTrack(it, localTracks) }
                                 player.loadPlaylist(list, list.indexOf(local).coerceAtLeast(0))
                             }
                         }) {

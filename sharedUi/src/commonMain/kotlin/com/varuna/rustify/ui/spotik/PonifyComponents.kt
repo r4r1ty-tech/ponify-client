@@ -169,8 +169,10 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -212,6 +214,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -239,6 +242,8 @@ import com.varuna.rustify.ui.theme.songGroupContainer
 import kotlin.math.max
 import org.jetbrains.compose.resources.stringResource
 import com.varuna.rustify.ui.resources.Res
+
+internal val LocalPonifyDownloadIndicator = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Clean borderless screen title with optional round back button aligned to the 20 dp content axis. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -294,6 +299,7 @@ fun PonifyTopBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                LocalPonifyDownloadIndicator.current?.invoke()
                 actions()
                 if (showSettingsButton && onSettingsClick != null) {
                     FilledTonalIconButton(
@@ -839,3 +845,116 @@ fun trackDurationLabel(ms: Long): String {
 fun formatPonifyDuration(ms: Long): String = trackDurationLabel(ms)
 
 fun ponifyCardCorner() = RoundedCornerShape(24.dp)
+
+@Composable
+fun <T> PonifyPillSelector(
+    items: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = colors.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { item ->
+                val isSelected = item == selected
+                val interactionSource = remember { MutableInteractionSource() }
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) colors.primaryContainer else Color.Transparent,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = containerColor,
+                    contentColor = contentColor,
+                    modifier = Modifier
+                        .ponifyPressScale(interactionSource)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = { onSelect(item) },
+                        ),
+                ) {
+                    Text(
+                        text = label(item),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PonifyTogglePill(
+    checked: Boolean,
+    onToggle: () -> Unit,
+    text: String,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (checked) colors.primaryContainer else colors.surfaceContainerLow,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (checked) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+    )
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier
+            .ponifyPressScale(interactionSource)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onToggle,
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}

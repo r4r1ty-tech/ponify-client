@@ -8,12 +8,17 @@ import android.util.Log
 import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.bridge.SimpleAlbum
 import com.varuna.rustify.bridge.SimpleArtist
+import com.varuna.rustify.bridge.SpotifyImage
+import com.varuna.rustify.bridge.TrackRef
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.ponify.download.PonifyDownloadQuality as DownloaderQuality
 import com.varuna.rustify.ponify.download.PonifyDownloadRuntime
+import com.varuna.rustify.ponify.download.SpotikDownloadProgress
+import com.varuna.rustify.ponify.download.SpotikDownloadStateStore
 import com.varuna.rustify.ponify.download.SpotikDownloadStatusAggregator
 import com.varuna.rustify.ponify.download.SpotikLocalTrackState
 import com.varuna.rustify.ponify.download.SpotikWantedStates
+import com.varuna.rustify.ponify.download.formatSpotikSourceLabel
 import com.varuna.rustify.spotik.core.ConnectDevice
 import com.varuna.rustify.spotik.core.ConnectEvent
 import com.varuna.rustify.spotik.core.ConnectPlaybackState
@@ -23,10 +28,12 @@ import com.varuna.rustify.spotik.core.ListeningStatsTracker
 import com.varuna.rustify.spotik.core.PonifyAuthApi
 import com.varuna.rustify.spotik.core.PonifyConnectClient
 import com.varuna.rustify.spotik.core.SpotikApi
+import com.varuna.rustify.spotik.core.SpotikJson
 import com.varuna.rustify.spotik.core.SpotikLog
 import com.varuna.rustify.spotik.core.SpotikStore
 import com.varuna.rustify.spotik.core.StatsPeriod
 import com.varuna.rustify.spotik.core.Track
+import com.varuna.rustify.spotik.core.WantedRow
 import com.varuna.rustify.ui.spotik.PonifyAlbumInfo
 import com.varuna.rustify.ui.spotik.PonifyAuthPairStart
 import com.varuna.rustify.ui.spotik.PonifyAuthPollResult
@@ -38,6 +45,8 @@ import com.varuna.rustify.ui.spotik.PonifyConnectDevice
 import com.varuna.rustify.ui.spotik.PonifyConnectPlaybackState
 import com.varuna.rustify.ui.spotik.PonifyConnectTransferPayload
 import com.varuna.rustify.ui.spotik.PonifyDeviceStats
+import com.varuna.rustify.ui.spotik.PonifyDownloadItem
+import com.varuna.rustify.ui.spotik.PonifyDownloadItemPhase
 import com.varuna.rustify.ui.spotik.PonifyDownloadProgress
 import com.varuna.rustify.ui.spotik.PonifyDownloadQuality
 import com.varuna.rustify.ui.spotik.PonifyLinkedDevice
@@ -72,6 +81,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.net.URI
@@ -154,6 +164,7 @@ class AndroidPonifyBridge(
         val provider = downloadRuntimeProvider ?: return
         progressBridgeJob = scope.launch {
             val runtime = runCatching { provider() }.getOrNull() ?: return@launch
+            val finishedTracker = SpotikDownloadFinishedTracker()
             combine(
                 runtime.progress,
                 runtime.activeCount,
@@ -169,7 +180,13 @@ class AndroidPonifyBridge(
                     tracksById = tracksById,
                     summary = summary,
                 )
+                val finishedAt = finishedTracker.update(banner.running, banner.completed)
                 val firstErr = banner.firstErrorCode
+                val items = buildPonifyDownloadItems(
+                    wanted = wanted,
+                    progressMap = progressMap,
+                    tracksById = tracksById,
+                )
                 PonifyDownloadProgress(
                     running = banner.running,
                     total = banner.total,
@@ -183,6 +200,8 @@ class AndroidPonifyBridge(
                     lastError = firstErr,
                     lastErrorCode = firstErr,
                     lastErrorHint = firstErr,
+                    finishedAt = finishedAt,
+                    items = items,
                 )
             }.collect { mapped ->
                 _downloadProgress.value = mapped
@@ -212,18 +231,24 @@ class AndroidPonifyBridge(
     }
 
     private fun ponifyTrackToFullTrack(t: PonifyTrackInfo): FullTrack? {
-        val localPath = t.localPath?.takeIf { it.isNotBlank() } ?: return null
-        val uri = when {
-            localPath.startsWith("content://") || localPath.startsWith("file://") -> localPath
-            else -> "file://$localPath"
-        }
+        val uri = t.playbackUri?.takeIf { it.isNotBlank() }
+            ?: t.localPath?.takeIf { it.isNotBlank() }?.let { localPath ->
+                when {
+                    localPath.startsWith("content://") || localPath.startsWith("file://") -> localPath
+                    else -> File(localPath).toURI().toASCIIString()
+                }
+            }
+            ?: return null
+        val coverImages = t.artworkUrl?.takeIf { it.isNotBlank() }?.let { listOf(SpotifyImage(it)) }.orEmpty()
+        val album = t.album?.takeIf { it.isNotBlank() }?.let { SimpleAlbum(name = it, images = coverImages) }
+            ?: if (coverImages.isNotEmpty()) SimpleAlbum(name = "", images = coverImages) else null
         return FullTrack(
-            id = t.id,
+            id = TrackRef.Local(uri).raw,
             name = t.title.ifBlank { t.id },
             artists = t.artists.map { SimpleArtist(name = it) },
-            album = t.album?.takeIf { it.isNotBlank() }?.let { SimpleAlbum(name = it) },
+            album = album,
             durationMs = (t.durationMs ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            externalUri = uri,
+            externalUri = t.artworkUrl.orEmpty(),
         )
     }
 
@@ -340,6 +365,14 @@ class AndroidPonifyBridge(
                     ?: t.id.takeIf { it.isNotBlank() }?.let { id -> localRows.values.firstOrNull { it.trackId == id } }
                 val onDevice = localRow?.state == SpotikLocalTrackState.PRESENT
                 val resolvedRel = rel ?: localRow?.relPath
+                val playbackUri = if (onDevice) {
+                    SpotikDownloadStateStore.load(store, t.id)?.localUri?.takeIf { it.isNotBlank() }
+                        ?: localRow?.absPath?.takeIf { it.isNotBlank() }?.let { abs ->
+                            if (abs.startsWith("content://") || abs.startsWith("file://")) abs else File(abs).toURI().toASCIIString()
+                        }
+                } else {
+                    null
+                }
                 val albumKey = t.album?.takeIf { it.isNotBlank() }?.let { album ->
                     (t.albumArtist?.takeIf { it.isNotBlank() } ?: t.artists.firstOrNull() ?: "") + "|" + album
                 }
@@ -374,6 +407,7 @@ class AndroidPonifyBridge(
                     isrc = t.isrc,
                     sources = trackSources,
                     genres = t.genres.orEmpty(),
+                    playbackUri = playbackUri,
                 )
             }
             val byAlbum = active.groupBy { t ->
@@ -1176,5 +1210,134 @@ class AndroidPonifyBridge(
                 true
             }.getOrDefault(false)
         }
+    }
+}
+
+
+internal fun buildPonifyDownloadItems(
+    wanted: List<WantedRow>,
+    progressMap: Map<String, SpotikDownloadProgress>,
+    tracksById: Map<String, Track>,
+    limit: Int = 150,
+): List<PonifyDownloadItem> {
+    val wantedById = wanted.associateBy { it.trackId }
+    val allIds = LinkedHashSet<String>()
+    allIds.addAll(progressMap.keys)
+    wanted.forEach { allIds.add(it.trackId) }
+
+    fun sourceFromJson(obj: JsonObject?): String? {
+        if (obj == null) return null
+        val type = runCatching { obj["type"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        val quality = runCatching { obj["quality"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        return formatSpotikSourceLabel(type, quality)
+    }
+
+    fun sourceFromRecipeJson(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val obj = runCatching { SpotikJson.decodeFromString(JsonObject.serializer(), raw) }.getOrNull()
+        return sourceFromJson(obj)
+    }
+
+    fun mapPhase(raw: String?): PonifyDownloadItemPhase = when (raw?.lowercase()) {
+        SpotikWantedStates.SEARCHING -> PonifyDownloadItemPhase.SEARCHING
+        SpotikWantedStates.DOWNLOADING -> PonifyDownloadItemPhase.DOWNLOADING
+        SpotikWantedStates.VERIFYING -> PonifyDownloadItemPhase.VERIFYING
+        SpotikWantedStates.IMPORTING -> PonifyDownloadItemPhase.IMPORTING
+        SpotikWantedStates.DONE -> PonifyDownloadItemPhase.DONE
+        SpotikWantedStates.FAILED -> PonifyDownloadItemPhase.FAILED
+        SpotikWantedStates.NEEDS_MANUAL -> PonifyDownloadItemPhase.NEEDS_MANUAL
+        "cancelled" -> PonifyDownloadItemPhase.CANCELLED
+        else -> PonifyDownloadItemPhase.QUEUED
+    }
+
+    fun sortBucket(phase: PonifyDownloadItemPhase): Int = when (phase) {
+        PonifyDownloadItemPhase.SEARCHING,
+        PonifyDownloadItemPhase.DOWNLOADING,
+        PonifyDownloadItemPhase.VERIFYING,
+        PonifyDownloadItemPhase.TAGGING,
+        PonifyDownloadItemPhase.IMPORTING,
+        -> 0
+        PonifyDownloadItemPhase.QUEUED -> 1
+        PonifyDownloadItemPhase.FAILED,
+        PonifyDownloadItemPhase.NEEDS_MANUAL,
+        PonifyDownloadItemPhase.CANCELLED,
+        -> 2
+        PonifyDownloadItemPhase.DONE -> 3
+    }
+
+    val items = allIds.map { trackId ->
+        val w = wantedById[trackId]
+        val p = progressMap[trackId]
+        val t = tracksById[trackId]
+        val phase = mapPhase(p?.phase ?: w?.state)
+        val downloaded = p?.downloaded ?: 0L
+        val total = p?.total
+        val progress = when (phase) {
+            PonifyDownloadItemPhase.DONE -> 1f
+            PonifyDownloadItemPhase.VERIFYING, PonifyDownloadItemPhase.IMPORTING ->
+                SpotikDownloadStatusAggregator.progressFraction(downloaded, total) ?: 1f
+            PonifyDownloadItemPhase.DOWNLOADING ->
+                SpotikDownloadStatusAggregator.progressFraction(downloaded, total)
+            else -> null
+        }
+        val title = p?.title?.takeIf { it.isNotBlank() }
+            ?: t?.title?.takeIf { it.isNotBlank() }
+            ?: trackId
+        val artist = p?.artist?.takeIf { it.isNotBlank() }
+            ?: t?.artists?.filter { it.isNotBlank() }?.joinToString(", ").orEmpty()
+        val source = p?.source?.takeIf { it.isNotBlank() }
+            ?: sourceFromRecipeJson(w?.recipeJson)
+            ?: sourceFromJson(t?.source)
+        val error = if (phase == PonifyDownloadItemPhase.FAILED || phase == PonifyDownloadItemPhase.NEEDS_MANUAL) {
+            w?.lastError?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        PonifyDownloadItem(
+            trackId = trackId,
+            title = title,
+            artist = artist,
+            source = source,
+            phase = phase,
+            progress = progress,
+            downloadedBytes = downloaded,
+            totalBytes = total,
+            error = error,
+        )
+    }
+
+    if (items.size <= limit) {
+        return items.sortedBy { sortBucket(it.phase) }
+    }
+
+    val active = items.filter { sortBucket(it.phase) == 0 }
+    val queued = items.filter { sortBucket(it.phase) == 1 }
+    val errors = items.filter { sortBucket(it.phase) == 2 }
+    val done = items.filter { sortBucket(it.phase) == 3 }
+
+    val kept = ArrayList<PonifyDownloadItem>(limit)
+    kept.addAll(active.take(limit))
+    if (kept.size < limit) kept.addAll(errors.take(limit - kept.size))
+    if (kept.size < limit) kept.addAll(queued.take(limit - kept.size))
+    if (kept.size < limit) kept.addAll(done.take(limit - kept.size))
+    return kept.sortedBy { sortBucket(it.phase) }
+}
+
+internal class SpotikDownloadFinishedTracker(
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) {
+    private var wasRunning = false
+    var finishedAt: Long? = null
+        private set
+
+    fun update(running: Boolean, completed: Boolean): Long? {
+        if (running) {
+            wasRunning = true
+            finishedAt = null
+        } else if (wasRunning || (completed && finishedAt == null)) {
+            wasRunning = false
+            finishedAt = nowMs()
+        }
+        return finishedAt
     }
 }

@@ -1,8 +1,11 @@
 package com.varuna.rustify.ui.spotik
 
+import com.varuna.rustify.bridge.DesktopLocalFiles
 import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.bridge.SimpleAlbum
 import com.varuna.rustify.bridge.SimpleArtist
+import com.varuna.rustify.bridge.SpotifyImage
+import com.varuna.rustify.bridge.TrackRef
 import com.varuna.rustify.platform.AppDirs
 import com.varuna.rustify.platform.Log
 import com.varuna.rustify.player.PlayerController
@@ -125,15 +128,21 @@ class DesktopPonifyBridge(
     private val connectLock = Any()
 
     private fun ponifyTrackToFullTrack(t: PonifyTrackInfo): FullTrack? {
-        val localPath = t.localPath?.takeIf { it.isNotBlank() } ?: return null
-        val uri = if (localPath.startsWith("file://")) localPath else "file://$localPath"
+        val uri = t.playbackUri?.takeIf { it.isNotBlank() }
+            ?: t.localPath?.takeIf { it.isNotBlank() }?.let {
+                if (it.startsWith("file://")) it else DesktopLocalFiles.uriOf(File(it))
+            }
+            ?: return null
+        val coverImages = t.artworkUrl?.takeIf { it.isNotBlank() }?.let { listOf(SpotifyImage(it)) }.orEmpty()
+        val album = t.album?.takeIf { it.isNotBlank() }?.let { SimpleAlbum(name = it, images = coverImages) }
+            ?: if (coverImages.isNotEmpty()) SimpleAlbum(name = "", images = coverImages) else null
         return FullTrack(
-            id = t.id,
+            id = TrackRef.Local(uri).raw,
             name = t.title.ifBlank { t.id },
             artists = t.artists.map { SimpleArtist(name = it) },
-            album = t.album?.takeIf { it.isNotBlank() }?.let { SimpleAlbum(name = it) },
+            album = album,
             durationMs = (t.durationMs ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            externalUri = uri,
+            externalUri = t.artworkUrl.orEmpty(),
         )
     }
 
@@ -262,6 +271,7 @@ class DesktopPonifyBridge(
                         val rel = t.path
                         val abs = rel?.takeIf { it.isNotBlank() }?.let { libraryRoot.resolve(it).normalize() }
                         val onDevice = (abs != null && Files.isRegularFile(abs)) || localRows.containsKey(rel)
+                        val playbackUri = if (onDevice && abs != null) DesktopLocalFiles.uriOf(abs.toFile()) else null
                         val albumKey = t.album?.takeIf { it.isNotBlank() }?.let { album ->
                             (t.albumArtist?.takeIf { it.isNotBlank() } ?: t.artists.firstOrNull() ?: "") + "|" + album
                         }
@@ -295,6 +305,7 @@ class DesktopPonifyBridge(
                             isrc = t.isrc,
                             sources = trackSources,
                             genres = t.genres.orEmpty(),
+                            playbackUri = playbackUri,
                         )
                     }
                     val byAlbum = active.groupBy { t ->

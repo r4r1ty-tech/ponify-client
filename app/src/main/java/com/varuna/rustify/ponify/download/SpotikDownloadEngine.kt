@@ -26,7 +26,22 @@ data class SpotikDownloadProgress(
     val total: Long? = null,
     val artist: String? = null,
     val title: String? = null,
+    val source: String? = null,
 )
+
+internal fun formatSpotikSourceLabel(type: String?, quality: String?): String? {
+    val cleanType = type?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val base = when (cleanType.lowercase()) {
+        "youtube" -> "YouTube"
+        "http" -> "HTTP"
+        "torrent" -> "Torrent"
+        "soulseek" -> "Soulseek"
+        "local" -> "Local"
+        else -> cleanType.replaceFirstChar { it.uppercase() }
+    }
+    val q = quality?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+    return if (q != null && cleanType.lowercase() != "youtube") "$base · $q" else base
+}
 
 enum class SpotikDownloadRunAction { SUCCESS, RETRY, FAILED, NEEDS_MANUAL, CANCELLED, SKIPPED }
 
@@ -270,7 +285,8 @@ class SpotikDownloadEngine(
                     continue
                 }
                 val recipeJson = SpotikJson.encodeToString(RecipeDto.serializer(), recipe.canonical())
-                onProgress(SpotikDownloadProgress(SpotikWantedStates.SEARCHING))
+                val sourceLabel = formatSpotikSourceLabel(recipe.type, recipe.quality)
+                onProgress(SpotikDownloadProgress(SpotikWantedStates.SEARCHING, source = sourceLabel))
                 state = persistState(
                     state = state.copy(
                         recipeIndex = recipeIndex,
@@ -298,7 +314,7 @@ class SpotikDownloadEngine(
                         lastError = null,
                     ),
                 )
-                onProgress(SpotikDownloadProgress(SpotikWantedStates.DOWNLOADING, 0L, null))
+                onProgress(SpotikDownloadProgress(SpotikWantedStates.DOWNLOADING, 0L, null, source = sourceLabel))
                 val targetDir = stagingDir(track.id)
                 if (!targetDir.exists() && !targetDir.mkdirs()) {
                     lastDisposition = RecipeDisposition.Failure(REASON_STORAGE_UNAVAILABLE)
@@ -351,7 +367,7 @@ class SpotikDownloadEngine(
                                 lastSpaceCheckMs = now
                                 if (!storage.hasRoomFor(0L, targetDir)) throw SpotikNoSpaceException()
                             }
-                            onProgress(SpotikDownloadProgress(SpotikWantedStates.DOWNLOADING, downloaded, total))
+                            onProgress(SpotikDownloadProgress(SpotikWantedStates.DOWNLOADING, downloaded, total, source = sourceLabel))
                         },
                     )
                 } catch (error: CancellationException) {
@@ -447,6 +463,7 @@ class SpotikDownloadEngine(
                                 SpotikWantedStates.VERIFYING,
                                 outcome.result.sizeBytes,
                                 outcome.result.sizeBytes,
+                                source = sourceLabel,
                             )
                         )
                         state = persistState(
@@ -540,7 +557,7 @@ class SpotikDownloadEngine(
                             continue
                         }
                         val info = verification.info
-                        onProgress(SpotikDownloadProgress(SpotikWantedStates.IMPORTING, info.sizeBytes, info.sizeBytes))
+                        onProgress(SpotikDownloadProgress(SpotikWantedStates.IMPORTING, info.sizeBytes, info.sizeBytes, source = sourceLabel))
                         state = persistState(
                             state = state,
                             wanted = initialWanted.copy(
@@ -582,6 +599,7 @@ class SpotikDownloadEngine(
                                         SpotikWantedStates.DONE,
                                         published.file.sizeBytes,
                                         published.file.sizeBytes,
+                                        source = sourceLabel,
                                     )
                                 )
                                 runCatching {

@@ -7,6 +7,11 @@ import com.varuna.rustify.ui.resources.lyrics_provider_file
 import com.varuna.rustify.ui.resources.logs_levels
 import com.varuna.rustify.ui.resources.lyrics_translate_failed
 import com.varuna.rustify.ui.resources.playlist_find_none
+import com.varuna.rustify.ui.resources.ponify_download_details_count
+import com.varuna.rustify.ui.resources.ponify_download_hide
+import com.varuna.rustify.ui.resources.ponify_downloads_title
+import com.varuna.rustify.ui.resources.ponify_liked_downloaded_fmt
+import com.varuna.rustify.ui.resources.ponify_show_all
 import com.varuna.rustify.ui.resources.track_count
 import com.varuna.rustify.ui.resources.ytm_library_empty
 import kotlinx.coroutines.runBlocking
@@ -93,4 +98,14 @@ class StringsTest {
         }
         kotlin.test.assertTrue(withDecimals.isNotEmpty(), "the strings were found")
         assertEquals(emptyList(), misuse)
-    }}
+    }
+
+    @Test
+    fun ponifyDownloadAndLikedStringsFormatPositionalArgs() = runBlocking {
+        assertEquals("Downloads", getString(Res.string.ponify_downloads_title))
+        assertEquals("2 of 5", getString(Res.string.ponify_download_details_count, 2, 5))
+        assertEquals("Hide", getString(Res.string.ponify_download_hide))
+        assertEquals("Downloaded (12)", getString(Res.string.ponify_liked_downloaded_fmt, 12))
+        assertEquals("Show all", getString(Res.string.ponify_show_all))
+    }
+}

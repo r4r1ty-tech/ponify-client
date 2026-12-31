@@ -433,6 +433,34 @@ internal fun localFor(track: PonifyTrackInfo, local: List<FullTrack>): FullTrack
         ?: track.relPath?.let { rel -> local.firstOrNull { it.externalUri.endsWith(rel) } }
 }
 
+internal fun ponifyPlayableTrack(track: PonifyTrackInfo, localTracks: List<FullTrack>): FullTrack? {
+    localFor(track, localTracks)?.let { return it }
+    if (!track.onDevice) return null
+    val uri = track.playbackUri?.takeIf { it.isNotBlank() }
+        ?: track.localPath?.takeIf { it.isNotBlank() }?.let { path ->
+            if (path.startsWith("content://") || path.startsWith("file://")) path else "file://$path"
+        }
+        ?: return null
+    val coverImages = track.artworkUrl?.takeIf { it.isNotBlank() }?.let {
+        listOf(com.varuna.rustify.bridge.SpotifyImage(it))
+    }.orEmpty()
+    val album = track.album?.takeIf { it.isNotBlank() }?.let {
+        com.varuna.rustify.bridge.SimpleAlbum(name = it, images = coverImages)
+    } ?: if (coverImages.isNotEmpty()) {
+        com.varuna.rustify.bridge.SimpleAlbum(name = "", images = coverImages)
+    } else {
+        null
+    }
+    return FullTrack(
+        id = com.varuna.rustify.bridge.TrackRef.Local(uri).raw,
+        name = track.title.ifBlank { track.id },
+        artists = track.artists.map { com.varuna.rustify.bridge.SimpleArtist(name = it) },
+        album = album,
+        durationMs = (track.durationMs ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+        externalUri = track.artworkUrl.orEmpty(),
+    )
+}
+
 internal fun spotifyRepoLocalPlaylistTracks(pl: com.varuna.rustify.bridge.LocalPlaylist, local: List<FullTrack>): List<FullTrack> =
     pl.trackIds.mapNotNull { id -> local.firstOrNull { it.id == id } }
 

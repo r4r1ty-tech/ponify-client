@@ -293,4 +293,24 @@
     <string name="ponify_copy_link">Copier le lien</string>
     <string name="ponify_link_copied">Lien copié</string>
     <string name="ponify_rail_collection">Collection</string>
+    <string name="ponify_downloads_title">Téléchargements</string>
+    <string name="ponify_download_details_count">%1$d sur %2$d</string>
+    <string name="ponify_download_hide">Masquer</string>
+    <string name="ponify_download_summary_short">%1$d terminés · %2$d échecs · %3$d manuel</string>
+    <string name="ponify_download_phase_queued">En file</string>
+    <string name="ponify_download_phase_searching">Recherche</string>
+    <string name="ponify_download_phase_downloading">Téléchargement</string>
+    <string name="ponify_download_phase_verifying">Vérification</string>
+    <string name="ponify_download_phase_tagging">Marquage</string>
+    <string name="ponify_download_phase_importing">Importation</string>
+    <string name="ponify_download_phase_done">Terminé</string>
+    <string name="ponify_download_phase_failed">Échec</string>
+    <string name="ponify_download_phase_manual">Action manuelle</string>
+    <string name="ponify_download_phase_cancelled">Annulé</string>
+    <string name="ponify_download_bytes_fmt">%1$s / %2$s Mo</string>
+    <string name="ponify_download_bytes_single_fmt">%1$s Mo</string>
+    <string name="ponify_liked_downloaded_fmt">Téléchargés (%1$d)</string>
+    <string name="ponify_liked_downloaded_empty_title">Aucun titre favori téléchargé</string>
+    <string name="ponify_liked_downloaded_empty_body">Aucun des titres favoris correspondants n est encore téléchargé.</string>
+    <string name="ponify_show_all">Tout afficher</string>
 </resources>

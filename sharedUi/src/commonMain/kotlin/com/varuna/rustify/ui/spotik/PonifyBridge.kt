@@ -74,6 +74,8 @@ data class PonifyTrackInfo(
     val sources: List<PonifyTrackSource> = emptyList(),
     /** Optional genre tags synced from manifest/tags for listening statistics. */
     val genres: List<String> = emptyList(),
+    /** Playable local URI (`content://` or `file://`) when `onDevice == true`. */
+    val playbackUri: String? = null,
 )
 
 data class PonifyAlbumInfo(
@@ -130,6 +132,31 @@ data class PonifyLyrics(
     val isEmpty: Boolean get() = plain.isNullOrBlank() && synced.isNullOrBlank()
 }
 
+enum class PonifyDownloadItemPhase {
+    QUEUED,
+    SEARCHING,
+    DOWNLOADING,
+    VERIFYING,
+    TAGGING,
+    IMPORTING,
+    DONE,
+    FAILED,
+    NEEDS_MANUAL,
+    CANCELLED,
+}
+
+data class PonifyDownloadItem(
+    val trackId: String,
+    val title: String,
+    val artist: String = "",
+    val source: String? = null,
+    val phase: PonifyDownloadItemPhase = PonifyDownloadItemPhase.QUEUED,
+    val progress: Float? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long? = null,
+    val error: String? = null,
+)
+
 /** Live state of the background fetcher/download (one job at a time). */
 data class PonifyDownloadProgress(
     val running: Boolean = false,
@@ -147,6 +174,7 @@ data class PonifyDownloadProgress(
     val startedAt: Long? = null,
     val finishedAt: Long? = null,
     val cancelled: Boolean = false,
+    val items: List<PonifyDownloadItem> = emptyList(),
 ) {
     val progress: Float get() = when {
         total <= 0 -> if (finishedAt != null) 1f else 0f

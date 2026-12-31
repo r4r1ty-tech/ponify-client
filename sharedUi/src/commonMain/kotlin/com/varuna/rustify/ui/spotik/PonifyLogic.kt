@@ -23,9 +23,14 @@ fun ponifyIsCompactPhone(widthDp: Float): Boolean = widthDp < 600f
 /** Now Playing: stacked column below ~820 dp of content, two-pane with a large cover above it. */
 fun ponifyNowPlayingWide(widthDp: Float, heightDp: Float): Boolean = widthDp >= 820f && heightDp >= 520f
 
-fun filterAndSortLiked(items: List<PonifyTrackInfo>, query: String, sort: PonifyLikedSort): List<PonifyTrackInfo> {
+fun filterAndSortLiked(
+    items: List<PonifyTrackInfo>,
+    query: String,
+    sort: PonifyLikedSort,
+    onlyOnDevice: Boolean = false,
+): List<PonifyTrackInfo> {
     val q = query.trim().lowercase()
-    val filtered = items.filter { it.isLiked }.filter { t ->
+    val filtered = items.filter { it.isLiked && (!onlyOnDevice || it.onDevice) }.filter { t ->
         q.isBlank() || t.title.lowercase().contains(q) ||
             t.artists.any { it.lowercase().contains(q) } || t.album.orEmpty().lowercase().contains(q)
     }

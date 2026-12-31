@@ -159,6 +159,41 @@ private fun lookupTrack(lookup: Map<String, PonifyTrackInfo>, key: String?): Pon
     return lookup[key] ?: lookup[key.lowercase()] ?: lookup[key.uppercase()]
 }
 
+private fun formatFetcherSourceLabel(raw: String?): String? {
+    val s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when (s.lowercase()) {
+        "youtube" -> "YouTube"
+        "http" -> "HTTP"
+        "torrent" -> "Torrent"
+        "soulseek" -> "Soulseek"
+        "local" -> "Local"
+        else -> s.replaceFirstChar { it.uppercase() }
+    }
+}
+
+private fun upsertDownloadItem(
+    items: List<PonifyDownloadItem>,
+    trackId: String,
+    title: String,
+    artist: String,
+    update: (PonifyDownloadItem?) -> PonifyDownloadItem,
+): List<PonifyDownloadItem> {
+    val idx = items.indexOfFirst { it.trackId == trackId }
+    return if (idx >= 0) {
+        val next = items.toMutableList()
+        next[idx] = update(next[idx])
+        next
+    } else {
+        items + update(
+            PonifyDownloadItem(
+                trackId = trackId,
+                title = title,
+                artist = artist,
+            ),
+        )
+    }
+}
+
 /** Pure reducer for fetcher events -> live download progress. */
 fun reducePonifyDownloadProgress(
     current: PonifyDownloadProgress,
@@ -176,21 +211,91 @@ fun reducePonifyDownloadProgress(
             lastErrorHint = detail,
         )
     }
+    fun updateItemForEvent(
+        items: List<PonifyDownloadItem>,
+        track: PonifyTrackInfo?,
+        transform: (PonifyDownloadItem) -> PonifyDownloadItem,
+    ): List<PonifyDownloadItem> {
+        val key = track?.id ?: event.trackKey?.takeIf { it.isNotBlank() } ?: return items
+        val title = track?.title?.takeIf { it.isNotBlank() } ?: key
+        val artist = track?.artists?.filter { it.isNotBlank() }?.joinToString(", ").orEmpty()
+        return upsertDownloadItem(items, key, title, artist) { existing ->
+            val base = existing ?: PonifyDownloadItem(trackId = key, title = title, artist = artist)
+            transform(
+                base.copy(
+                    title = if (base.title.isBlank() || base.title == key) title else base.title,
+                    artist = if (base.artist.isBlank()) artist else base.artist,
+                ),
+            )
+        }
+    }
     return when (event.kind) {
         PonifyFetcherEventKind.RUN_START -> current
-        PonifyFetcherEventKind.TRACK_START, PonifyFetcherEventKind.HTTP_DOWNLOADED, PonifyFetcherEventKind.TAGS_WRITTEN -> {
+        PonifyFetcherEventKind.TRACK_START -> {
             val t = lookupTrack(lookup, event.trackKey)
+            val src = formatFetcherSourceLabel(event.recipeType)
+            val nextItems = updateItemForEvent(current.items, t) { item ->
+                item.copy(
+                    phase = PonifyDownloadItemPhase.DOWNLOADING,
+                    source = src ?: item.source,
+                )
+            }
             if (t != null || event.trackKey != null) {
                 current.copy(
                     currentTrackId = t?.id ?: event.trackKey ?: current.currentTrackId,
                     currentTitle = t?.title ?: current.currentTitle,
                     currentArtist = t?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: current.currentArtist,
+                    items = nextItems,
                 )
-            } else current
+            } else current.copy(items = nextItems)
+        }
+        PonifyFetcherEventKind.HTTP_DOWNLOADED -> {
+            val t = lookupTrack(lookup, event.trackKey)
+            val nextItems = updateItemForEvent(current.items, t) { item ->
+                item.copy(
+                    phase = PonifyDownloadItemPhase.TAGGING,
+                    progress = 0.75f,
+                    source = formatFetcherSourceLabel(event.recipeType) ?: item.source,
+                )
+            }
+            if (t != null || event.trackKey != null) {
+                current.copy(
+                    currentTrackId = t?.id ?: event.trackKey ?: current.currentTrackId,
+                    currentTitle = t?.title ?: current.currentTitle,
+                    currentArtist = t?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: current.currentArtist,
+                    items = nextItems,
+                )
+            } else current.copy(items = nextItems)
+        }
+        PonifyFetcherEventKind.TAGS_WRITTEN -> {
+            val t = lookupTrack(lookup, event.trackKey)
+            val nextItems = updateItemForEvent(current.items, t) { item ->
+                item.copy(
+                    phase = PonifyDownloadItemPhase.IMPORTING,
+                    progress = 0.9f,
+                    source = formatFetcherSourceLabel(event.recipeType) ?: item.source,
+                )
+            }
+            if (t != null || event.trackKey != null) {
+                current.copy(
+                    currentTrackId = t?.id ?: event.trackKey ?: current.currentTrackId,
+                    currentTitle = t?.title ?: current.currentTitle,
+                    currentArtist = t?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: current.currentArtist,
+                    items = nextItems,
+                )
+            } else current.copy(items = nextItems)
         }
         PonifyFetcherEventKind.TRACK_IMPORTED -> {
             val t = lookupTrack(lookup, event.trackKey)
-            val next = current.copy(
+            val nextItems = updateItemForEvent(current.items, t) { item ->
+                item.copy(
+                    phase = PonifyDownloadItemPhase.DONE,
+                    progress = 1f,
+                    error = null,
+                    source = formatFetcherSourceLabel(event.recipeType) ?: item.source,
+                )
+            }
+            current.copy(
                 running = true,
                 total = current.total.coerceAtLeast(1),
                 done = current.done + 1,
@@ -198,24 +303,44 @@ fun reducePonifyDownloadProgress(
                 currentTrackId = t?.id ?: current.currentTrackId,
                 currentTitle = t?.title ?: current.currentTitle,
                 currentArtist = t?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: current.currentArtist,
+                items = nextItems,
             )
-            next
         }
         PonifyFetcherEventKind.ATTEMPT_FAILED -> {
+            val t = lookupTrack(lookup, event.trackKey)
+            val err = sanitizePonifyDownloadError(event.error ?: event.message)
+            val nextItems = updateItemForEvent(current.items, t) { item ->
+                item.copy(
+                    phase = PonifyDownloadItemPhase.FAILED,
+                    error = err,
+                    source = formatFetcherSourceLabel(event.recipeType) ?: item.source,
+                )
+            }
             val next = current.copy(
                 running = true,
                 total = current.total.coerceAtLeast(1),
                 failed = current.failed + 1,
                 processed = current.processed + 1,
+                items = nextItems,
             )
             withError(next, event.error ?: event.message)
         }
         PonifyFetcherEventKind.MANUAL_REQUIRED -> {
+            val t = lookupTrack(lookup, event.trackKey)
+            val err = sanitizePonifyDownloadError(event.error ?: event.message)
+            val nextItems = updateItemForEvent(current.items, t) { item ->
+                item.copy(
+                    phase = PonifyDownloadItemPhase.NEEDS_MANUAL,
+                    error = err,
+                    source = formatFetcherSourceLabel(event.recipeType) ?: item.source,
+                )
+            }
             val next = current.copy(
                 running = true,
                 total = current.total.coerceAtLeast(1),
                 needsManual = current.needsManual + 1,
                 processed = current.processed + 1,
+                items = nextItems,
             )
             withError(next, event.error ?: event.message)
         }

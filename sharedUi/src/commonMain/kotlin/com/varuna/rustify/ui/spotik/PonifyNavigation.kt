@@ -39,17 +39,33 @@ import com.varuna.rustify.ui.resources.ponify_diagnostics_logs
 import com.varuna.rustify.ui.resources.ponify_download
 import com.varuna.rustify.ui.resources.ponify_download_album
 import com.varuna.rustify.ui.resources.ponify_download_error
+import com.varuna.rustify.ui.resources.ponify_download_bytes_fmt
+import com.varuna.rustify.ui.resources.ponify_download_bytes_single_fmt
 import com.varuna.rustify.ui.resources.ponify_download_cancel
+import com.varuna.rustify.ui.resources.ponify_download_details_count
 import com.varuna.rustify.ui.resources.ponify_download_err_cancelled
 import com.varuna.rustify.ui.resources.ponify_download_err_manual
 import com.varuna.rustify.ui.resources.ponify_download_err_qbit
 import com.varuna.rustify.ui.resources.ponify_download_err_soulseek
 import com.varuna.rustify.ui.resources.ponify_download_err_unknown
 import com.varuna.rustify.ui.resources.ponify_download_err_youtube
+import com.varuna.rustify.ui.resources.ponify_download_hide
+import com.varuna.rustify.ui.resources.ponify_download_phase_cancelled
+import com.varuna.rustify.ui.resources.ponify_download_phase_done
+import com.varuna.rustify.ui.resources.ponify_download_phase_downloading
+import com.varuna.rustify.ui.resources.ponify_download_phase_failed
+import com.varuna.rustify.ui.resources.ponify_download_phase_importing
+import com.varuna.rustify.ui.resources.ponify_download_phase_manual
+import com.varuna.rustify.ui.resources.ponify_download_phase_queued
+import com.varuna.rustify.ui.resources.ponify_download_phase_searching
+import com.varuna.rustify.ui.resources.ponify_download_phase_tagging
+import com.varuna.rustify.ui.resources.ponify_download_phase_verifying
 import com.varuna.rustify.ui.resources.ponify_download_progress_count
 import com.varuna.rustify.ui.resources.ponify_download_progress_stats
 import com.varuna.rustify.ui.resources.ponify_download_progress_title
 import com.varuna.rustify.ui.resources.ponify_download_summary
+import com.varuna.rustify.ui.resources.ponify_download_summary_short
+import com.varuna.rustify.ui.resources.ponify_downloads_title
 import com.varuna.rustify.ui.resources.ponify_download_missing_fmt
 import com.varuna.rustify.ui.resources.ponify_download_queue
 import com.varuna.rustify.ui.resources.ponify_download_queue_empty
@@ -277,6 +293,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
@@ -301,6 +318,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -310,6 +328,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -317,6 +336,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -451,6 +471,7 @@ fun PonifyShell(
     val downloadProgress = bridge.downloadProgress.collectAsState().value
     val missingPrompt = bridge.missingTrackPrompt.collectAsState().value
     var dismissedDownloadAt by remember { mutableStateOf<Long?>(null) }
+    var showDownloadDetails by remember { mutableStateOf(false) }
     var route by remember {
         mutableStateOf(
             PonifyRouteMemory.route ?: when (ponifyDebugEnv("PONIFY_UI_START")) {
@@ -536,6 +557,12 @@ fun PonifyShell(
             status = runCatching { withContext(Dispatchers.IO) { bridge.load() } }.getOrElse { status }
         }
     }
+    // Refresh immediately when each track completes so a single downloaded song becomes playable at once.
+    LaunchedEffect(downloadProgress.done) {
+        if (downloadProgress.done > 0) {
+            reload()
+        }
+    }
     // Refresh the status (and local files) when a background download finishes.
     LaunchedEffect(downloadProgress.running, downloadProgress.finishedAt) {
         if (!downloadProgress.running && downloadProgress.finishedAt != null) {
@@ -590,7 +617,24 @@ fun PonifyShell(
         val widthDp = with(density) { constraints.maxWidth.toDp().value }
         val wide = ponifyShellUsesRail(widthDp)
         val compactPhone = ponifyIsCompactPhone(widthDp)
-        CompositionLocalProvider(LocalPonifyCompactPhone provides compactPhone) {
+        val downloadFinishedVisible = !downloadProgress.running && downloadProgress.finishedAt != null &&
+            downloadProgress.finishedAt != dismissedDownloadAt &&
+            (downloadProgress.total > 0 || downloadProgress.lastError != null || downloadProgress.items.isNotEmpty())
+        val showDownloadChip = downloadProgress.running || downloadFinishedVisible
+        val downloadIndicator: (@Composable () -> Unit)? = if (showDownloadChip) {
+            {
+                PonifyDownloadTopChip(
+                    progress = downloadProgress,
+                    onClick = { showDownloadDetails = true },
+                )
+            }
+        } else {
+            null
+        }
+        CompositionLocalProvider(
+            LocalPonifyCompactPhone provides compactPhone,
+            LocalPonifyDownloadIndicator provides downloadIndicator,
+        ) {
         fun startDownload(action: suspend () -> PonifyMessage) {
             scope.launch {
                 val msg = runCatching { action() }.getOrNull()
@@ -781,12 +825,6 @@ fun PonifyShell(
                     modifier = Modifier.width(236.dp).fillMaxHeight(),
                 )
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    PonifyDownloadBanner(
-                        progress = downloadProgress,
-                        dismissedAt = dismissedDownloadAt,
-                        onCancel = { bridge.cancelDownload() },
-                        onDismiss = { dismissedDownloadAt = downloadProgress.finishedAt },
-                    )
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         content()
                         ActionNoticeBanner(actionNotice) { actionNotice = null }
@@ -810,12 +848,6 @@ fun PonifyShell(
                     .fillMaxSize()
                     .then(if (compactPhone) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier),
             ) {
-                PonifyDownloadBanner(
-                    progress = downloadProgress,
-                    dismissedAt = dismissedDownloadAt,
-                    onCancel = { bridge.cancelDownload() },
-                    onDismiss = { dismissedDownloadAt = downloadProgress.finishedAt },
-                )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     content()
                     ActionNoticeBanner(actionNotice) { actionNotice = null }
@@ -869,6 +901,18 @@ fun PonifyShell(
                     pendingQualityAction = null
                     qualityAction(chosen)
                 },
+            )
+        }
+        if (showDownloadDetails) {
+            PonifyDownloadDetailsSheet(
+                progress = downloadProgress,
+                compactPhone = compactPhone,
+                onCancel = { bridge.cancelDownload() },
+                onHide = {
+                    dismissedDownloadAt = downloadProgress.finishedAt
+                    showDownloadDetails = false
+                },
+                onDismiss = { showDownloadDetails = false },
             )
         }
         }
@@ -1169,79 +1213,327 @@ internal fun PonifyBottomBar(
 }
 
 @Composable
-internal fun PonifyDownloadBanner(
+internal fun PonifyDownloadTopChip(
     progress: PonifyDownloadProgress,
-    dismissedAt: Long?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val hasIssues = progress.failed > 0 || progress.needsManual > 0 || progress.lastError != null
+    val containerColor = when {
+        progress.running -> colors.secondaryContainer
+        hasIssues -> colors.errorContainer
+        else -> colors.primaryContainer
+    }
+    val contentColor = when {
+        progress.running -> colors.onSecondaryContainer
+        hasIssues -> colors.onErrorContainer
+        else -> colors.onPrimaryContainer
+    }
+    val activeItemProgress = progress.items.firstOrNull {
+        it.phase == PonifyDownloadItemPhase.DOWNLOADING ||
+            it.phase == PonifyDownloadItemPhase.VERIFYING ||
+            it.phase == PonifyDownloadItemPhase.TAGGING ||
+            it.phase == PonifyDownloadItemPhase.IMPORTING
+    }?.progress
+    val label = when {
+        progress.running && progress.total == 1 -> {
+            val pct = activeItemProgress ?: progress.progress.takeIf { it > 0f }
+            if (pct != null) "${(pct * 100f).toInt().coerceIn(0, 100)}%" else "${progress.done}/${progress.total}"
+        }
+        progress.running && progress.total > 0 -> "${progress.done}/${progress.total}"
+        progress.running -> "…"
+        progress.total > 0 -> "${progress.done}/${progress.total}"
+        else -> "${progress.done}"
+    }
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier
+            .height(36.dp)
+            .ponifyPressScale(interactionSource)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick,
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (progress.running) {
+                if (activeItemProgress != null) {
+                    CircularProgressIndicator(
+                        progress = { activeItemProgress.coerceIn(0f, 1f) },
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = contentColor,
+                        trackColor = contentColor.copy(alpha = 0.2f),
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = contentColor,
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = if (hasIssues) Icons.Rounded.ErrorOutline else Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PonifyDownloadDetailsSheet(
+    progress: PonifyDownloadProgress,
+    compactPhone: Boolean,
     onCancel: () -> Unit,
+    onHide: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val finishedVisible = !progress.running && progress.finishedAt != null &&
-        progress.finishedAt != dismissedAt && (progress.total > 0 || progress.lastError != null)
-    val visible = progress.running || finishedVisible
-    val motionScheme = MaterialTheme.motionScheme
-    AnimatedVisibility(
-        visible = visible,
-        enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
-        exit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec()),
-    ) {
+    val content: @Composable () -> Unit = {
         val colors = MaterialTheme.colorScheme
-        val target = listOfNotNull(
-            progress.currentArtist?.takeIf { it.isNotBlank() },
-            progress.currentTitle?.takeIf { it.isNotBlank() },
-        ).joinToString(" — ").ifBlank { progress.currentTrackId.orEmpty() }
-        val errorText = ponifyDownloadErrorText(progress.lastError)
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = colors.secondaryContainer,
-            contentColor = colors.onSecondaryContainer,
+        val total = progress.total.coerceAtLeast(progress.items.size)
+        val processed = progress.processed.coerceAtMost(total.coerceAtLeast(0))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (progress.running) {
-                        Text(
-                            stringResource(Res.string.ponify_download_progress_title, target.ifBlank { "…" }),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        TextButton(onClick = onCancel) { Text(stringResource(Res.string.ponify_download_cancel)) }
-                    } else {
-                        Text(
-                            stringResource(Res.string.ponify_download_summary, progress.done, progress.failed, progress.needsManual),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(Res.string.ponify_downloads_title),
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(Res.string.ponify_download_details_count, processed, total),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                    )
                 }
                 if (progress.running) {
-                    LinearWavyProgressIndicator(
-                        progress = { progress.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.primary,
-                        trackColor = colors.surfaceContainerHighest,
-                        amplitude = { 0.8f },
-                        wavelength = 24.dp,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            stringResource(Res.string.ponify_download_progress_count, progress.processed.coerceAtMost(progress.total.coerceAtLeast(0)), progress.total),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        )
-                        Text(
-                            stringResource(Res.string.ponify_download_progress_stats, progress.done, progress.failed, progress.needsManual),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        )
+                    TextButton(onClick = onCancel) {
+                        Text(stringResource(Res.string.ponify_download_cancel))
+                    }
+                } else {
+                    TextButton(onClick = onHide) {
+                        Text(stringResource(Res.string.ponify_download_hide))
                     }
                 }
-                errorText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
+            }
+
+            if (progress.running || total > 0) {
+                LinearWavyProgressIndicator(
+                    progress = { progress.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest,
+                    amplitude = { if (progress.running) 0.8f else 0f },
+                    wavelength = 24.dp,
+                )
+            }
+
+            Text(
+                text = stringResource(
+                    Res.string.ponify_download_summary_short,
+                    progress.done,
+                    progress.failed,
+                    progress.needsManual,
+                ),
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = colors.onSurfaceVariant,
+            )
+
+            ponifyDownloadErrorText(progress.lastError)?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                )
+            }
+
+            if (progress.items.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(progress.items, key = { it.trackId }) { item ->
+                        PonifyDownloadItemRow(item = item)
+                    }
+                }
             }
         }
     }
+
+    if (compactPhone) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            content()
+        }
+    } else {
+        Dialog(onDismissRequest = onDismiss) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .heightIn(max = 600.dp)
+                    .fillMaxWidth(),
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PonifyDownloadItemRow(item: PonifyDownloadItem) {
+    val colors = MaterialTheme.colorScheme
+    val phaseLabel = when (item.phase) {
+        PonifyDownloadItemPhase.QUEUED -> stringResource(Res.string.ponify_download_phase_queued)
+        PonifyDownloadItemPhase.SEARCHING -> stringResource(Res.string.ponify_download_phase_searching)
+        PonifyDownloadItemPhase.DOWNLOADING -> stringResource(Res.string.ponify_download_phase_downloading)
+        PonifyDownloadItemPhase.VERIFYING -> stringResource(Res.string.ponify_download_phase_verifying)
+        PonifyDownloadItemPhase.TAGGING -> stringResource(Res.string.ponify_download_phase_tagging)
+        PonifyDownloadItemPhase.IMPORTING -> stringResource(Res.string.ponify_download_phase_importing)
+        PonifyDownloadItemPhase.DONE -> stringResource(Res.string.ponify_download_phase_done)
+        PonifyDownloadItemPhase.FAILED -> stringResource(Res.string.ponify_download_phase_failed)
+        PonifyDownloadItemPhase.NEEDS_MANUAL -> stringResource(Res.string.ponify_download_phase_manual)
+        PonifyDownloadItemPhase.CANCELLED -> stringResource(Res.string.ponify_download_phase_cancelled)
+    }
+    val isError = item.phase == PonifyDownloadItemPhase.FAILED || item.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
+    val isDone = item.phase == PonifyDownloadItemPhase.DONE
+    val pctText = item.progress?.let { "${(it * 100f).toInt().coerceIn(0, 100)}%" }
+    val bytesText = when {
+        item.downloadedBytes > 0L && item.totalBytes != null && item.totalBytes > 0L ->
+            stringResource(
+                Res.string.ponify_download_bytes_fmt,
+                formatDownloadMb(item.downloadedBytes),
+                formatDownloadMb(item.totalBytes),
+            )
+        item.downloadedBytes > 0L ->
+            stringResource(Res.string.ponify_download_bytes_single_fmt, formatDownloadMb(item.downloadedBytes))
+        else -> null
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = item.title.ifBlank { item.trackId },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.artist.isNotBlank()) {
+                        Text(
+                            text = item.artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                item.source?.takeIf { it.isNotBlank() }?.let { src ->
+                    PonifyPill(
+                        text = src,
+                        containerColor = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = phaseLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        isError -> colors.error
+                        isDone -> colors.primary
+                        else -> colors.onSurfaceVariant
+                    },
+                )
+                val metric = listOfNotNull(pctText, bytesText).joinToString(" · ")
+                if (metric.isNotBlank()) {
+                    Text(
+                        text = metric,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            item.progress?.let { p ->
+                if (!isDone) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { p.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainerHighest,
+                    )
+                }
+            }
+            ponifyDownloadErrorText(item.error)?.let { errText ->
+                Text(
+                    text = errText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun formatDownloadMb(bytes: Long): String {
+    val tenths = ((bytes.coerceAtLeast(0L) * 10L) / (1024L * 1024L)).toInt()
+    return "${tenths / 10}.${tenths % 10}"
 }
 
 @Composable

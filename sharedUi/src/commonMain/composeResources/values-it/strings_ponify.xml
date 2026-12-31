@@ -293,4 +293,24 @@
     <string name="ponify_copy_link">Copia link</string>
     <string name="ponify_link_copied">Link copiato</string>
     <string name="ponify_rail_collection">Raccolta</string>
+    <string name="ponify_downloads_title">Download</string>
+    <string name="ponify_download_details_count">%1$d di %2$d</string>
+    <string name="ponify_download_hide">Nascondi</string>
+    <string name="ponify_download_summary_short">%1$d completati · %2$d errori · %3$d manuale</string>
+    <string name="ponify_download_phase_queued">In coda</string>
+    <string name="ponify_download_phase_searching">Ricerca</string>
+    <string name="ponify_download_phase_downloading">Download</string>
+    <string name="ponify_download_phase_verifying">Verifica</string>
+    <string name="ponify_download_phase_tagging">Tagging</string>
+    <string name="ponify_download_phase_importing">Importazione</string>
+    <string name="ponify_download_phase_done">Completato</string>
+    <string name="ponify_download_phase_failed">Errore</string>
+    <string name="ponify_download_phase_manual">Richiede intervento</string>
+    <string name="ponify_download_phase_cancelled">Annullato</string>
+    <string name="ponify_download_bytes_fmt">%1$s / %2$s MB</string>
+    <string name="ponify_download_bytes_single_fmt">%1$s MB</string>
+    <string name="ponify_liked_downloaded_fmt">Scaricati (%1$d)</string>
+    <string name="ponify_liked_downloaded_empty_title">Nessun brano preferito scaricato</string>
+    <string name="ponify_liked_downloaded_empty_body">Nessuno dei brani preferiti corrispondenti è stato ancora scaricato.</string>
+    <string name="ponify_show_all">Mostra tutto</string>
 </resources>
