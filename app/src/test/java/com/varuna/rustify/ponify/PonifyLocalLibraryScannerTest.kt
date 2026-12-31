@@ -1,5 +1,6 @@
 package com.varuna.rustify.ponify
 
+import com.varuna.rustify.ponify.download.SpotikDownloadStateStore
 import com.varuna.rustify.ponify.download.SpotikLocalTrackState
 import com.varuna.rustify.spotik.core.FieldClock
 import com.varuna.rustify.spotik.core.ListeningEvent
@@ -14,12 +15,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PonifyLocalLibraryScannerTest {
 
     private class FakeStore : SpotikStore {
         override val schemaVersion: Int = SpotikStore.CURRENT_SCHEMA_VERSION
         val locals = LinkedHashMap<String, LocalTrackRow>()
+        val meta = LinkedHashMap<String, String>()
         var trackList: List<Track> = emptyList()
         override var cursor: Long = 0L
         override var initialized: Boolean = false
@@ -29,10 +32,10 @@ class PonifyLocalLibraryScannerTest {
         override fun replaceState(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long, initialized: Boolean) {
             trackList = tracks; this.cursor = cursor; this.initialized = initialized
         }
-        override fun getMeta(key: String): String? = null
-        override fun setMeta(key: String, value: String) = Unit
-        override fun setMetaBatch(values: Map<String, String>) = Unit
-        override fun removeMeta(key: String) = Unit
+        override fun getMeta(key: String): String? = meta[key]
+        override fun setMeta(key: String, value: String) { meta[key] = value }
+        override fun setMetaBatch(values: Map<String, String>) { meta.putAll(values) }
+        override fun removeMeta(key: String) { meta.remove(key) }
         override fun isInitialized(): Boolean = initialized
         override fun cursorValue(): Long = cursor
         override fun loadTracks(): List<Track> = trackList
@@ -218,5 +221,79 @@ class PonifyLocalLibraryScannerTest {
 
         assertEquals(SpotikLocalTrackState.TRASHED, store.locals[rel]?.state)
         assertEquals(0, result.summary.missingCount)
+    }
+
+    @Test
+    fun `fallback matches The Breeders Title Tk Little Fury flac to track id and stores contentUri`() {
+        val store = FakeStore()
+        store.trackList = listOf(
+            Track(
+                id = "trk_little_fury",
+                title = "Little Fury",
+                artists = listOf("The Breeders"),
+                album = "Title Tk",
+                albumArtist = "The Breeders",
+                path = null,
+            )
+        )
+        val rel = "The Breeders/Title Tk/Little Fury.flac"
+        val scannedRow = row(rel, trackId = "", state = SpotikLocalTrackState.PRESENT).copy(format = "flac")
+        val contentUri = "content://media/external/audio/media/42"
+
+        PonifyLocalLibraryScanner.reconcileLocalTracks(
+            store = store,
+            found = mapOf(rel to scannedRow),
+            nowIso = "2026-12-31T15:20:00Z",
+            mediaStoreQuerySucceeded = true,
+            fileExistsOnDisk = { true },
+            contentUris = mapOf(rel to contentUri),
+        )
+
+        assertEquals("trk_little_fury", store.locals[rel]?.trackId)
+        assertEquals(contentUri, SpotikDownloadStateStore.load(store, "trk_little_fury")?.localUri)
+    }
+
+    @Test
+    fun `fallback matches track by normalized basename and artist folder when album differs`() {
+        val store = FakeStore()
+        store.trackList = listOf(
+            Track(
+                id = "trk_little_fury_alt",
+                title = "Little Fury",
+                artists = listOf("The Breeders"),
+                album = "Title Tk (Deluxe)",
+                albumArtist = null,
+                path = "other/path.flac",
+            )
+        )
+        val rel = "the breeders/Title Tk/little fury.flac"
+        val scannedRow = row(rel, trackId = "", state = SpotikLocalTrackState.PRESENT).copy(format = "flac")
+
+        PonifyLocalLibraryScanner.reconcileLocalTracks(
+            store = store,
+            found = mapOf(rel to scannedRow),
+            nowIso = "2026-12-31T15:20:00Z",
+            mediaStoreQuerySucceeded = true,
+            fileExistsOnDisk = { true },
+        )
+
+        assertEquals("trk_little_fury_alt", store.locals[rel]?.trackId)
+    }
+
+    @Test
+    fun `AndroidManifest declares READ_MEDIA_AUDIO and legacy READ_EXTERNAL_STORAGE`() {
+        val manifestFile = listOf(
+            File("src/main/AndroidManifest.xml"),
+            File("app/src/main/AndroidManifest.xml"),
+        ).first { it.isFile }
+        val text = manifestFile.readText()
+        assertTrue(
+            "AndroidManifest.xml must declare READ_MEDIA_AUDIO",
+            text.contains("""<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />"""),
+        )
+        assertTrue(
+            "AndroidManifest.xml must declare READ_EXTERNAL_STORAGE with maxSdkVersion=32",
+            text.contains("""<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />"""),
+        )
     }
 }

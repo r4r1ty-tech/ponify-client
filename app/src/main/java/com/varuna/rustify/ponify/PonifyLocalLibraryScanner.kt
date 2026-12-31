@@ -1,12 +1,16 @@
 package com.varuna.rustify.ponify
 
+import android.content.ContentUris
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import com.varuna.rustify.ponify.download.SpotikDownloadStateRecord
+import com.varuna.rustify.ponify.download.SpotikDownloadStateStore
 import com.varuna.rustify.ponify.download.SpotikLocalTrackState
 import com.varuna.rustify.ponify.download.SpotikMediaStorePlanner
+import com.varuna.rustify.ponify.download.SpotikPaths
 import com.varuna.rustify.spotik.core.LocalTrackRow
 import com.varuna.rustify.spotik.core.SpotikStore
 import com.varuna.rustify.spotik.core.Track
@@ -16,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
+import java.util.Locale
 
 data class PonifyScanSummary(
     val scannedCount: Int,
@@ -93,6 +98,49 @@ object PonifyLocalLibraryScanner {
     }
 
     /**
+     * Fallback manifest matching when `track.path` does not match [rel] verbatim:
+     * 1. Case-insensitive match on `track.path`
+     * 2. Case-insensitive match on `SpotikMediaStorePlanner.plan(track, format).relativePath`
+     * 3. Normalized basename (`title`) + artist folder (`albumArtist` or `artists`) match
+     */
+    internal fun findManifestTrackFallback(
+        rel: String,
+        format: String?,
+        activeTracks: List<Track>,
+    ): Track? {
+        activeTracks.firstOrNull { it.path != null && it.path.equals(rel, ignoreCase = true) }?.let { return it }
+
+        val ext = format?.trim().orEmpty()
+        activeTracks.firstOrNull { track ->
+            SpotikMediaStorePlanner.plan(track, ext).relativePath.equals(rel, ignoreCase = true)
+        }?.let { return it }
+
+        val segments = rel.replace('\\', '/').split('/').filter { it.isNotBlank() }
+        val fileName = segments.lastOrNull() ?: return null
+        val baseName = fileName.substringBeforeLast('.', fileName).trim()
+        if (baseName.isEmpty()) return null
+        val artistFolder = if (segments.size >= 2) segments.first().trim() else return null
+        if (artistFolder.isEmpty()) return null
+
+        return activeTracks.firstOrNull { track ->
+            val titleNorm = track.title?.trim().orEmpty()
+            if (titleNorm.isEmpty()) return@firstOrNull false
+            val titleMatches = titleNorm.equals(baseName, ignoreCase = true) ||
+                SpotikPaths.sanitizePathSegment(titleNorm).equals(baseName, ignoreCase = true)
+            if (!titleMatches) return@firstOrNull false
+
+            val artistCandidates = buildList {
+                track.albumArtist?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+                track.artists.forEach { a -> a.trim().takeIf { it.isNotEmpty() }?.let(::add) }
+            }
+            artistCandidates.any { candidate ->
+                candidate.equals(artistFolder, ignoreCase = true) ||
+                    SpotikPaths.sanitizePathSegment(candidate).equals(artistFolder, ignoreCase = true)
+            }
+        }
+    }
+
+    /**
      * Pure reconciliation helper between discovered MediaStore rows and existing `local_tracks`.
      *
      * - When [mediaStoreQuerySucceeded] is `false`, existing rows are never downgraded to `MISSING`.
@@ -105,23 +153,55 @@ object PonifyLocalLibraryScanner {
         nowIso: String,
         mediaStoreQuerySucceeded: Boolean,
         fileExistsOnDisk: (absPath: String) -> Boolean,
+        contentUris: Map<String, String> = emptyMap(),
     ): PonifyReconcileResult {
         val existing = store.loadLocalTracks()
-        val tracksByPath = store.loadTracks()
-            .filter { !it.deleted && !it.path.isNullOrBlank() }
+        val activeTracks = store.loadTracks().filter { !it.deleted }
+        val tracksByPath = activeTracks
+            .filter { !it.path.isNullOrBlank() }
             .associateBy { it.path!! }
 
         for ((rel, row) in found) {
             val prev = existing[rel]
             if (prev?.state == SpotikLocalTrackState.TRASHED) continue
-            val trackId = prev?.trackId?.takeIf { it.isNotBlank() } ?: tracksByPath[rel]?.id.orEmpty()
+            val matchedTrack = tracksByPath[rel] ?: findManifestTrackFallback(rel, row.format, activeTracks)
+            val trackId = prev?.trackId?.takeIf { it.isNotBlank() } ?: matchedTrack?.id.orEmpty()
             store.upsertLocalTrack(
                 row.copy(
                     trackId = trackId,
-                    sha256 = prev?.sha256 ?: tracksByPath[rel]?.sha256,
-                    isrc = prev?.isrc ?: tracksByPath[rel]?.isrc,
+                    sha256 = prev?.sha256 ?: matchedTrack?.sha256,
+                    isrc = prev?.isrc ?: matchedTrack?.isrc,
                 )
             )
+            val contentUri = contentUris[rel]
+            if (!contentUri.isNullOrBlank() && trackId.isNotBlank()) {
+                val dlState = SpotikDownloadStateStore.load(store, trackId)
+                if (dlState == null) {
+                    val nowMs = System.currentTimeMillis()
+                    SpotikDownloadStateStore.save(
+                        store,
+                        SpotikDownloadStateRecord(
+                            trackId = trackId,
+                            localUri = contentUri,
+                            sha256 = matchedTrack?.sha256 ?: prev?.sha256,
+                            format = row.format,
+                            sizeBytes = row.sizeBytes.takeIf { it > 0L },
+                            createdAt = nowMs,
+                            updatedAt = nowMs,
+                        ),
+                    )
+                } else if (dlState.localUri.isNullOrBlank()) {
+                    SpotikDownloadStateStore.save(
+                        store,
+                        dlState.copy(
+                            localUri = contentUri,
+                            format = dlState.format ?: row.format,
+                            sizeBytes = dlState.sizeBytes ?: row.sizeBytes.takeIf { it > 0L },
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+            }
         }
 
         val pathsToRescan = ArrayList<String>()
@@ -195,6 +275,7 @@ object PonifyLocalLibraryScanner {
         val trashRoot = PonifyRuntime.trashDir(app).absolutePath
         val nowIso = Instant.now().toString()
         val found = LinkedHashMap<String, LocalTrackRow>()
+        val contentUris = LinkedHashMap<String, String>()
 
         val volumes = runCatching { MediaStore.getExternalVolumeNames(app) }
             .getOrDefault(emptySet())
@@ -226,6 +307,7 @@ object PonifyLocalLibraryScanner {
             }
             val volumeOk = runCatching {
                 app.contentResolver.query(collection, projection, selection, selectionArgs, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
                     val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
                     val relCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
                     val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
@@ -233,11 +315,15 @@ object PonifyLocalLibraryScanner {
                     val modCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
                     val durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
                     while (cursor.moveToNext()) {
+                        val id = if (idCol >= 0 && !cursor.isNull(idCol)) cursor.getLong(idCol) else -1L
                         val absRaw = if (dataCol >= 0 && !cursor.isNull(dataCol)) cursor.getString(dataCol) else null
                         val relDirRaw = if (relCol >= 0 && !cursor.isNull(relCol)) cursor.getString(relCol) else null
                         val displayName = if (nameCol >= 0 && !cursor.isNull(nameCol)) cursor.getString(nameCol) else null
                         val fullRel = resolveRelativePath(relDirRaw, displayName, absRaw) ?: continue
                         if (!shouldIncludeScannedPath(absRaw, fullRel, trashRoot)) continue
+                        if (id >= 0L) {
+                            contentUris[fullRel] = ContentUris.withAppendedId(collection, id).toString()
+                        }
                         val fallbackAbs = File(rootDir, "$RELATIVE_PREFIX$fullRel").absolutePath
                         val absPath = absRaw?.takeIf { it.isNotBlank() } ?: fallbackAbs
                         val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
@@ -280,6 +366,7 @@ object PonifyLocalLibraryScanner {
                         f.isFile && f.length() > 0L
                     }.getOrDefault(false)
                 },
+                contentUris = contentUris,
             )
         }
 

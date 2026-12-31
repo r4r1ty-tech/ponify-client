@@ -151,6 +151,7 @@ class AndroidPonifyBridge(
     private var activePlayerController: PlayerController? = null
 
     private val statsEventSeq = AtomicLong(0L)
+    private val lastAutoScanMs = AtomicLong(0L)
     private val connectLock = Any()
     private var connectStreamJob: Job? = null
     private var connectStatePushJob: Job? = null
@@ -356,6 +357,13 @@ class AndroidPonifyBridge(
 
         runCatching {
             val store = storeProvider()
+            if (context != null) {
+                val nowMs = System.currentTimeMillis()
+                val prevMs = lastAutoScanMs.get()
+                if (nowMs - prevMs >= 3_000L && lastAutoScanMs.compareAndSet(prevMs, nowMs)) {
+                    runCatching { PonifyLocalLibraryScanner.scanAndReconcile(context, store, libraryMutex) }
+                }
+            }
             cursor = store.cursorValue()
             pending = store.pendingOutboxCount()
             lastSync = store.getMeta(PonifyAndroidSyncExecutor.META_LAST_SYNC_AT)
