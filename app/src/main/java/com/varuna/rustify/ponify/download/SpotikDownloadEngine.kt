@@ -192,12 +192,37 @@ class SpotikDownloadEngine(
                 perTrackQuality.remove(track.id)
             }
             return result
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Log.e(TAG, "processTrack fatal failure (${track.id})", error)
+            val fallbackResult = runCatching {
+                val now = nowMs()
+                val state = SpotikDownloadStateStore.load(store, track.id)
+                    ?: SpotikDownloadStateRecord(trackId = track.id, createdAt = now, updatedAt = now)
+                val latestWanted = store.loadWanted().firstOrNull { it.trackId == track.id } ?: wanted
+                val errorReason = error.message?.takeIf { it.isNotBlank() }
+                    ?: error::class.java.simpleName
+                    ?: "download_error"
+                markFailed(track.id, latestWanted, state, state.cycles.coerceAtLeast(0), errorReason)
+            }.getOrElse {
+                SpotikDownloadRunResult(
+                    trackId = track.id,
+                    action = SpotikDownloadRunAction.FAILED,
+                    status = SpotikWantedStates.FAILED,
+                    errorCode = "download_error",
+                )
+            }
+            result = fallbackResult
+            perTrackQuality.remove(track.id)
+            return fallbackResult
         } finally {
             cancelRequests.remove(trackId)
             result?.let { progressStore.recordOutcome(it.trackId, it.action, it.errorCode) }
             downloadingCount.updateAndGet { (it - 1).coerceAtLeast(0) }
             progressStore.remove(trackId)
             progressStore.finished()
+            progressStore.notifyWantedChanged()
             queueController.finish(trackId)
         }
     }
@@ -691,7 +716,7 @@ class SpotikDownloadEngine(
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             Log.w(TAG, "download engine failure (${track.id})", error)
             return markFailed(track.id, initialWanted, state, cycles, "download_error")
         }

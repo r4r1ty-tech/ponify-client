@@ -164,12 +164,17 @@ class AndroidPonifyBridge(
         val provider = downloadRuntimeProvider ?: return
         progressBridgeJob = scope.launch {
             val runtime = runCatching { provider() }.getOrNull() ?: return@launch
+            if (runtime.activeCount.value == 0) {
+                runCatching { runtime.engine.resetStaleActiveToPending() }
+                runtime.progressStore.notifyWantedChanged()
+            }
             val finishedTracker = SpotikDownloadFinishedTracker()
             combine(
                 runtime.progress,
                 runtime.activeCount,
                 runtime.summary,
-            ) { progressMap, activeCount, summary ->
+                runtime.progressStore.revision,
+            ) { progressMap, activeCount, summary, _ ->
                 val wanted = runCatching { storeProvider().loadWanted() }.getOrDefault(emptyList())
                 val tracksById = runCatching { storeProvider().loadTracks().associateBy { it.id } }
                     .getOrDefault(emptyMap())
@@ -668,6 +673,7 @@ class AndroidPonifyBridge(
                     else -> return@withLock PonifyMessage(PonifyMessageCode.WANTED_UNKNOWN_ACTION)
                 }
                 store.replaceWanted(updated)
+                runCatching { downloadRuntimeProvider?.invoke()?.progressStore?.notifyWantedChanged() }
                 when (action) {
                     "retry" -> PonifyMessage(PonifyMessageCode.WANTED_RETRY)
                     "manual" -> PonifyMessage(PonifyMessageCode.WANTED_MANUAL)

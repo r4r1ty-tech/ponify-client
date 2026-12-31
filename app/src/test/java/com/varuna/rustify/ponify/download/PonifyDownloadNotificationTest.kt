@@ -100,4 +100,19 @@ class PonifyDownloadNotificationTest {
         )
         assertEquals("ponify_download_live", PonifyDownloadNotification.CHANNEL_ID)
     }
+
+    @Test
+    fun staticDownloadIconResourceExistsAndIsMonochrome() {
+        val candidates = listOf(
+            File("src/main/res/drawable/ic_ponify_download_stat.xml"),
+            File("app/src/main/res/drawable/ic_ponify_download_stat.xml"),
+        )
+        val iconFile = candidates.firstOrNull { it.isFile }
+            ?: error("ic_ponify_download_stat.xml not found from ${File(".").absolutePath}")
+        val xml = iconFile.readText()
+        assertTrue(xml.contains("""android:width="24dp""""))
+        assertTrue(xml.contains("""android:height="24dp""""))
+        assertTrue(xml.contains("#FFFFFFFF") || xml.contains("#FFFFFF"))
+        assertTrue(com.varuna.rustify.R.drawable.ic_ponify_download_stat != 0)
+    }
 }

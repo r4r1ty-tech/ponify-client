@@ -72,8 +72,15 @@ class SpotikDownloadProgressStore {
     private val _summaryDismissed = MutableStateFlow(false)
     val summaryDismissed: StateFlow<Boolean> = _summaryDismissed.asStateFlow()
 
+    private val _revision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     private var batchDepth = 0
     private val lock = Any()
+
+    fun notifyWantedChanged() {
+        _revision.update { it + 1L }
+    }
 
     fun update(trackId: String, progress: SpotikDownloadProgress) {
         _progress.update { current -> current + (trackId to progress) }

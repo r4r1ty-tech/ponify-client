@@ -1,13 +1,31 @@
 package com.varuna.rustify.ponify
 
+import android.content.Context
+import android.content.ContextWrapper
 import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.bridge.TrackRef
 import com.varuna.rustify.player.AudioPlayerState
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.player.RepeatMode
+import com.varuna.rustify.ponify.download.DownloadOutcome
+import com.varuna.rustify.ponify.download.PinnedRecipe
+import com.varuna.rustify.ponify.download.PonifyDownloadQuality
+import com.varuna.rustify.ponify.download.PonifyDownloadScheduler
+import com.varuna.rustify.ponify.download.RecipeDto
+import com.varuna.rustify.ponify.download.SpotikAudioVerifier
+import com.varuna.rustify.ponify.download.SpotikDownloadCanceller
+import com.varuna.rustify.ponify.download.SpotikDownloadEngine
+import com.varuna.rustify.ponify.download.SpotikDownloadExecutor
+import com.varuna.rustify.ponify.download.SpotikDownloadExecutorRegistry
 import com.varuna.rustify.ponify.download.SpotikDownloadProgress
+import com.varuna.rustify.ponify.download.SpotikDownloadProgressStore
+import com.varuna.rustify.ponify.download.SpotikDownloadQueueController
+import com.varuna.rustify.ponify.download.SpotikDownloadRunAction
 import com.varuna.rustify.ponify.download.SpotikDownloadStateRecord
 import com.varuna.rustify.ponify.download.SpotikDownloadStateStore
+import com.varuna.rustify.ponify.download.SpotikMediaStoreWriter
+import com.varuna.rustify.ponify.download.SpotikPublishOutcome
+import com.varuna.rustify.ponify.download.SpotikSourceResolver
 import com.varuna.rustify.ponify.download.SpotikWantedStates
 import com.varuna.rustify.spotik.core.FieldClock
 import com.varuna.rustify.spotik.core.ListeningEvent
@@ -34,6 +52,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
 
@@ -461,5 +483,169 @@ class AndroidPonifyBridgeTest {
         assertEquals(PonifyDownloadItemPhase.FAILED, failedItem.phase)
         assertEquals("HTTP · FLAC", failedItem.source)
         assertEquals("network_error", failedItem.error)
+    }
+
+    @Test
+    fun `progressStore notifyWantedChanged increments revision`() {
+        val store = SpotikDownloadProgressStore()
+        assertEquals(0L, store.revision.value)
+        store.notifyWantedChanged()
+        assertEquals(1L, store.revision.value)
+        store.notifyWantedChanged()
+        assertEquals(2L, store.revision.value)
+    }
+
+    @Test
+    fun `engine resetStaleActiveToPending resets active states and preserves done`() = runBlocking {
+        val store = InMemorySpotikFullStore()
+        val recipeJson = """{"type":"http","url":"https://example.com/a.flac"}"""
+        store.replaceWanted(
+            listOf(
+                WantedRow("t_dl", "a.flac", SpotikWantedStates.DOWNLOADING, recipeJson, 0, lastError = null),
+                WantedRow("t_sr", "b.flac", SpotikWantedStates.SEARCHING, recipeJson, 0, lastError = null),
+                WantedRow("t_vf", "c.flac", SpotikWantedStates.VERIFYING, recipeJson, 0, lastError = null),
+                WantedRow("t_im", "d.flac", SpotikWantedStates.IMPORTING, recipeJson, 0, lastError = null),
+                WantedRow("t_dn", "e.flac", SpotikWantedStates.DONE, recipeJson, 0, lastError = null),
+            ),
+        )
+        val unusedWriter = object : SpotikMediaStoreWriter {
+            override suspend fun cleanupPending() = Unit
+            override suspend fun publish(
+                track: Track,
+                stagingFile: File,
+                format: String,
+                volumeName: String,
+            ): SpotikPublishOutcome = error("unused")
+            override suspend fun deleteOwnedTrack(localUri: String?): Boolean = false
+        }
+        val engine = SpotikDownloadEngine(
+            store = store,
+            resolver = SpotikSourceResolver(),
+            executors = SpotikDownloadExecutorRegistry(emptyMap()),
+            verifier = SpotikAudioVerifier(),
+            writer = unusedWriter,
+        )
+        val resetCount = engine.resetStaleActiveToPending()
+        assertEquals(4, resetCount)
+        val byId = store.loadWanted().associateBy { it.trackId }
+        assertEquals(SpotikWantedStates.PENDING, byId["t_dl"]?.state)
+        assertEquals(SpotikWantedStates.PENDING, byId["t_sr"]?.state)
+        assertEquals(SpotikWantedStates.PENDING, byId["t_vf"]?.state)
+        assertEquals(SpotikWantedStates.PENDING, byId["t_im"]?.state)
+        assertEquals(SpotikWantedStates.DONE, byId["t_dn"]?.state)
+    }
+
+    @Test
+    fun `engine processTrack marks failed on LinkageError throwable`() = runBlocking {
+        val store = InMemorySpotikFullStore()
+        val recipeJson = """{"type":"http","url":"https://example.com/a.flac"}"""
+        val track = Track(
+            id = "trk_err",
+            title = "Crash Track",
+            artists = listOf("Artist"),
+            source = buildJsonObject {
+                put("type", "http")
+                put("url", "https://example.com/a.flac")
+            },
+        )
+        store.replaceState(listOf(track), emptyList(), 1L, true)
+        store.replaceWanted(
+            listOf(
+                WantedRow(
+                    trackId = track.id,
+                    relPath = "Artist/Crash.flac",
+                    state = SpotikWantedStates.DOWNLOADING,
+                    recipeJson = recipeJson,
+                    attempts = 0,
+                    lastError = null,
+                ),
+            ),
+        )
+        val progressStore = SpotikDownloadProgressStore()
+        val throwingExecutor = object : SpotikDownloadExecutor {
+            override val type: String = "http"
+
+            override suspend fun download(
+                jobId: String,
+                recipe: RecipeDto,
+                pinned: PinnedRecipe?,
+                targetDir: File,
+                onProgress: (Long, Long?) -> Unit,
+            ): DownloadOutcome {
+                throw LinkageError("native lib missing")
+            }
+
+            override fun cancel(jobId: String) = Unit
+        }
+        val engine = SpotikDownloadEngine(
+            store = store,
+            resolver = SpotikSourceResolver(),
+            executors = SpotikDownloadExecutorRegistry(mapOf("http" to throwingExecutor)),
+            verifier = SpotikAudioVerifier(),
+            writer = object : SpotikMediaStoreWriter {
+                override suspend fun cleanupPending() = Unit
+                override suspend fun publish(
+                    track: Track,
+                    stagingFile: File,
+                    format: String,
+                    volumeName: String,
+                ): SpotikPublishOutcome = error("unused")
+                override suspend fun deleteOwnedTrack(localUri: String?): Boolean = false
+            },
+            progressStore = progressStore,
+        ).apply {
+            stagingRoot = File(System.getProperty("java.io.tmpdir"), "ponify-test-staging-${track.id}")
+        }
+
+        val result = engine.processTrack(track.id)
+        assertEquals(SpotikDownloadRunAction.FAILED, result.action)
+        assertEquals(SpotikWantedStates.FAILED, result.status)
+        val row = store.loadWanted().first { it.trackId == track.id }
+        assertEquals(SpotikWantedStates.FAILED, row.state)
+        assertTrue(progressStore.revision.value > 0L)
+    }
+
+    @Test
+    fun `scheduler cancelAll cancels active tracks removes non-done rows and bumps revision`() = runBlocking {
+        val store = InMemorySpotikFullStore()
+        val recipeJson = """{"type":"http","url":"https://example.com/a.flac"}"""
+        store.replaceWanted(
+            listOf(
+                WantedRow("t_active", "a.flac", SpotikWantedStates.DOWNLOADING, recipeJson, 0, lastError = null),
+                WantedRow("t_pending", "b.flac", SpotikWantedStates.PENDING, recipeJson, 0, lastError = null),
+                WantedRow("t_failed", "c.flac", SpotikWantedStates.FAILED, recipeJson, 1, lastError = "err"),
+                WantedRow("t_done", "d.flac", SpotikWantedStates.DONE, recipeJson, 0, lastError = null),
+            ),
+        )
+        val progressStore = SpotikDownloadProgressStore()
+        val cancelledIds = mutableListOf<String>()
+        val fakeCanceller = object : SpotikDownloadCanceller {
+            override fun cancelActive(trackId: String): Boolean {
+                cancelledIds += trackId
+                return true
+            }
+            override fun clearCancellation(trackId: String) = Unit
+            override fun setTrackQuality(trackId: String, quality: PonifyDownloadQuality) = Unit
+            override fun activeCount(): Int = 0
+        }
+        val fakeContext = object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+        }
+        val scheduler = PonifyDownloadScheduler(
+            context = fakeContext,
+            store = store,
+            libraryMutex = Mutex(),
+            progressStore = progressStore,
+            queueController = SpotikDownloadQueueController(),
+            canceller = fakeCanceller,
+        )
+
+        scheduler.cancelAll()
+
+        assertEquals(listOf("t_active"), cancelledIds)
+        val remaining = store.loadWanted()
+        assertEquals(1, remaining.size)
+        assertEquals("t_done", remaining.first().trackId)
+        assertTrue(progressStore.revision.value > 0L)
     }
 }

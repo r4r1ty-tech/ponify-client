@@ -3,6 +3,7 @@ package com.varuna.rustify.ponify.download
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
@@ -30,6 +31,7 @@ import com.varuna.rustify.spotik.core.SpotikStore
 import com.varuna.rustify.spotik.core.Track
 import com.varuna.rustify.spotik.core.WantedRow
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -263,10 +265,12 @@ internal object PonifyLiveUpdateFormatter {
 /** Foreground `dataSync` notification builder for [PonifyDownloadWorker]. */
 internal object PonifyDownloadNotification {
     const val CHANNEL_ID = "ponify_download_live"
+    private const val TAG = "PonifyDownload"
     private const val CHANNEL_NAME = "Ponify Downloads"
     private const val DEFAULT_TITLE = "Downloading Ponify tracks"
     private const val NOTIFICATION_ID = 0x5702
     private const val PROGRESS_MAX = 100
+    private val loggedLiveUpdateCapabilities = AtomicBoolean(false)
 
     fun foregroundInfo(
         context: Context,
@@ -294,6 +298,15 @@ internal object PonifyDownloadNotification {
         } else {
             null
         }
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context,
+                0,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
 
         val notification = if (Build.VERSION.SDK_INT >= 36) {
             val styleValue = PonifyLiveUpdateFormatter.progressStyleValue(phase, fraction)
@@ -305,17 +318,22 @@ internal object PonifyDownloadNotification {
                 .addProgressPoint(Notification.ProgressStyle.Point(70))
                 .addProgressPoint(Notification.ProgressStyle.Point(85))
                 .setStyledByProgress(true)
-                .setProgressTrackerIcon(Icon.createWithResource(context, android.R.drawable.stat_sys_download))
+                .setProgressTrackerIcon(
+                    Icon.createWithResource(context, com.varuna.rustify.R.drawable.ic_ponify_download_stat),
+                )
             if (styleValue != null) {
                 progressStyle.setProgress(styleValue)
             } else {
                 progressStyle.setProgressIndeterminate(true)
             }
             Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(com.varuna.rustify.R.drawable.ic_ponify_download_stat)
                 .setContentTitle(title)
                 .setContentText(contentText)
-                .apply { if (subText != null) setSubText(subText) }
+                .apply {
+                    if (subText != null) setSubText(subText)
+                    if (contentIntent != null) setContentIntent(contentIntent)
+                }
                 .setStyle(progressStyle)
                 .setRequestPromotedOngoing(true)
                 .setOngoing(true)
@@ -324,13 +342,24 @@ internal object PonifyDownloadNotification {
                 .setShortCriticalText(shortText)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .build()
+                .also { built ->
+                    if (loggedLiveUpdateCapabilities.compareAndSet(false, true)) {
+                        Log.i(
+                            TAG,
+                            "live_update canPostPromoted=${manager?.canPostPromotedNotifications()} hasPromotable=${built.hasPromotableCharacteristics()}",
+                        )
+                    }
+                }
         } else {
             val percent = ((fraction ?: 0f).coerceIn(0f, 1f) * PROGRESS_MAX).toInt()
             NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(com.varuna.rustify.R.drawable.ic_ponify_download_stat)
                 .setContentTitle(title)
                 .setContentText(contentText)
-                .apply { if (subText != null) setSubText(subText) }
+                .apply {
+                    if (subText != null) setSubText(subText)
+                    if (contentIntent != null) setContentIntent(contentIntent)
+                }
                 .setProgress(PROGRESS_MAX, percent, fraction == null)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -455,9 +484,41 @@ class PonifyDownloadWorker(
                 }
             }
             throw error
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
             Log.e(TAG, "unexpected worker failure", error)
-            return Result.retry()
+            withContext(NonCancellable) {
+                val jobId = currentJobId
+                if (jobId != null) {
+                    runtime.registry.cancelAll(jobId)
+                    runCatching {
+                        runtime.libraryMutex.withLock {
+                            val active = SpotikDownloadStatusAggregator.ACTIVE_STATES
+                            val updated = runtime.store.loadWanted().map { row ->
+                                if (row.trackId == jobId && row.state in active) {
+                                    row.copy(
+                                        state = SpotikWantedStates.FAILED,
+                                        nextAt = null,
+                                        lastError = error.message ?: error::class.java.simpleName,
+                                    )
+                                } else {
+                                    row
+                                }
+                            }
+                            runtime.store.replaceWanted(updated)
+                        }
+                    }
+                } else {
+                    runCatching { runtime.engine.resetStaleActiveToPending() }
+                }
+                runtime.progressStore.notifyWantedChanged()
+            }
+            return Result.failure(
+                workDataOf(
+                    OUTPUT_TRACK_ID to currentJobId,
+                    OUTPUT_ERROR_CODE to (error.message ?: error::class.java.simpleName),
+                )
+            )
         } finally {
             runtime.progressStore.endBatch()
             currentJobId = null
@@ -759,22 +820,25 @@ class PonifyDownloadScheduler(
         ) {
             progressStore.startNewQueueSummary()
         }
+        progressStore.notifyWantedChanged()
     }
 
     suspend fun enqueueTrack(track: Track, quality: PonifyDownloadQuality? = null) {
-        val row = ensureWantedRow(track) ?: return
+        ensureWantedRow(track) ?: return
         canceller.clearCancellation(track.id)
         queueController.enqueue(track.id)
         if (quality != null) canceller.setTrackQuality(track.id, quality)
-        val unmetered = SpotikDownloadQueue.isTorrentRecipe(row.recipeJson) &&
-            quality?.resolveEffective() != PonifyDownloadQuality.LOSSY_HIGH
+        val unmetered = false
         if (enqueueUniqueSmart(
                 PonifyDownloadWorker.uniqueName(track.id),
                 PonifyDownloadWorker.buildRequest(track.id, unmetered = unmetered, quality = quality),
+                policyOverride = ExistingWorkPolicy.REPLACE,
             )
         ) {
             progressStore.startNewQueueSummary()
         }
+        progressStore.notifyWantedChanged()
+        Log.i(TAG, "enqueueTrack id=${track.id} quality=$quality")
     }
 
     suspend fun enqueueTracks(tracks: List<Track>, quality: PonifyDownloadQuality? = null) {
@@ -795,6 +859,7 @@ class PonifyDownloadScheduler(
             }
         }
         if (enqueued > 0) progressStore.startNewQueueSummary()
+        progressStore.notifyWantedChanged()
     }
 
     suspend fun cancelTrack(trackId: String) {
@@ -829,18 +894,20 @@ class PonifyDownloadScheduler(
             wm.cancelUniqueWork(PonifyDownloadWorker.QUEUE_WORK_NAME)
             wm.cancelUniqueWork(PonifyDownloadWorker.QUEUE_UNMETERED_WORK_NAME)
         }.onFailure { Log.w(TAG, "could not cancel all downloads", it) }
-        libraryMutex.withLock {
-            val active = SpotikDownloadStatusAggregator.ACTIVE_STATES
-            val rows = store.loadWanted().map { row ->
-                if (row.state in active) {
-                    row.copy(state = SpotikWantedStates.PENDING, nextAt = null, lastError = null)
-                } else {
-                    row
-                }
+        val activeIds = libraryMutex.withLock {
+            val allRows = store.loadWanted()
+            val active = allRows
+                .filter { it.state in SpotikDownloadStatusAggregator.ACTIVE_STATES }
+                .map { it.trackId }
+            val remaining = allRows.filter { it.state == SpotikWantedStates.DONE }
+            if (remaining.size != allRows.size) {
+                store.replaceWanted(remaining)
             }
-            store.replaceWanted(rows)
+            active
         }
+        activeIds.forEach { trackId -> canceller.cancelActive(trackId) }
         progressStore.startNewQueueSummary()
+        progressStore.notifyWantedChanged()
     }
 
     private suspend fun ensureWantedRow(track: Track): WantedRow? = libraryMutex.withLock {
@@ -873,15 +940,21 @@ class PonifyDownloadScheduler(
         row
     }
 
-    private fun enqueueUniqueSmart(workName: String, request: OneTimeWorkRequest): Boolean = try {
+    private fun enqueueUniqueSmart(
+        workName: String,
+        request: OneTimeWorkRequest,
+        policyOverride: ExistingWorkPolicy? = null,
+    ): Boolean = try {
         val wm = WorkManager.getInstance(appContext)
-        val existingState = runCatching {
-            wm.getWorkInfosForUniqueWork(workName).get().firstOrNull()?.state
-        }.getOrNull()
-        val policy = if (existingState == null || existingState == WorkInfo.State.RUNNING) {
-            ExistingWorkPolicy.KEEP
-        } else {
-            ExistingWorkPolicy.REPLACE
+        val policy = policyOverride ?: run {
+            val existingState = runCatching {
+                wm.getWorkInfosForUniqueWork(workName).get().firstOrNull()?.state
+            }.getOrNull()
+            if (existingState == null || existingState == WorkInfo.State.RUNNING) {
+                ExistingWorkPolicy.KEEP
+            } else {
+                ExistingWorkPolicy.REPLACE
+            }
         }
         wm.enqueueUniqueWork(workName, policy, request)
         true
