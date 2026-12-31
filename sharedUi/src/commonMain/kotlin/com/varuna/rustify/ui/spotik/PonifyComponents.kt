@@ -242,54 +242,65 @@ fun PonifyTopBar(
     onSettingsClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                modifier = Modifier.size(44.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = colors.surfaceContainerHigh,
-                    contentColor = colors.onSurface,
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isNarrow = maxWidth < 420.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (isNarrow) 16.dp else 20.dp,
+                    vertical = if (isNarrow) 10.dp else 14.dp,
                 ),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(Res.string.ponify_back),
-                )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                FilledTonalIconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(44.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = colors.surfaceContainerHigh,
+                        contentColor = colors.onSurface,
+                    ),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(Res.string.ponify_back),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
             }
-            Spacer(Modifier.width(14.dp))
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMediumEmphasized,
-            color = colors.onSurface,
-            maxLines = 2,
-            modifier = Modifier.weight(1f),
-        )
-        CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                actions()
-                if (showSettingsButton && onSettingsClick != null) {
-                    FilledTonalIconButton(
-                        onClick = onSettingsClick,
-                        modifier = Modifier.size(44.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = colors.surfaceContainerHigh,
-                            contentColor = colors.onSurfaceVariant,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = stringResource(Res.string.ponify_settings),
-                        )
+            Text(
+                text = title,
+                style = if (isNarrow) {
+                    MaterialTheme.typography.headlineSmallEmphasized
+                } else {
+                    MaterialTheme.typography.headlineMediumEmphasized
+                },
+                color = colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    actions()
+                    if (showSettingsButton && onSettingsClick != null) {
+                        FilledTonalIconButton(
+                            onClick = onSettingsClick,
+                            modifier = Modifier.size(44.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colors.surfaceContainerHigh,
+                                contentColor = colors.onSurfaceVariant,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(Res.string.ponify_settings),
+                            )
+                        }
                     }
                 }
             }
@@ -389,6 +400,7 @@ fun PonifyInfoRow(
             },
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 12.dp),
@@ -436,49 +448,58 @@ fun PonifyPlayShuffleButtons(
 ) {
     val leadingShapes = ButtonGroupDefaults.connectedLeadingButtonShapes()
     val trailingShapes = ButtonGroupDefaults.connectedTrailingButtonShapes()
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        Button(
-            onClick = onPlay,
-            enabled = enabled,
-            modifier = Modifier.weight(1f).height(56.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-            shapes = ButtonDefaults.shapes(
-                shape = leadingShapes.shape,
-                pressedShape = leadingShapes.pressedShape,
-            ),
-        ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(Res.string.ponify_listen),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val labelStyle = if (maxWidth < 320.dp) {
+            MaterialTheme.typography.labelLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp))
+        } else {
+            MaterialTheme.typography.labelLarge
         }
-        FilledTonalButton(
-            onClick = onShuffle,
-            enabled = enabled,
-            modifier = Modifier.weight(1f).height(56.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-            shapes = ButtonDefaults.shapes(
-                shape = trailingShapes.shape,
-                pressedShape = trailingShapes.pressedShape,
-            ),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         ) {
-            Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(Res.string.ponify_shuffle),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Button(
+                onClick = onPlay,
+                enabled = enabled,
+                modifier = Modifier.weight(0.92f).height(56.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                shapes = ButtonDefaults.shapes(
+                    shape = leadingShapes.shape,
+                    pressedShape = leadingShapes.pressedShape,
+                ),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(Res.string.ponify_listen),
+                    style = labelStyle,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FilledTonalButton(
+                onClick = onShuffle,
+                enabled = enabled,
+                modifier = Modifier.weight(1.08f).height(56.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                shapes = ButtonDefaults.shapes(
+                    shape = trailingShapes.shape,
+                    pressedShape = trailingShapes.pressedShape,
+                ),
+            ) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(Res.string.ponify_shuffle),
+                    style = labelStyle,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -748,15 +769,19 @@ fun PonifyNavItem(
                 .then(if (compact) Modifier else Modifier.fillMaxWidth())
                 .clip(pillShape)
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 10.dp),
+                .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 12.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp, Alignment.CenterHorizontally),
         ) {
-            Icon(if (selected) selectedIcon else icon, contentDescription = label, modifier = Modifier.size(24.dp))
+            Icon(
+                if (selected) selectedIcon else icon,
+                contentDescription = label,
+                modifier = Modifier.size(if (compact) 20.dp else 24.dp),
+            )
             if (!compact || selected) {
                 Text(
                     label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,

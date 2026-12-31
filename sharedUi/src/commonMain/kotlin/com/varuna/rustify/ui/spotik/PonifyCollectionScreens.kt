@@ -159,6 +159,9 @@ import com.varuna.rustify.ui.resources.ponify_token_saved_last4_fmt
 import com.varuna.rustify.ui.resources.ponify_token_saved_masked
 import com.varuna.rustify.ui.resources.ponify_tracks
 import com.varuna.rustify.ui.resources.ponify_tracks_count
+import com.varuna.rustify.ui.resources.ponify_tracks_plural
+import com.varuna.rustify.ui.resources.ponify_liked_summary_fmt
+import org.jetbrains.compose.resources.pluralStringResource
 import com.varuna.rustify.ui.resources.ponify_unknown_artist
 import com.varuna.rustify.ui.resources.ponify_untitled
 import com.varuna.rustify.ui.resources.ponify_welcome
@@ -477,7 +480,7 @@ internal fun PonifySearchScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(a.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(a.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(stringResource(Res.string.ponify_tracks_count, a.tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(pluralStringResource(Res.plurals.ponify_tracks_plural, a.tracks.size, a.tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -515,7 +518,7 @@ internal fun PonifySearchScreen(
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(stringResource(Res.string.ponify_tracks_count, artistTracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(pluralStringResource(Res.plurals.ponify_tracks_plural, artistTracks.size, artistTracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -631,7 +634,7 @@ internal fun PonifyLibraryScreen(
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text(stringResource(Res.string.ponify_tracks_count, tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(pluralStringResource(Res.plurals.ponify_tracks_plural, tracks.size, tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -651,7 +654,7 @@ internal fun PonifyLibraryScreen(
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(pl.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text(stringResource(Res.string.ponify_tracks_count, pl.trackIds.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(pluralStringResource(Res.plurals.ponify_tracks_plural, pl.trackIds.size, pl.trackIds.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -687,6 +690,7 @@ internal fun PonifyLibraryScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PonifyLikedScreen(
     status: PonifySyncStatus,
@@ -708,15 +712,26 @@ internal fun PonifyLikedScreen(
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 item {
                     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(stringResource(Res.string.ponify_liked_count_fmt, allLiked.size, allLiked.count { it.onDevice }), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(
+                                Res.string.ponify_liked_summary_fmt,
+                                pluralStringResource(Res.plurals.ponify_tracks_plural, allLiked.size, allLiked.size),
+                                allLiked.count { it.onDevice },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         PonifySearchField(
                             value = query,
                             onValueChange = { query = it },
                             placeholder = stringResource(Res.string.ponify_search_liked),
                             modifier = Modifier.widthIn(max = 560.dp),
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(sorts) { s ->
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            sorts.forEach { s ->
                                 FilterChip(
                                     selected = sort == s,
                                     onClick = { sort = s },
@@ -807,7 +822,8 @@ internal fun PonifyAlbumsScreen(
                 PonifyEmptyState(Icons.Rounded.Album, stringResource(Res.string.ponify_no_albums_title), stringResource(Res.string.ponify_no_albums_body), Modifier.weight(1f))
             } else {
                 BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val cols = if (maxWidth < 600.dp) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 190.dp)
+                    val isNarrow = maxWidth < 600.dp
+                    val cols = if (isNarrow) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 190.dp)
                     LazyVerticalGrid(
                         columns = cols,
                         modifier = Modifier.fillMaxSize(),
@@ -832,7 +848,10 @@ internal fun PonifyAlbumsScreen(
                                 .clip(RoundedCornerShape(24.dp))
                                 .clickable(interactionSource = interactionSource, indication = androidx.compose.material3.ripple()) { onOpenAlbum(a.key) },
                         ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(
+                                Modifier.padding(if (isNarrow) 10.dp else 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isNarrow) 8.dp else 10.dp),
+                            ) {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -860,7 +879,6 @@ internal fun PonifyAlbumsScreen(
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -869,8 +887,10 @@ internal fun PonifyAlbumsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
                                     )
                                     if (a.complete) {
+                                        Spacer(Modifier.width(4.dp))
                                         PonifyPill(
                                             stringResource(Res.string.ponify_complete),
                                             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -878,10 +898,22 @@ internal fun PonifyAlbumsScreen(
                                         )
                                     }
                                 }
-                                FilledTonalButton(onClick = { onDownloadAlbum(a.key) }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-                                    Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(Res.string.ponify_download_album), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                FilledTonalButton(
+                                    onClick = { onDownloadAlbum(a.key) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = if (isNarrow) PaddingValues(horizontal = 10.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Icon(Icons.Rounded.Download, null, modifier = Modifier.size(if (isNarrow) 16.dp else 18.dp))
+                                    Spacer(Modifier.width(if (isNarrow) 6.dp else 8.dp))
+                                    Text(
+                                        stringResource(Res.string.ponify_download_album),
+                                        style = if (isNarrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -1085,7 +1117,7 @@ internal fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController
                                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(album.name, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text(album.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    Text(stringResource(Res.string.ponify_tracks_count, album.tracks.size), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(pluralStringResource(Res.plurals.ponify_tracks_plural, album.tracks.size, album.tracks.size), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 PonifyPlayShuffleButtons(
                                                     onPlay = { player.loadPlaylist(album.tracks, 0) },
@@ -1102,7 +1134,7 @@ internal fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController
                                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(album.name, style = MaterialTheme.typography.headlineSmallEmphasized)
                                                     Text(album.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text(stringResource(Res.string.ponify_tracks_count, album.tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(pluralStringResource(Res.plurals.ponify_tracks_plural, album.tracks.size, album.tracks.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                             }
                                             PonifyPlayShuffleButtons(

@@ -80,3 +80,23 @@ fun ponifyManifestTrackForLocal(title: String, artists: List<String>, tracks: Li
 /** Manifest artwork URL for a local queue/playing track, matched by title+artist (title alone as fallback). */
 fun ponifyArtworkForLocalTrack(title: String, artists: List<String>, tracks: List<PonifyTrackInfo>): String? =
     ponifyManifestTrackForLocal(title, artists, tracks)?.artworkUrl?.takeIf { it.isNotBlank() }
+
+/** Number of tracks on device: prefer manifest `onDevice` flags when manifest is non-empty, else local track count. */
+internal fun ponifySyncOnDeviceCount(status: PonifySyncStatus, localTracksCount: Int): Int =
+    if (status.tracks.isNotEmpty()) status.tracks.count { it.onDevice } else localTracksCount
+
+/** Number of wanted items not yet marked `done`. */
+internal fun ponifyPendingWantedCount(status: PonifySyncStatus): Int =
+    status.wanted.count { it.state != "done" }
+
+private val PONIFY_ISO_UTC_REGEX =
+    Regex("""^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:?00)?$""")
+
+/** Formats ISO-8601 UTC timestamp (e.g. `2026-12-30T23:31:18.762Z`) as `30.12.2026, 23:31 UTC`. */
+internal fun formatPonifySyncTimestamp(iso: String?): String {
+    val trimmed = iso?.trim().orEmpty()
+    if (trimmed.isEmpty()) return "—"
+    val match = PONIFY_ISO_UTC_REGEX.matchEntire(trimmed) ?: return trimmed
+    val (year, month, day, hour, minute) = match.destructured
+    return "$day.$month.$year, $hour:$minute UTC"
+}

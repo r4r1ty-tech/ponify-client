@@ -277,4 +277,17 @@
     <string name="ponify_token_saved_android">Token saved in Android Keystore</string>
     <string name="ponify_allow_external_sources">Allow third-party music sources</string>
     <string name="ponify_allow_external_sources_desc">Only Ponify is used by default. Enable to show YouTube, Deezer, Subsonic, and other sources</string>
+    <string name="ponify_stats_min_plays_fmt">%1$d分 · %2$d</string>
+    <string name="ponify_settings_section_player">プレーヤーとオーディオ</string>
+    <string name="ponify_settings_section_system">システム</string>
+    <string name="ponify_liked_summary_fmt">%1$s · デバイスに %2$d</string>
+    <string name="ponify_auth_qr_code_title">ペアリングコード</string>
+    <plurals name="ponify_tracks_plural">
+        <item quantity="one">%1$d曲</item>
+        <item quantity="other">%1$d曲</item>
+    </plurals>
+    <plurals name="ponify_albums_plural">
+        <item quantity="one">%1$d枚のアルバム</item>
+        <item quantity="other">%1$d枚のアルバム</item>
+    </plurals>
 </resources>

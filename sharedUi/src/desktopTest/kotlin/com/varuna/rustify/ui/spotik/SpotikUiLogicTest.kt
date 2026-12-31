@@ -366,4 +366,40 @@ class SpotikUiLogicTest {
             SpotikUiPolicy.setAllowExternalSources(prefs, false)
         }
     }
+
+    @Test
+    fun syncOnDeviceCountPrefersManifestFlagWithLocalFallback() {
+        val emptyManifest = PonifySyncStatus(tracks = emptyList())
+        assertEquals(7, ponifySyncOnDeviceCount(emptyManifest, localTracksCount = 7))
+
+        val withManifest = PonifySyncStatus(
+            tracks = listOf(
+                track("1", "A").copy(onDevice = true),
+                track("2", "B").copy(onDevice = false),
+                track("3", "C").copy(onDevice = true),
+            ),
+        )
+        assertEquals(2, ponifySyncOnDeviceCount(withManifest, localTracksCount = 99))
+    }
+
+    @Test
+    fun pendingWantedCountExcludesDoneItems() {
+        val status = PonifySyncStatus(
+            wanted = listOf(
+                PonifyWantedInfo("1", "a.flac", "pending", "{}", 0, null),
+                PonifyWantedInfo("2", "b.flac", "done", "{}", 1, null),
+                PonifyWantedInfo("3", "c.flac", "needs_manual", "{}", 2, "err"),
+            ),
+        )
+        assertEquals(2, ponifyPendingWantedCount(status))
+    }
+
+    @Test
+    fun formatSyncTimestampFormatsIsoUtcAndHandlesBlankOrCustom() {
+        assertEquals("—", formatPonifySyncTimestamp(null))
+        assertEquals("—", formatPonifySyncTimestamp("   "))
+        assertEquals("30.12.2026, 23:31 UTC", formatPonifySyncTimestamp("2026-12-30T23:31:18.762Z"))
+        assertEquals("30.12.2026, 23:31 UTC", formatPonifySyncTimestamp("2026-12-30T23:31:18Z"))
+        assertEquals("custom-ts", formatPonifySyncTimestamp("custom-ts"))
+    }
 }

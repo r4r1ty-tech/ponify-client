@@ -59,6 +59,7 @@ import com.varuna.rustify.ui.resources.ponify_auth_qr_approve_challenge
 import com.varuna.rustify.ui.resources.ponify_auth_qr_approve_code
 import com.varuna.rustify.ui.resources.ponify_auth_qr_approved
 import com.varuna.rustify.ui.resources.ponify_auth_qr_code_label
+import com.varuna.rustify.ui.resources.ponify_auth_qr_code_title
 import com.varuna.rustify.ui.resources.ponify_auth_qr_mode_approve
 import com.varuna.rustify.ui.resources.ponify_auth_qr_mode_login
 import com.varuna.rustify.ui.resources.ponify_auth_qr_start
@@ -409,11 +410,24 @@ internal fun PonifyAuthTabsCard(
                                     content = activePair.qrUri,
                                     modifier = Modifier.size(200.dp),
                                 )
-                                Text(
-                                    text = stringResource(Res.string.ponify_auth_qr_code_label, activePair.pairCode),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.ponify_auth_qr_code_title),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = activePair.pairCode,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ContainedLoadingIndicator(Modifier.size(18.dp))
                                     Text(

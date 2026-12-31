@@ -174,7 +174,7 @@
     <string name="ponify_dynamic_cover_theme">Динамическая тема из обложки</string>
     <string name="ponify_dynamic_cover_theme_desc">Подстраивать палитру под обложку текущего трека</string>
     <string name="ponify_pending_ops">Ожидающие операции</string>
-    <string name="ponify_wanted">Ожидают загрузки</string>
+    <string name="ponify_wanted">К загрузке</string>
     <string name="ponify_bridge_unavailable">Синхронизация недоступна на этой платформе</string>
     <string name="ponify_bridge_missing_server">Укажите сервер</string>
     <string name="ponify_bridge_invalid_device_id">Некорректный ID устройства</string>
@@ -297,4 +297,21 @@
     <string name="ponify_token_saved_android">Токен сохранён в Android Keystore</string>
     <string name="ponify_allow_external_sources">Сторонние источники музыки</string>
     <string name="ponify_allow_external_sources_desc">По умолчанию используется только Ponify. Включите, чтобы показать YouTube, Deezer, Subsonic и другие источники</string>
+    <string name="ponify_stats_min_plays_fmt">%1$d мин · %2$d</string>
+    <string name="ponify_settings_section_player">Плеер и аудио</string>
+    <string name="ponify_settings_section_system">Система</string>
+    <string name="ponify_liked_summary_fmt">%1$s · %2$d на устройстве</string>
+    <string name="ponify_auth_qr_code_title">Код привязки</string>
+    <plurals name="ponify_tracks_plural">
+        <item quantity="one">%1$d трек</item>
+        <item quantity="few">%1$d трека</item>
+        <item quantity="many">%1$d треков</item>
+        <item quantity="other">%1$d треков</item>
+    </plurals>
+    <plurals name="ponify_albums_plural">
+        <item quantity="one">%1$d альбом</item>
+        <item quantity="few">%1$d альбома</item>
+        <item quantity="many">%1$d альбомов</item>
+        <item quantity="other">%1$d альбомов</item>
+    </plurals>
 </resources>

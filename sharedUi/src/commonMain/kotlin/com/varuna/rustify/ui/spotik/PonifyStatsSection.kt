@@ -63,6 +63,7 @@ import com.varuna.rustify.ui.resources.ponify_stats_title
 import com.varuna.rustify.ui.resources.ponify_stats_top_artists
 import com.varuna.rustify.ui.resources.ponify_stats_top_genres
 import com.varuna.rustify.ui.resources.ponify_stats_top_tracks
+import com.varuna.rustify.ui.resources.ponify_stats_min_plays_fmt
 import com.varuna.rustify.ui.resources.ponify_stats_total_minutes
 import com.varuna.rustify.ui.resources.ponify_stats_total_plays
 import com.varuna.rustify.ui.theme.RustifySwitch
@@ -299,7 +300,7 @@ internal fun PonifyStatsSummaryCard(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "${t.listenedMs / 60_000L} min · ${t.plays}",
+                                stringResource(Res.string.ponify_stats_min_plays_fmt, t.listenedMs / 60_000L, t.plays),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -321,7 +322,7 @@ internal fun PonifyStatsSummaryCard(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "${a.listenedMs / 60_000L} min · ${a.plays}",
+                                stringResource(Res.string.ponify_stats_min_plays_fmt, a.listenedMs / 60_000L, a.plays),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

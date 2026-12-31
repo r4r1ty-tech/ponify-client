@@ -370,9 +370,7 @@ class MainActivity : ComponentActivity() {
         // Coil's loader (the disk cache, its size from cache_max_mb) is RustifyApplication's: built by
         // the first get() in the process, whoever makes it.
 
-        // The app is dark whatever the phone is: with the default a phone in light mode drew a black clock on black.
-        val bars = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(bars, bars)
+        enableEdgeToEdge()
         setContent {
             val localNetworkLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -452,6 +450,24 @@ class MainActivity : ComponentActivity() {
             ) {
                 com.varuna.rustify.ui.RememberStringEnvironment()
                 RustifyTheme {
+                    val isDark = com.varuna.rustify.ui.theme.Look.dark || com.varuna.rustify.ui.theme.Look.black
+                    val view = androidx.compose.ui.platform.LocalView.current
+                    androidx.compose.runtime.DisposableEffect(isDark) {
+                        val style = if (isDark) {
+                            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                        } else {
+                            androidx.activity.SystemBarStyle.light(
+                                android.graphics.Color.TRANSPARENT,
+                                android.graphics.Color.TRANSPARENT,
+                            )
+                        }
+                        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                        androidx.core.view.WindowInsetsControllerCompat(window, view).apply {
+                            isAppearanceLightStatusBars = !isDark
+                            isAppearanceLightNavigationBars = !isDark
+                        }
+                        onDispose {}
+                    }
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = AppBackground

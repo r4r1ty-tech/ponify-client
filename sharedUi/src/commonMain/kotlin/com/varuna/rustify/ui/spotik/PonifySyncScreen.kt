@@ -408,7 +408,7 @@ internal fun PonifySyncScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
@@ -418,10 +418,6 @@ internal fun PonifySyncScreen(
                         modifier = Modifier.widthIn(max = 580.dp).fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                stringResource(Res.string.ponify_connect_ponify),
-                                style = MaterialTheme.typography.headlineSmallEmphasized,
-                            )
                             Text(
                                 stringResource(Res.string.ponify_onboarding_body),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -875,6 +871,9 @@ private fun PonifySyncStatusCard(
                 }
             }
 
+            val onDeviceCount = ponifySyncOnDeviceCount(status, localTracksCount)
+            val pendingWantedCount = ponifyPendingWantedCount(status)
+
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -887,13 +886,13 @@ private fun PonifySyncStatusCard(
                 )
                 PonifySyncMetricTile(
                     label = stringResource(Res.string.ponify_on_device),
-                    value = localTracksCount.toString(),
+                    value = onDeviceCount.toString(),
                     modifier = Modifier.weight(1f).widthIn(min = 112.dp),
                 )
                 PonifySyncMetricTile(
                     label = stringResource(Res.string.ponify_wanted),
-                    value = status.wanted.size.toString(),
-                    highlighted = status.wanted.isNotEmpty(),
+                    value = pendingWantedCount.toString(),
+                    highlighted = pendingWantedCount > 0,
                     modifier = Modifier.weight(1f).widthIn(min = 112.dp),
                 )
                 PonifySyncMetricTile(
@@ -911,7 +910,7 @@ private fun PonifySyncStatusCard(
                 )
                 PonifyInfoRow(
                     label = stringResource(Res.string.ponify_last_sync),
-                    value = status.lastSyncAt ?: "—",
+                    value = formatPonifySyncTimestamp(status.lastSyncAt),
                     tabularValue = true,
                 )
                 PonifyInfoRow(
@@ -948,13 +947,13 @@ private fun PonifySyncStatusCard(
                 }
                 FilledTonalButton(
                     onClick = onDownloadMissing,
-                    enabled = !busy && status.wanted.isNotEmpty(),
+                    enabled = !busy && pendingWantedCount > 0,
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(Res.string.ponify_download_missing_fmt, status.wanted.size),
+                        stringResource(Res.string.ponify_download_missing_fmt, pendingWantedCount),
                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                     )
                 }
@@ -997,7 +996,7 @@ private fun PonifySyncMetricTile(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

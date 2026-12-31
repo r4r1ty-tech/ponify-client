@@ -159,6 +159,9 @@ import com.varuna.rustify.ui.resources.ponify_token_saved_last4_fmt
 import com.varuna.rustify.ui.resources.ponify_token_saved_masked
 import com.varuna.rustify.ui.resources.ponify_tracks
 import com.varuna.rustify.ui.resources.ponify_tracks_count
+import com.varuna.rustify.ui.resources.ponify_tracks_plural
+import com.varuna.rustify.ui.resources.ponify_albums_plural
+import org.jetbrains.compose.resources.pluralStringResource
 import com.varuna.rustify.ui.resources.ponify_unknown_artist
 import com.varuna.rustify.ui.resources.ponify_untitled
 import com.varuna.rustify.ui.resources.ponify_welcome
@@ -414,7 +417,10 @@ private fun HeroCard(
                 HeroCoverCollage(coverUrls = coverUrls)
             }
         } else {
-            textAndActions(Modifier.fillMaxWidth().padding(24.dp))
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val horizontalPad = if (maxWidth < 420.dp) 16.dp else 18.dp
+                textAndActions(Modifier.fillMaxWidth().padding(horizontal = horizontalPad, vertical = 18.dp))
+            }
         }
     }
 }
@@ -555,14 +561,16 @@ internal fun PonifyHomeScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item {
+                    val tracksLabel = pluralStringResource(Res.plurals.ponify_tracks_plural, localTracks.size, localTracks.size)
+                    val albumsLabel = pluralStringResource(Res.plurals.ponify_albums_plural, albums.size, albums.size)
                     HeroCard(
                         title = if (localTracks.isNotEmpty()) stringResource(Res.string.ponify_your_mix) else stringResource(Res.string.ponify_welcome),
                         subtitle = buildString {
-                            append(stringResource(Res.string.ponify_home_stats_fmt, localTracks.size, albums.size))
+                            append("$tracksLabel · $albumsLabel")
                             if (status.configured) append(stringResource(Res.string.ponify_sync_configured_suffix))
                         },
                         coverUrls = heroCovers,
@@ -713,7 +721,7 @@ internal fun PonifyHomeScreen(
                                 QuickLink(
                                     icon = Icons.Rounded.LibraryMusic,
                                     title = pl.name,
-                                    subtitle = stringResource(Res.string.ponify_tracks_count, pl.trackIds.size),
+                                    subtitle = pluralStringResource(Res.plurals.ponify_tracks_plural, pl.trackIds.size, pl.trackIds.size),
                                     shape = ponifyGroupedRowShape(index, localPlaylists.size),
                                 ) { if (playlistTracks.isNotEmpty()) player.loadPlaylist(playlistTracks, 0) }
                             }

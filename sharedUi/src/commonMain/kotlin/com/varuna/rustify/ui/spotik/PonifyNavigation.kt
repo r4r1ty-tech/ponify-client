@@ -979,7 +979,10 @@ internal fun PonifyBottomBar(
         route == PonifyRoute.Appearance ||
         route == PonifyRoute.LogViewer ||
         route is PonifyRoute.LegacySettings
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = if (compactPhone) 10.dp else 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Surface(
             modifier = Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.20f), barShape),
             shape = barShape,
@@ -1015,7 +1018,7 @@ internal fun PonifyBottomBar(
                             stringResource(Res.string.ponify_home),
                             homeSelected,
                             { onNavigate(PonifyRoute.Home) },
-                            modifier = Modifier.weight(if (homeSelected) 2.2f else 1f),
+                            modifier = Modifier.weight(if (homeSelected) 2.4f else 1f),
                             selectedIcon = Icons.Rounded.Home,
                             compact = true,
                         )
@@ -1024,7 +1027,7 @@ internal fun PonifyBottomBar(
                             stringResource(Res.string.ponify_liked_short),
                             likedSelected,
                             { onNavigate(PonifyRoute.Liked) },
-                            modifier = Modifier.weight(if (likedSelected) 2.2f else 1f),
+                            modifier = Modifier.weight(if (likedSelected) 2.5f else 1f),
                             selectedIcon = Icons.Rounded.Favorite,
                             compact = true,
                         )
@@ -1033,7 +1036,7 @@ internal fun PonifyBottomBar(
                             stringResource(Res.string.ponify_albums),
                             albumsSelected,
                             { onNavigate(PonifyRoute.Albums) },
-                            modifier = Modifier.weight(if (albumsSelected) 2.2f else 1f),
+                            modifier = Modifier.weight(if (albumsSelected) 2.4f else 1f),
                             selectedIcon = Icons.Rounded.Album,
                             compact = true,
                         )

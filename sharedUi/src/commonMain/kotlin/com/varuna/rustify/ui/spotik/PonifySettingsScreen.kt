@@ -3,6 +3,8 @@ package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.ui.resources.ponify_add_favorite
 import com.varuna.rustify.ui.resources.ponify_advanced
+import com.varuna.rustify.ui.resources.ponify_settings_section_player
+import com.varuna.rustify.ui.resources.ponify_settings_section_system
 import com.varuna.rustify.ui.resources.ponify_album
 import com.varuna.rustify.ui.resources.ponify_album_not_found
 import com.varuna.rustify.ui.resources.ponify_album_present_of
@@ -507,7 +509,7 @@ internal fun PonifySettingsScreen(
             ),
         ),
         SettingSection(
-            title = stringResource(Res.string.ponify_playback),
+            title = stringResource(Res.string.ponify_settings_section_player),
             rows = buildList {
                 add(
                     RowItem(
@@ -573,7 +575,7 @@ internal fun PonifySettingsScreen(
             },
         ),
         SettingSection(
-            title = stringResource(Res.string.ponify_advanced),
+            title = stringResource(Res.string.ponify_settings_section_system),
             rows = listOf(
                 RowItem(
                     title = stringResource(Res.string.ponify_advanced),
@@ -614,7 +616,7 @@ internal fun PonifySettingsScreen(
         }
         LazyColumn(
             modifier = Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             filteredSections.forEachIndexed { sectionIndex, section ->
@@ -747,7 +749,7 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
         }
         LazyColumn(
             modifier = Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item(key = "preview") {
