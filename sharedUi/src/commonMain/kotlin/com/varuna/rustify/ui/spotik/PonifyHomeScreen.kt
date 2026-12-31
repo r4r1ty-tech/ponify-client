@@ -522,8 +522,11 @@ internal fun PonifyHomeScreen(
     onOpenSettings: () -> Unit,
     showCompactShortcuts: Boolean = false,
 ) {
-    val albums = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks)
-    val likedCount = status.tracks.count { it.isLiked }
+    val unknownArtist = stringResource(Res.string.ponify_unknown_artist)
+    val albums = remember(localTracks, status.tracks, unknownArtist) {
+        localAlbums(localTracks, unknownArtist, status.tracks)
+    }
+    val likedCount = remember(status.tracks) { status.tracks.count { it.isLiked } }
     val recent = remember(localTracks) {
         localTracks.sortedByDescending { it.addedAt ?: "" }.take(8)
     }

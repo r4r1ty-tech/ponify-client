@@ -544,12 +544,19 @@ internal fun PonifyLibraryScreen(
     var query by remember { mutableStateOf("") }
     val tabs = listOf(PonifyFilter.TRACKS, PonifyFilter.ALBUMS, PonifyFilter.ARTISTS, PonifyFilter.PLAYLISTS, PonifyFilter.FAVORITES)
     val q = query.trim().lowercase()
-    val filtered = if (q.isBlank()) localTracks else localTracks.filter { t ->
-        t.name.lowercase().contains(q) || t.artists.any { it.name.lowercase().contains(q) } || (t.album?.name.orEmpty()).lowercase().contains(q)
+    val unknownArtist = stringResource(Res.string.ponify_unknown_artist)
+    val filtered = remember(localTracks, q) {
+        if (q.isBlank()) localTracks else localTracks.filter { t ->
+            t.name.lowercase().contains(q) || t.artists.any { it.name.lowercase().contains(q) } || (t.album?.name.orEmpty()).lowercase().contains(q)
+        }
     }
-    val albums = localAlbums(filtered, stringResource(Res.string.ponify_unknown_artist), status.tracks)
-    val artists = filtered.flatMap { t -> t.artists.ifEmpty { listOf(com.varuna.rustify.bridge.SimpleArtist(name = stringResource(Res.string.ponify_unknown_artist))) }.map { it.name to t } }
-        .groupBy({ it.first }, { it.second }).toList().sortedBy { it.first.lowercase() }
+    val albums = remember(filtered, unknownArtist, status.tracks) {
+        localAlbums(filtered, unknownArtist, status.tracks)
+    }
+    val artists = remember(filtered, unknownArtist) {
+        filtered.flatMap { t -> t.artists.ifEmpty { listOf(com.varuna.rustify.bridge.SimpleArtist(name = unknownArtist)) }.map { it.name to t } }
+            .groupBy({ it.first }, { it.second }).toList().sortedBy { it.first.lowercase() }
+    }
     val playlists = spotifyRepo.localPlaylists.toList()
     val favorites = spotifyRepo.localFavoriteTracks()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -702,10 +709,14 @@ internal fun PonifyLikedScreen(
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(PonifyLikedSort.NEWEST) }
     val sorts = PonifyLikedSort.entries
-    val allLiked = status.tracks.filter { it.isLiked }
+    val allLiked = remember(status.tracks) { status.tracks.filter { it.isLiked } }
     val selectedSort = sort
-    val items = filterAndSortLiked(status.tracks, query, selectedSort)
-    val playable = items.mapNotNull { t -> localFor(t, localTracks)?.let { t to it } }
+    val items = remember(status.tracks, query, selectedSort) {
+        filterAndSortLiked(status.tracks, query, selectedSort)
+    }
+    val playable = remember(items, localTracks) {
+        items.mapNotNull { t -> localFor(t, localTracks)?.let { t to it } }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
             PonifyTopBar(title = stringResource(Res.string.ponify_liked_title), onBack = onBack)

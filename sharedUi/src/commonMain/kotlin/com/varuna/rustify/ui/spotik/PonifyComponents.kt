@@ -203,6 +203,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -242,65 +243,63 @@ fun PonifyTopBar(
     onSettingsClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isNarrow = maxWidth < 420.dp
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (isNarrow) 16.dp else 20.dp,
-                    vertical = if (isNarrow) 10.dp else 14.dp,
+    val isNarrow = LocalPonifyCompactPhone.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = if (isNarrow) 16.dp else 20.dp,
+                vertical = if (isNarrow) 10.dp else 14.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(44.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = colors.surfaceContainerHigh,
+                    contentColor = colors.onSurface,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onBack != null) {
-                FilledTonalIconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(44.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = colors.surfaceContainerHigh,
-                        contentColor = colors.onSurface,
-                    ),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(Res.string.ponify_back),
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(Res.string.ponify_back),
+                )
             }
-            Text(
-                text = title,
-                style = if (isNarrow) {
-                    MaterialTheme.typography.headlineSmallEmphasized
-                } else {
-                    MaterialTheme.typography.headlineMediumEmphasized
-                },
-                color = colors.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    actions()
-                    if (showSettingsButton && onSettingsClick != null) {
-                        FilledTonalIconButton(
-                            onClick = onSettingsClick,
-                            modifier = Modifier.size(44.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colors.surfaceContainerHigh,
-                                contentColor = colors.onSurfaceVariant,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = stringResource(Res.string.ponify_settings),
-                            )
-                        }
+            Spacer(Modifier.width(14.dp))
+        }
+        Text(
+            text = title,
+            style = if (isNarrow) {
+                MaterialTheme.typography.headlineSmallEmphasized
+            } else {
+                MaterialTheme.typography.headlineMediumEmphasized
+            },
+            color = colors.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                actions()
+                if (showSettingsButton && onSettingsClick != null) {
+                    FilledTonalIconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier.size(44.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colors.surfaceContainerHigh,
+                            contentColor = colors.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(Res.string.ponify_settings),
+                        )
                     }
                 }
             }
@@ -308,30 +307,25 @@ fun PonifyTopBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val PonifyGroupSingle = RoundedCornerShape(20.dp)
+private val PonifyGroupTop = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+private val PonifyGroupMiddle = RoundedCornerShape(8.dp)
+private val PonifyGroupBottom = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+
 @Composable
 fun ponifyGroupedRowShape(
     index: Int,
     count: Int,
     isCurrent: Boolean = false,
 ): RoundedCornerShape {
-    val spec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
-    val topRadius by animateDpAsState(
-        targetValue = if (isCurrent || count <= 1 || index == 0) 20.dp else 8.dp,
-        animationSpec = spec,
-        label = "groupedTopRadius",
-    )
-    val bottomRadius by animateDpAsState(
-        targetValue = if (isCurrent || count <= 1 || index >= count - 1) 20.dp else 8.dp,
-        animationSpec = spec,
-        label = "groupedBottomRadius",
-    )
-    return RoundedCornerShape(
-        topStart = topRadius,
-        topEnd = topRadius,
-        bottomStart = bottomRadius,
-        bottomEnd = bottomRadius,
-    )
+    val isTop = isCurrent || count <= 1 || index == 0
+    val isBottom = isCurrent || count <= 1 || index >= count - 1
+    return when {
+        isTop && isBottom -> PonifyGroupSingle
+        isTop -> PonifyGroupTop
+        isBottom -> PonifyGroupBottom
+        else -> PonifyGroupMiddle
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -538,31 +532,13 @@ fun PonifyTrackRow(
     fallbackCoverUrl: String? = null,
 ) {
     val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
-    val interactionSource = remember { MutableInteractionSource() }
-    val containerColor by animateColorAsState(
-        targetValue = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "trackRowBg",
-    )
-    val titleColor by animateColorAsState(
-        targetValue = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "trackRowTitle",
-    )
+    val containerColor = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+    val titleColor = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.ponifyPressScale(interactionSource) else Modifier)
             .clip(shape)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = androidx.compose.material3.ripple(),
-                        onClick = onClick,
-                    )
-                } else Modifier,
-            ),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = containerColor,
     ) {
@@ -637,12 +613,13 @@ fun PonifySettingsRow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyMiniPlayer(
-    state: AudioPlayerState,
+    playerStateHolder: State<AudioPlayerState>,
     player: PlayerController,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     fallbackCoverUrl: String? = null,
 ) {
+    val state = playerStateHolder.value
     val track = state.currentTrack ?: return
     val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
     val hasProgress = state.durationMs > 0
@@ -736,7 +713,6 @@ fun PonifyMiniPlayer(
 }
 
 /** Expressive rail/bar navigation pill item. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyNavItem(
     icon: ImageVector,
@@ -747,17 +723,9 @@ fun PonifyNavItem(
     selectedIcon: ImageVector = icon,
     compact: Boolean = false,
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "navContainerColor",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "navContentColor",
-    )
-    val pillShape = RoundedCornerShape(16.dp)
+    val containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    val contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val pillShape = if (compact) CircleShape else RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier,
         shape = pillShape,
@@ -766,10 +734,17 @@ fun PonifyNavItem(
     ) {
         Row(
             modifier = Modifier
-                .then(if (compact) Modifier else Modifier.fillMaxWidth())
+                .fillMaxWidth()
+                .then(if (compact) Modifier.height(44.dp) else Modifier)
                 .clip(pillShape)
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 10.dp),
+                .then(
+                    if (compact) {
+                        Modifier.padding(horizontal = if (selected) 10.dp else 4.dp)
+                    } else {
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    },
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp, Alignment.CenterHorizontally),
         ) {

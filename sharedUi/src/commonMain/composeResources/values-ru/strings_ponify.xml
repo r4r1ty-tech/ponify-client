@@ -314,4 +314,6 @@
         <item quantity="many">%1$d альбомов</item>
         <item quantity="other">%1$d альбомов</item>
     </plurals>
+    <string name="ponify_copy_link">Копировать ссылку</string>
+    <string name="ponify_link_copied">Ссылка скопирована</string>
 </resources>

@@ -290,4 +290,6 @@
         <item quantity="one">%1$d Album</item>
         <item quantity="other">%1$d Alben</item>
     </plurals>
+    <string name="ponify_copy_link">Link kopieren</string>
+    <string name="ponify_link_copied">Link kopiert</string>
 </resources>

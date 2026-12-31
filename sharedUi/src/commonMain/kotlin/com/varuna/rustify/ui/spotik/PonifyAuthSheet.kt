@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Key
@@ -45,6 +47,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -71,8 +75,10 @@ import com.varuna.rustify.ui.resources.ponify_auth_tab_token
 import com.varuna.rustify.ui.resources.ponify_auth_telegram_btn
 import com.varuna.rustify.ui.resources.ponify_auth_telegram_open_again
 import com.varuna.rustify.ui.resources.ponify_auth_telegram_waiting
+import com.varuna.rustify.ui.resources.ponify_copy_link
 import com.varuna.rustify.ui.resources.ponify_device_id
 import com.varuna.rustify.ui.resources.ponify_later
+import com.varuna.rustify.ui.resources.ponify_link_copied
 import com.varuna.rustify.ui.resources.ponify_linked_device_current
 import com.varuna.rustify.ui.resources.ponify_linked_device_last_seen_fmt
 import com.varuna.rustify.ui.resources.ponify_linked_device_revoke
@@ -320,14 +326,24 @@ internal fun PonifyAuthTabsCard(
                         }
                     }
                 } else {
+                    val clipboard = LocalClipboardManager.current
+                    var linkCopied by remember(active.challengeId) { mutableStateOf(false) }
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
                                 ContainedLoadingIndicator(Modifier.size(22.dp))
                                 Text(
                                     stringResource(Res.string.ponify_auth_telegram_waiting, active.botUsername),
@@ -335,17 +351,53 @@ internal fun PonifyAuthTabsCard(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            FilledTonalButton(
-                                onClick = {
-                                    if (!bridge.openExternalUrl(active.deepLink)) {
-                                        runCatching { platform.openUrl(active.deepLink) }
-                                    }
-                                },
-                                shapes = ButtonDefaults.shapes(),
+                            PonifyQrCodeCanvas(
+                                content = active.deepLink,
+                                modifier = Modifier.size(180.dp),
+                            )
+                            Text(
+                                text = active.deepLink,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(Res.string.ponify_auth_telegram_open_again))
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (!bridge.openExternalUrl(active.deepLink)) {
+                                            runCatching { platform.openUrl(active.deepLink) }
+                                        }
+                                    },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(Res.string.ponify_auth_telegram_open_again))
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(active.deepLink))
+                                        linkCopied = true
+                                    },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        if (linkCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                        null,
+                                        Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        stringResource(
+                                            if (linkCopied) Res.string.ponify_link_copied else Res.string.ponify_copy_link,
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }

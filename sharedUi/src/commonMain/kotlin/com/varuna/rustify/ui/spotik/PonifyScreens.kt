@@ -559,7 +559,7 @@ internal fun PonifyQualityDialog(
 
 @Composable
 internal fun PonifyNowPlayingScreen(
-    state: AudioPlayerState,
+    playerStateHolder: State<AudioPlayerState>,
     player: PlayerController,
     spotifyRepo: SpotifyRepository,
     manifestTracks: List<PonifyTrackInfo>,
@@ -567,6 +567,7 @@ internal fun PonifyNowPlayingScreen(
     bridge: PonifyBridge = EmptyPonifyBridge,
     compactModal: Boolean = false,
 ) {
+    val state = playerStateHolder.value
     val track = state.currentTrack
     val colors = MaterialTheme.colorScheme
     var showQueue by remember { mutableStateOf(false) }

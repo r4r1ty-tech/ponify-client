@@ -200,13 +200,14 @@ import com.varuna.rustify.ui.resources.ponify_quality_start_download
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -313,8 +314,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -322,6 +325,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -410,6 +414,21 @@ object PonifyNavigation {
         pending = null
         return value
     }
+}
+
+internal val LocalPonifyCompactPhone = staticCompositionLocalOf { false }
+
+@Composable
+private fun PonifyPlaybackStatsHost(
+    playerStateHolder: State<AudioPlayerState>,
+    manifestTracks: List<PonifyTrackInfo>,
+    bridge: PonifyBridge,
+) {
+    PonifyPlaybackStatsEffect(
+        state = playerStateHolder.value,
+        manifestTracks = manifestTracks,
+        bridge = bridge,
+    )
 }
 
 @Composable
@@ -527,9 +546,8 @@ fun PonifyShell(
             "amoled" -> { Look.setMode(platform.prefs(), Look.ThemeMode.DARK); Look.setBlack(platform.prefs(), true) }
         }
     }
-    val state = playerStateHolder.value
-    val currentTrack = state.currentTrack
-    PonifyPlaybackStatsEffect(state = state, manifestTracks = status.tracks, bridge = bridge)
+    val currentTrack by remember(playerStateHolder) { derivedStateOf { playerStateHolder.value.currentTrack } }
+    PonifyPlaybackStatsHost(playerStateHolder = playerStateHolder, manifestTracks = status.tracks, bridge = bridge)
     val currentCoverUrl = remember(currentTrack?.id, currentTrack?.name, currentTrack?.artists, status.tracks) {
         currentTrack?.let { track ->
             ponifyCoverUrl(
@@ -548,12 +566,12 @@ fun PonifyShell(
             }
         }
     }
-    val localTracks = spotifyRepo.localTracks.toList()
+    val localTracks by remember(spotifyRepo) { derivedStateOf { spotifyRepo.localTracks.toList() } }
     LaunchedEffect(bridge, localTracks) {
         bridge.updateLocalLibrary(localTracks)
     }
-    LaunchedEffect(localTracks.size, state.currentTrack?.id) {
-        if (ponifyDebugEnv("PONIFY_UI_START") == "nowplaying" && state.currentTrack == null && localTracks.isNotEmpty()) {
+    LaunchedEffect(localTracks.size, currentTrack?.id) {
+        if (ponifyDebugEnv("PONIFY_UI_START") == "nowplaying" && currentTrack == null && localTracks.isNotEmpty()) {
             val wantedName = ponifyDebugEnv("PONIFY_UI_TRACK").orEmpty()
             val chosen = localTracks.firstOrNull { wantedName.isNotBlank() && it.name.contains(wantedName, ignoreCase = true) }
                 ?: localTracks.first()
@@ -568,6 +586,7 @@ fun PonifyShell(
         val widthDp = with(density) { constraints.maxWidth.toDp().value }
         val wide = ponifyShellUsesRail(widthDp)
         val compactPhone = ponifyIsCompactPhone(widthDp)
+        CompositionLocalProvider(LocalPonifyCompactPhone provides compactPhone) {
         fun startDownload(action: suspend () -> PonifyMessage) {
             scope.launch {
                 val msg = runCatching { action() }.getOrNull()
@@ -601,8 +620,8 @@ fun PonifyShell(
             AnimatedContent(
                 targetState = route,
                 transitionSpec = {
-                    (fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(initialScale = 0.97f, animationSpec = motionScheme.defaultSpatialSpec())) togetherWith
-                        fadeOut(motionScheme.fastEffectsSpec())
+                    (fadeIn(tween(120)) togetherWith fadeOut(tween(80)))
+                        .using(SizeTransform(clip = false))
                 },
                 label = "ponifyRoute",
             ) { r ->
@@ -702,7 +721,7 @@ fun PonifyShell(
                     },
                 )
                 PonifyRoute.NowPlaying -> PonifyNowPlayingScreen(
-                    state = state,
+                    playerStateHolder = playerStateHolder,
                     player = player,
                     spotifyRepo = spotifyRepo,
                     manifestTracks = status.tracks,
@@ -741,11 +760,12 @@ fun PonifyShell(
                         ActionNoticeBanner(actionNotice) { actionNotice = null }
                     }
                     AnimatedVisibility(visible = showMiniPlayer, enter = miniPlayerEnter, exit = miniPlayerExit) {
-                        if (currentTrack != null) {
+                        val track = currentTrack
+                        if (track != null) {
                             PonifyMiniPlayer(
-                                state = state,
+                                playerStateHolder = playerStateHolder,
                                 player = player,
-                                fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
+                                fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                                 onClick = { route = PonifyRoute.NowPlaying },
                             )
                         }
@@ -769,11 +789,12 @@ fun PonifyShell(
                     ActionNoticeBanner(actionNotice) { actionNotice = null }
                 }
                 AnimatedVisibility(visible = showMiniPlayer && route != PonifyRoute.NowPlaying, enter = miniPlayerEnter, exit = miniPlayerExit) {
-                    if (currentTrack != null) {
+                    val track = currentTrack
+                    if (track != null) {
                         PonifyMiniPlayer(
-                            state = state,
+                            playerStateHolder = playerStateHolder,
                             player = player,
-                            fallbackCoverUrl = ponifyArtworkForLocalTrack(currentTrack.name, currentTrack.artists.map { it.name }, status.tracks),
+                            fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                             onClick = { route = PonifyRoute.NowPlaying },
                         )
                     }
@@ -817,6 +838,7 @@ fun PonifyShell(
                     qualityAction(chosen)
                 },
             )
+        }
         }
     }
 }
@@ -980,7 +1002,7 @@ internal fun PonifyBottomBar(
         route == PonifyRoute.LogViewer ||
         route is PonifyRoute.LegacySettings
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = if (compactPhone) 10.dp else 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -990,24 +1012,11 @@ internal fun PonifyBottomBar(
             contentColor = colors.onSurface,
             shadowElevation = 4.dp,
         ) {
-            Box {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    colors.onSurface.copy(alpha = 0.04f),
-                                    Color.Transparent,
-                                ),
-                            ),
-                        ),
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = if (compactPhone) 4.dp else 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                     if (compactPhone) {
                         val homeSelected = route == PonifyRoute.Home
                         val likedSelected = route == PonifyRoute.Liked
@@ -1063,7 +1072,6 @@ internal fun PonifyBottomBar(
                         PonifyNavItem(Icons.Outlined.LibraryMusic, stringResource(Res.string.ponify_library_title), route == PonifyRoute.Library, { onNavigate(PonifyRoute.Library) }, selectedIcon = Icons.Rounded.LibraryMusic, compact = true)
                         PonifyNavItem(Icons.Outlined.Settings, stringResource(Res.string.ponify_settings), settingsSelected, onSettings, selectedIcon = Icons.Rounded.Settings, compact = true)
                     }
-                }
             }
         }
     }

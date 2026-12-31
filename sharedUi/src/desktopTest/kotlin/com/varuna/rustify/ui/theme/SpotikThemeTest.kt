@@ -139,6 +139,19 @@ class SpotikThemeTest {
     }
 
     @Test
+    fun amoledIsStrictlyDarkerThanDarkModeForAllPresets() {
+        for (seed in Look.COLOURS) {
+            val dark = spotikColorScheme(seed, dark = true, amoled = false)
+            val amoled = spotikColorScheme(seed, dark = true, amoled = true)
+            val hex = seed.value.toString(16)
+            assertTrue(luminance(dark.surface) > luminance(amoled.surface), "seed=$hex surface")
+            assertTrue(luminance(dark.surfaceContainerLow) > luminance(amoled.surfaceContainerLow), "seed=$hex surfaceContainerLow")
+            assertTrue(luminance(dark.surfaceContainer) > luminance(amoled.surfaceContainer), "seed=$hex surfaceContainer")
+            assertTrue(luminance(dark.surfaceContainerHigh) > luminance(amoled.surfaceContainerHigh), "seed=$hex surfaceContainerHigh")
+        }
+    }
+
+    @Test
     fun exactPixelFallbackSchemesAndAmoledHexMatchAndroid() {
         val light = spotikColorScheme(SpotikTokens.Seed, dark = false)
         val dark = spotikColorScheme(SpotikTokens.Seed, dark = true)

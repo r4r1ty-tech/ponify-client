@@ -290,4 +290,6 @@
         <item quantity="one">%1$d枚のアルバム</item>
         <item quantity="other">%1$d枚のアルバム</item>
     </plurals>
+    <string name="ponify_copy_link">リンクをコピー</string>
+    <string name="ponify_link_copied">リンクをコピーしました</string>
 </resources>

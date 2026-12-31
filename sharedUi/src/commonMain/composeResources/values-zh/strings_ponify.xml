@@ -290,4 +290,6 @@
         <item quantity="one">%1$d 张专辑</item>
         <item quantity="other">%1$d 张专辑</item>
     </plurals>
+    <string name="ponify_copy_link">复制链接</string>
+    <string name="ponify_link_copied">已复制链接</string>
 </resources>

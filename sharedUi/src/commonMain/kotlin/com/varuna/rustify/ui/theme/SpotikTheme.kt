@@ -1,7 +1,5 @@
 package com.varuna.rustify.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -423,53 +421,6 @@ fun spotikColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): Colo
     return if (amoled) withFixed.withAmoledSurfaces() else withFixed
 }
 
-@Composable
-private fun animateColorScheme(
-    target: ColorScheme,
-    spec: FiniteAnimationSpec<Color>,
-): ColorScheme {
-    @Composable
-    fun anim(c: Color): Color = animateColorAsState(targetValue = c, animationSpec = spec, label = "themeColor").value
-
-    return target.copy(
-        primary = anim(target.primary),
-        onPrimary = anim(target.onPrimary),
-        primaryContainer = anim(target.primaryContainer),
-        onPrimaryContainer = anim(target.onPrimaryContainer),
-        inversePrimary = anim(target.inversePrimary),
-        secondary = anim(target.secondary),
-        onSecondary = anim(target.onSecondary),
-        secondaryContainer = anim(target.secondaryContainer),
-        onSecondaryContainer = anim(target.onSecondaryContainer),
-        tertiary = anim(target.tertiary),
-        onTertiary = anim(target.onTertiary),
-        tertiaryContainer = anim(target.tertiaryContainer),
-        onTertiaryContainer = anim(target.onTertiaryContainer),
-        background = anim(target.background),
-        onBackground = anim(target.onBackground),
-        surface = anim(target.surface),
-        onSurface = anim(target.onSurface),
-        surfaceVariant = anim(target.surfaceVariant),
-        onSurfaceVariant = anim(target.onSurfaceVariant),
-        surfaceTint = anim(target.surfaceTint),
-        inverseSurface = anim(target.inverseSurface),
-        inverseOnSurface = anim(target.inverseOnSurface),
-        error = anim(target.error),
-        onError = anim(target.onError),
-        errorContainer = anim(target.errorContainer),
-        onErrorContainer = anim(target.onErrorContainer),
-        outline = anim(target.outline),
-        outlineVariant = anim(target.outlineVariant),
-        surfaceBright = anim(target.surfaceBright),
-        surfaceContainer = anim(target.surfaceContainer),
-        surfaceContainerHigh = anim(target.surfaceContainerHigh),
-        surfaceContainerHighest = anim(target.surfaceContainerHighest),
-        surfaceContainerLow = anim(target.surfaceContainerLow),
-        surfaceContainerLowest = anim(target.surfaceContainerLowest),
-        surfaceDim = anim(target.surfaceDim),
-    )
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SpotikTheme(
@@ -481,8 +432,7 @@ fun SpotikTheme(
 ) {
     val targetColors = scheme ?: remember(seed, darkTheme, amoled) { spotikColorScheme(seed, darkTheme, amoled) }
     val motionScheme = remember { MotionScheme.expressive() }
-    val colors = animateColorScheme(targetColors, motionScheme.defaultEffectsSpec())
-    SideEffect { SpotikPalette.current = colors }
+    SideEffect { SpotikPalette.current = targetColors }
     val family = spotikFontFamily(opsz = 16f)
     val displayFamily = spotikFontFamily(opsz = 36f)
     val labelFamily = spotikFontFamily(opsz = 12f)
@@ -499,7 +449,7 @@ fun SpotikTheme(
         }
     }
     MaterialExpressiveTheme(
-        colorScheme = colors,
+        colorScheme = targetColors,
         motionScheme = motionScheme,
         shapes = SpotikTokens.Shapes,
         typography = typography,
@@ -565,9 +515,17 @@ private fun encodeSrgb(v: Double): Float {
     return s.toFloat()
 }
 
-/** Converts OKLCH (tone as 0..100 -> OKLab L, chroma, hue radians) to gamut-clamped sRGB. */
+private fun toneToOklabL(tone: Int): Double {
+    val t = tone.coerceIn(0, 100).toDouble()
+    if (t <= 0.0) return 0.0
+    if (t >= 100.0) return 1.0
+    val y = if (t <= 8.0) t / 903.3 else ((t + 16.0) / 116.0).pow(3.0)
+    return cbrt(y)
+}
+
+/** Converts OKLCH (tone as CIE L* 0..100 -> OKLab L, chroma, hue radians) to gamut-clamped sRGB. */
 private fun oklch(tone: Int, chroma: Double, hue: Double): Color {
-    val l = tone / 100.0
+    val l = toneToOklabL(tone)
     if (l <= 0.0) return Color.Black
     if (l >= 1.0) return Color.White
     var c = chroma.coerceAtLeast(0.0)

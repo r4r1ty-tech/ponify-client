@@ -303,6 +303,7 @@ class MainActivity : ComponentActivity() {
         val debuggable =
             (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (!debuggable) return
+        if (System.getProperty("ponify.strictMode") != "true") return
         android.os.StrictMode.setThreadPolicy(
             android.os.StrictMode.ThreadPolicy.Builder()
                 .detectNetwork()
