@@ -526,4 +526,94 @@ class SpotikUiLogicTest {
         assertEquals("512 KB/s", formatDownloadSpeed(512L * 1024L))
         assertEquals("2.5 MB/s", formatDownloadSpeed((2.5 * 1024 * 1024).toLong()))
     }
+
+    @Test
+    fun parseAndReducePonifyProgressEventComputesEtaAndUpdatesItem() {
+        val t = PonifyTrackInfo(
+            id = "trk_P",
+            title = "Progress Song",
+            artists = listOf("Artist P"),
+            album = "Album P",
+            albumKey = "Artist P|Album P",
+            addedAt = null,
+            topRank = null,
+            contexts = emptyList(),
+            relPath = null,
+            localPath = null,
+            durationMs = 1000,
+            onDevice = false,
+            isLiked = true,
+            isrc = "USPRG1234567",
+        )
+        val lookup = ponifyTrackLookup(listOf(t))
+        val ev1 = parsePonifyFetcherLine(
+            """{"msg":"прогресс загрузки","isrc":"USPRG1234567","recipe_type":"youtube","downloaded_bytes":500000,"total_bytes":1000000,"percent":50,"speed_bps":125000,"eta_sec":4}""",
+        )!!
+        assertEquals(PonifyFetcherEventKind.PROGRESS, ev1.kind)
+        assertEquals(500000L, ev1.downloadedBytes)
+        assertEquals(1000000L, ev1.totalBytes)
+        assertEquals(50, ev1.percent)
+        assertEquals(125000L, ev1.speedBytesPerSec)
+        assertEquals(4L, ev1.etaSeconds)
+
+        var p = PonifyDownloadProgress(running = true, total = 1, startedAt = 1L)
+        p = reducePonifyDownloadProgress(p, ev1, lookup, 2L)
+        val item1 = p.items.single()
+        assertEquals(PonifyDownloadItemPhase.DOWNLOADING, item1.phase)
+        assertEquals("YouTube", item1.source)
+        assertEquals(0.5f, item1.progress)
+        assertEquals(500000L, item1.downloadedBytes)
+        assertEquals(1000000L, item1.totalBytes)
+        assertEquals(125000L, item1.speedBytesPerSec)
+        assertEquals(4L, item1.etaSeconds)
+
+        // Если eta_sec отсутствует, ETA вычисляется из (totalBytes - downloadedBytes) / speedBytesPerSec.
+        val evNoEta = parsePonifyFetcherLine(
+            """{"msg":"прогресс загрузки","id":"trk_P","recipe_type":"http","downloaded_bytes":4000,"total_bytes":10000,"speed_bps":2000}""",
+        )!!
+        p = reducePonifyDownloadProgress(p, evNoEta, lookup, 3L)
+        val item2 = p.items.single()
+        assertEquals("HTTP", item2.source)
+        assertEquals(0.4f, item2.progress)
+        assertEquals(3L, item2.etaSeconds)
+    }
+
+    @Test
+    fun formatDesktopWindowTitleReflectsIdleAndActiveProgress() {
+        assertEquals("Ponify", formatDesktopWindowTitle(PonifyDownloadProgress(running = false), baseTitle = "Ponify"))
+
+        val activeWithEta = PonifyDownloadProgress(
+            running = true,
+            total = 3,
+            done = 0,
+            currentTrackId = "trk_1",
+            items = listOf(
+                PonifyDownloadItem(
+                    trackId = "trk_1",
+                    title = "One",
+                    phase = PonifyDownloadItemPhase.DOWNLOADING,
+                    progress = 0.47f,
+                    etaSeconds = 14L,
+                ),
+            ),
+        )
+        assertEquals("Ponify · Загрузка 1/3 (47% · ~14с)", formatDesktopWindowTitle(activeWithEta, baseTitle = "Ponify"))
+
+        val activeMinutesNoEta = PonifyDownloadProgress(
+            running = true,
+            total = 4,
+            done = 1,
+            currentTrackId = "trk_2",
+            items = listOf(
+                PonifyDownloadItem(
+                    trackId = "trk_2",
+                    title = "Two",
+                    phase = PonifyDownloadItemPhase.DOWNLOADING,
+                    progress = 0.75f,
+                    etaSeconds = null,
+                ),
+            ),
+        )
+        assertEquals("Ponify · Загрузка 2/4 (75%)", formatDesktopWindowTitle(activeMinutesNoEta, baseTitle = "Ponify"))
+    }
 }

@@ -1,12 +1,15 @@
 package com.varuna.rustify.ponify.download
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
@@ -159,9 +162,107 @@ class PonifyDownloadRuntime private constructor(
     }
 }
 
+/** Pure formatting helpers for Android 16/17 Live Updates (`Notification.ProgressStyle`). */
+internal object PonifyLiveUpdateFormatter {
+    private const val MAX_SHORT_CRITICAL_LENGTH = 7
+
+    /**
+     * Compact status-bar chip label (strictly <= 7 chars) for `setShortCriticalText`.
+     */
+    fun shortCriticalText(
+        fraction: Float?,
+        phase: String?,
+        doneCount: Int,
+        totalCount: Int,
+    ): String {
+        val normalizedPhase = phase?.trim()?.lowercase()
+        val raw = when {
+            normalizedPhase == SpotikWantedStates.SEARCHING -> "..."
+            fraction != null -> "${(fraction.coerceIn(0f, 1f) * 100).toInt()}%"
+            totalCount > 1 -> {
+                val clampedDone = doneCount.coerceIn(0, totalCount)
+                val queueLabel = "$clampedDone/$totalCount"
+                if (queueLabel.length <= MAX_SHORT_CRITICAL_LENGTH) {
+                    queueLabel
+                } else {
+                    "$clampedDone+"
+                }
+            }
+            normalizedPhase == SpotikWantedStates.DONE -> "100%"
+            else -> "..."
+        }
+        return raw.take(MAX_SHORT_CRITICAL_LENGTH)
+    }
+
+    /**
+     * Maps downloader phase and byte fraction onto the `0..100` segmented `ProgressStyle` scale:
+     * - `SEARCHING` -> `null` (indeterminate)
+     * - `DOWNLOADING` -> `0..70`
+     * - `VERIFYING` -> `78`
+     * - `IMPORTING` -> `92`
+     * - `DONE` -> `100`
+     */
+    fun progressStyleValue(phase: String?, fraction: Float?): Int? {
+        return when (phase?.trim()?.lowercase()) {
+            SpotikWantedStates.SEARCHING -> null
+            SpotikWantedStates.DOWNLOADING ->
+                fraction?.let { (it.coerceIn(0f, 1f) * 70f).toInt().coerceIn(0, 70) }
+            SpotikWantedStates.VERIFYING -> 78
+            SpotikWantedStates.IMPORTING -> 92
+            SpotikWantedStates.DONE -> 100
+            else -> fraction?.let { (it.coerceIn(0f, 1f) * 70f).toInt().coerceIn(0, 70) }
+        }
+    }
+
+    /**
+     * Human-readable shade content line, e.g. `"Скачивание · YouTube · 47% · ~14 сек"`.
+     */
+    fun buildContentText(
+        phase: String?,
+        source: String?,
+        fraction: Float?,
+        etaSeconds: Long?,
+    ): String {
+        val normalizedPhase = phase?.trim()?.lowercase()
+        val phaseLabel = when (normalizedPhase) {
+            SpotikWantedStates.SEARCHING -> "Поиск источника"
+            SpotikWantedStates.DOWNLOADING -> "Скачивание"
+            SpotikWantedStates.VERIFYING -> "Проверка"
+            SpotikWantedStates.IMPORTING -> "Импорт"
+            SpotikWantedStates.DONE -> "Готово"
+            SpotikWantedStates.PENDING -> "В очереди"
+            null, "" -> "Подготовка"
+            else -> phase.trim()
+        }
+        val parts = mutableListOf(phaseLabel)
+        source?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += it }
+        if (fraction != null && normalizedPhase != SpotikWantedStates.SEARCHING) {
+            parts += "${(fraction.coerceIn(0f, 1f) * 100).toInt()}%"
+        }
+        if (etaSeconds != null && etaSeconds >= 0L) {
+            parts += formatEta(etaSeconds)
+        }
+        return parts.joinToString(" · ")
+    }
+
+    private fun formatEta(etaSeconds: Long): String = when {
+        etaSeconds < 60L -> "~$etaSeconds сек"
+        etaSeconds < 3600L -> {
+            val mins = etaSeconds / 60L
+            val secs = etaSeconds % 60L
+            if (secs == 0L) "~$mins мин" else "~$mins мин $secs сек"
+        }
+        else -> {
+            val hours = etaSeconds / 3600L
+            val mins = (etaSeconds % 3600L) / 60L
+            if (mins == 0L) "~$hours ч" else "~$hours ч $mins мин"
+        }
+    }
+}
+
 /** Foreground `dataSync` notification builder for [PonifyDownloadWorker]. */
 internal object PonifyDownloadNotification {
-    private const val CHANNEL_ID = "ponify_download"
+    const val CHANNEL_ID = "ponify_download_live"
     private const val CHANNEL_NAME = "Ponify Downloads"
     private const val DEFAULT_TITLE = "Downloading Ponify tracks"
     private const val NOTIFICATION_ID = 0x5702
@@ -169,28 +270,75 @@ internal object PonifyDownloadNotification {
 
     fun foregroundInfo(
         context: Context,
-        message: String?,
-        fraction: Float?,
+        message: String? = null,
+        fraction: Float? = null,
         trackLabel: String? = null,
+        phase: String? = null,
+        source: String? = null,
+        etaSeconds: Long? = null,
+        doneCount: Int = 0,
+        totalCount: Int = 0,
     ): ForegroundInfo {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager?.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW)
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(trackLabel?.takeIf { it.isNotBlank() } ?: DEFAULT_TITLE)
-            .setContentText(message)
-            .setProgress(
-                PROGRESS_MAX,
-                ((fraction ?: 0f).coerceIn(0f, 1f) * PROGRESS_MAX).toInt(),
-                fraction == null,
-            )
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build()
+        val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            setSound(null, null)
+            enableVibration(false)
+        }
+        manager?.createNotificationChannel(channel)
+
+        val title = trackLabel?.takeIf { it.isNotBlank() } ?: DEFAULT_TITLE
+        val contentText = message?.takeIf { it.isNotBlank() }
+            ?: PonifyLiveUpdateFormatter.buildContentText(phase, source, fraction, etaSeconds)
+        val subText = if (totalCount > 1) {
+            "${(doneCount + 1).coerceIn(1, totalCount)} из $totalCount"
+        } else {
+            null
+        }
+
+        val notification = if (Build.VERSION.SDK_INT >= 36) {
+            val styleValue = PonifyLiveUpdateFormatter.progressStyleValue(phase, fraction)
+            val shortText = PonifyLiveUpdateFormatter.shortCriticalText(fraction, phase, doneCount, totalCount)
+            val progressStyle = Notification.ProgressStyle()
+                .addProgressSegment(Notification.ProgressStyle.Segment(70))
+                .addProgressSegment(Notification.ProgressStyle.Segment(15))
+                .addProgressSegment(Notification.ProgressStyle.Segment(15))
+                .addProgressPoint(Notification.ProgressStyle.Point(70))
+                .addProgressPoint(Notification.ProgressStyle.Point(85))
+                .setStyledByProgress(true)
+                .setProgressTrackerIcon(Icon.createWithResource(context, android.R.drawable.stat_sys_download))
+            if (styleValue != null) {
+                progressStyle.setProgress(styleValue)
+            } else {
+                progressStyle.setProgressIndeterminate(true)
+            }
+            Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(contentText)
+                .apply { if (subText != null) setSubText(subText) }
+                .setStyle(progressStyle)
+                .setRequestPromotedOngoing(true)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setShortCriticalText(shortText)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .build()
+        } else {
+            val percent = ((fraction ?: 0f).coerceIn(0f, 1f) * PROGRESS_MAX).toInt()
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(contentText)
+                .apply { if (subText != null) setSubText(subText) }
+                .setProgress(PROGRESS_MAX, percent, fraction == null)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .build()
+        }
         return ForegroundInfo(
             NOTIFICATION_ID,
             notification,
@@ -255,6 +403,14 @@ class PonifyDownloadWorker(
     private var lastNotifiedPercent = -1
     @Volatile
     private var lastNotifiedPhase: String? = null
+    @Volatile
+    private var lastNotifiedEtaSeconds: Long? = null
+    @Volatile
+    private var lastNotifiedAtMs = 0L
+    @Volatile
+    private var queueDoneCount = 0
+    @Volatile
+    private var queueTotalCount = 0
 
     override suspend fun doWork(): Result {
         val runtime = PonifyDownloadRuntime.get(applicationContext)
@@ -309,6 +465,8 @@ class PonifyDownloadWorker(
     }
 
     private suspend fun runOne(runtime: PonifyDownloadRuntime, trackId: String): Result {
+        queueDoneCount = 0
+        queueTotalCount = 1
         val quality = inputData.getString(KEY_QUALITY)?.let(PonifyDownloadQuality::fromStorage)
         val result = processWithProgress(runtime, trackId, quality)
         return resultToWorkerResult(result)
@@ -341,6 +499,8 @@ class PonifyDownloadWorker(
         val quality = inputData.getString(KEY_QUALITY)?.let(PonifyDownloadQuality::fromStorage)
         val metered = isNetworkMetered(applicationContext)
         val attemptedIds = mutableSetOf<String>()
+        queueDoneCount = 0
+        queueTotalCount = 0
         var retry = false
         var failure: String? = null
         while (true) {
@@ -355,13 +515,18 @@ class PonifyDownloadWorker(
                 }
                 break
             }
+            queueTotalCount = maxOf(queueTotalCount, queueDoneCount + candidates.size)
             val stats = SpotikDownloadQueue.runPending(
                 candidates = candidates,
                 onStart = {
                     currentJobId = it
                     attemptedIds += it
                 },
-                process = { id -> processWithProgress(runtime, id, quality) },
+                process = { id ->
+                    processWithProgress(runtime, id, quality).also {
+                        queueDoneCount++
+                    }
+                },
             )
             if (stats.retry) retry = true
             if (stats.failure != null) failure = stats.failure
@@ -438,25 +603,34 @@ class PonifyDownloadWorker(
             )
         )
         val percent = fraction?.let { (it * 100).toInt() } ?: -1
+        val nowMs = System.currentTimeMillis()
+        val phaseChanged = progress.phase != lastNotifiedPhase
+        val percentChanged = percent != lastNotifiedPercent
+        val etaChanged = progress.etaSeconds != lastNotifiedEtaSeconds
+        val throttleElapsed = nowMs - lastNotifiedAtMs >= NOTIFY_THROTTLE_MS
         if (!foregroundRefused &&
-            (progress.phase != lastNotifiedPhase ||
-                (percent != lastNotifiedPercent &&
-                    (percent < 0 || percent - lastNotifiedPercent >= 5 || percent == 100)))
+            (phaseChanged || ((percentChanged || etaChanged) && (throttleElapsed || percent == 100)))
         ) {
             lastNotifiedPhase = progress.phase
             lastNotifiedPercent = percent
+            lastNotifiedEtaSeconds = progress.etaSeconds
+            lastNotifiedAtMs = nowMs
             try {
-                val message = fraction?.let { "${(it * 100).toInt()}%" } ?: progress.phase
                 val trackLabel = listOfNotNull(
                     progress.artist?.takeIf { it.isNotBlank() },
                     progress.title?.takeIf { it.isNotBlank() },
                 ).joinToString(" — ").takeIf { it.isNotBlank() }
                 setForeground(
                     PonifyDownloadNotification.foregroundInfo(
-                        applicationContext,
-                        message,
-                        fraction,
+                        context = applicationContext,
+                        message = null,
+                        fraction = fraction,
                         trackLabel = trackLabel,
+                        phase = progress.phase,
+                        source = progress.source,
+                        etaSeconds = progress.etaSeconds,
+                        doneCount = queueDoneCount,
+                        totalCount = queueTotalCount,
                     )
                 )
             } catch (_: IllegalStateException) {
@@ -487,6 +661,7 @@ class PonifyDownloadWorker(
         const val OUTPUT_ERROR_CODE = "error_code"
         const val ERROR_CODE = "error_code"
         const val BACKOFF_SECONDS = 30L
+        private const val NOTIFY_THROTTLE_MS = 1000L
 
         fun uniqueName(trackId: String): String = WORK_NAME_PREFIX + trackId
 

@@ -336,10 +336,12 @@ fun main(args: Array<String>) {
             key(language) { RustifyTheme { com.varuna.rustify.ui.FloatingPlayer.Show(controller, icon, DesktopLinks::raise) } }
         }
 
+        val downloadProgress by appServices.ponifyBridge().downloadProgress.collectAsState()
+        val windowTitle = com.varuna.rustify.ui.spotik.formatDesktopWindowTitle(downloadProgress)
         val shortcuts = remember { Shortcuts(controller, { player.ui.value.volume }, player::setVolume) }
         Window(
             onCloseRequest = ::closeRequested,
-            title = SpotikMode.APP_NAME,
+            title = windowTitle,
             icon = icon,
             state = windowState,
             visible = windowVisible,

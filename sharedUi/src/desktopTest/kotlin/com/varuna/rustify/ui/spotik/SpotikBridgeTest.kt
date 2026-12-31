@@ -311,8 +311,8 @@ class SpotikBridgeTest {
                 configDir.resolve("config.json"),
                 """{"server_url":"http://127.0.0.1:8787","device_id":"linux-test","library_root":"$lib","token_file":"${configDir.resolve("token")}","fetcher_path":"$fetcher"}""",
             )
-            val t1 = Track(id = "trk_A", isrc = "AAA111111111", title = "One", artists = listOf("Artist"), album = "Album", albumArtist = "Artist", durationMs = 1000)
-            val t2 = Track(id = "trk_B", isrc = "BBB111111111", title = "Two", artists = listOf("Artist"), album = "Album", albumArtist = "Artist", durationMs = 1000)
+            val t1 = Track(id = "trk_A", isrc = "AAA111111111", title = "One", artists = listOf("Artist"), album = "Album", albumArtist = "Artist", durationMs = 1000, source = kotlinx.serialization.json.buildJsonObject { put("type", kotlinx.serialization.json.JsonPrimitive("http")) })
+            val t2 = Track(id = "trk_B", isrc = "BBB111111111", title = "Two", artists = listOf("Artist"), album = "Album", albumArtist = "Artist", durationMs = 1000, source = kotlinx.serialization.json.buildJsonObject { put("type", kotlinx.serialization.json.JsonPrimitive("youtube")) })
             SqliteSpotikStore(db).use { store -> store.saveMaterialized(listOf(t1, t2), emptyList(), cursor = 1L) }
 
             val calls = AtomicInteger()
@@ -352,6 +352,11 @@ class SpotikBridgeTest {
             assertTrue(firstStarted.await(2, TimeUnit.SECONDS))
             assertEquals(1, calls.get(), "second click must be queued, not run concurrently")
             assertEquals(2, bridge.downloadProgress.value.total)
+            // Предзаполненные items должны содержать оба трека в статусе QUEUED и с source из manifest.
+            val queuedItems = bridge.downloadProgress.value.items
+            assertEquals(listOf("trk_A", "trk_B"), queuedItems.map { it.trackId })
+            assertEquals(listOf(PonifyDownloadItemPhase.QUEUED, PonifyDownloadItemPhase.QUEUED), queuedItems.map { it.phase })
+            assertEquals(listOf("HTTP", "Opus/AAC (YouTube)"), queuedItems.map { it.source })
             release.countDown()
             val deadline = System.currentTimeMillis() + 3000
             while (bridge.downloadProgress.value.running && System.currentTimeMillis() < deadline) Thread.sleep(20)

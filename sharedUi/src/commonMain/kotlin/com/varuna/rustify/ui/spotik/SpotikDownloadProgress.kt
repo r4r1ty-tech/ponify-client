@@ -1,15 +1,19 @@
 package com.varuna.rustify.ui.spotik
 
+import com.varuna.rustify.platform.SpotikMode
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
 /** Fetcher stdout event categories we parse for the download banner. */
 enum class PonifyFetcherEventKind {
     RUN_START,
     TRACK_START,
+    PROGRESS,
     HTTP_DOWNLOADED,
     TAGS_WRITTEN,
     TRACK_IMPORTED,
@@ -31,6 +35,11 @@ data class PonifyFetcherEvent(
     val failed: Int? = null,
     val retryScheduled: Int? = null,
     val exitCode: Int? = null,
+    val downloadedBytes: Long? = null,
+    val totalBytes: Long? = null,
+    val percent: Int? = null,
+    val speedBytesPerSec: Long? = null,
+    val etaSeconds: Long? = null,
 )
 
 enum class PonifyDownloadErrorKind {
@@ -87,6 +96,7 @@ fun parsePonifyFetcherLine(rawLine: String): PonifyFetcherEvent? {
     val obj = runCatching { json.parseToJsonElement(line.substring(start)) as? JsonObject }.getOrNull() ?: return null
     fun str(key: String): String? = (obj[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
     fun int(key: String): Int? = (obj[key] as? JsonPrimitive)?.intOrNull
+    fun long(key: String): Long? = (obj[key] as? JsonPrimitive)?.longOrNull
     val msg = str("msg") ?: return null
     val key = str("isrc") ?: str("id")
     val recipe = str("recipe_type")
@@ -94,6 +104,17 @@ fun parsePonifyFetcherLine(rawLine: String): PonifyFetcherEvent? {
         msg == "ponify-fetcher запуск" -> PonifyFetcherEvent(PonifyFetcherEventKind.RUN_START, message = msg)
         msg == "старт загрузки" -> PonifyFetcherEvent(
             PonifyFetcherEventKind.TRACK_START, trackKey = key, recipeType = recipe, message = msg,
+        )
+        msg == "прогресс загрузки" -> PonifyFetcherEvent(
+            PonifyFetcherEventKind.PROGRESS,
+            trackKey = key,
+            recipeType = recipe,
+            message = msg,
+            downloadedBytes = long("downloaded_bytes"),
+            totalBytes = long("total_bytes"),
+            percent = int("percent"),
+            speedBytesPerSec = long("speed_bps"),
+            etaSeconds = long("eta_sec"),
         )
         msg.contains("http") && msg.contains("скачан") -> PonifyFetcherEvent(
             PonifyFetcherEventKind.HTTP_DOWNLOADED, trackKey = key, recipeType = recipe, message = msg,
@@ -249,6 +270,47 @@ fun reducePonifyDownloadProgress(
                 )
             } else current.copy(items = nextItems)
         }
+        PonifyFetcherEventKind.PROGRESS -> {
+            val t = lookupTrack(lookup, event.trackKey)
+            val src = formatFetcherSourceLabel(event.recipeType)
+            val dl = event.downloadedBytes?.takeIf { it >= 0L }
+            val tot = event.totalBytes?.takeIf { it > 0L }
+            val spd = event.speedBytesPerSec?.takeIf { it > 0L }
+            val pctProgress = when {
+                event.percent != null && event.percent >= 0 -> (event.percent.coerceIn(0, 100) / 100f)
+                dl != null && tot != null && tot > 0L -> (dl.toFloat() / tot.toFloat()).coerceIn(0f, 1f)
+                else -> null
+            }
+            val nextItems = updateItemForEvent(current.items, t) { item ->
+                val nextDownloaded = dl ?: item.downloadedBytes
+                val nextTotal = tot ?: item.totalBytes
+                val nextSpeed = spd ?: item.speedBytesPerSec
+                val nextProgress = pctProgress ?: item.progress
+                val nextEta = event.etaSeconds?.takeIf { it >= 0L }
+                    ?: if (nextTotal != null && nextTotal > nextDownloaded && nextSpeed != null && nextSpeed > 0L) {
+                        (nextTotal - nextDownloaded) / nextSpeed
+                    } else {
+                        item.etaSeconds
+                    }
+                item.copy(
+                    phase = PonifyDownloadItemPhase.DOWNLOADING,
+                    progress = nextProgress,
+                    downloadedBytes = nextDownloaded,
+                    totalBytes = nextTotal,
+                    speedBytesPerSec = nextSpeed,
+                    etaSeconds = nextEta,
+                    source = src ?: item.source,
+                )
+            }
+            if (t != null || event.trackKey != null) {
+                current.copy(
+                    currentTrackId = t?.id ?: event.trackKey ?: current.currentTrackId,
+                    currentTitle = t?.title ?: current.currentTitle,
+                    currentArtist = t?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: current.currentArtist,
+                    items = nextItems,
+                )
+            } else current.copy(items = nextItems)
+        }
         PonifyFetcherEventKind.HTTP_DOWNLOADED -> {
             val t = lookupTrack(lookup, event.trackKey)
             val nextItems = updateItemForEvent(current.items, t) { item ->
@@ -363,4 +425,27 @@ fun reducePonifyDownloadProgress(
             finishedAt = current.finishedAt ?: nowMs.takeIf { it > 0L } ?: com.varuna.rustify.platform.currentTimeMillis(),
         )
     }
+}
+
+/** Formats the desktop window title dynamically from live download progress. */
+fun formatDesktopWindowTitle(
+    progress: PonifyDownloadProgress,
+    baseTitle: String = SpotikMode.APP_NAME,
+): String {
+    if (!progress.running) return baseTitle
+    val total = progress.total.coerceAtLeast(progress.items.size)
+    if (total <= 0) return "$baseTitle · Загрузка..."
+    val completed = (progress.done + progress.failed + progress.needsManual).coerceAtLeast(0)
+    val currentIndex = (completed + if (completed < total) 1 else 0).coerceIn(1, total)
+    val activeItem = progress.items.firstOrNull { it.trackId == progress.currentTrackId }
+        ?: progress.items.firstOrNull { it.phase == PonifyDownloadItemPhase.DOWNLOADING }
+    val pct = ((activeItem?.progress ?: progress.progress) * 100f).roundToInt().coerceIn(0, 100)
+    val eta = activeItem?.etaSeconds?.takeIf { it >= 0L }
+    val detail = if (eta != null) {
+        val etaText = if (eta >= 60L) "${eta / 60L}м ${eta % 60L}с" else "${eta}с"
+        "$pct% · ~$etaText"
+    } else {
+        "$pct%"
+    }
+    return "$baseTitle · Загрузка $currentIndex/$total ($detail)"
 }

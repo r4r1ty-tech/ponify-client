@@ -535,6 +535,7 @@ class DesktopPonifyBridge(
         val only: String?,
         val total: Int,
         val tracks: List<PonifyTrackInfo>,
+        val targetTracks: List<PonifyTrackInfo>,
         val first: PonifyTrackInfo?,
     )
 
@@ -542,10 +543,22 @@ class DesktopPonifyBridge(
         val only: String?,
         val total: Int,
         val tracks: List<PonifyTrackInfo>,
+        val targetTracks: List<PonifyTrackInfo>,
         val first: PonifyTrackInfo?,
         val writeM3u: Boolean,
         val quality: PonifyDownloadQuality,
     )
+
+    private fun buildQueuedItems(tracks: List<PonifyTrackInfo>, limit: Int = 150): List<PonifyDownloadItem> =
+        tracks.take(limit.coerceAtLeast(0)).map { t ->
+            PonifyDownloadItem(
+                trackId = t.id,
+                title = t.title.ifBlank { t.id },
+                artist = t.artists.filter { it.isNotBlank() }.joinToString(", "),
+                source = t.sources.firstOrNull()?.displayLabel(),
+                phase = PonifyDownloadItemPhase.QUEUED,
+            )
+        }
 
     /** Resolve `~/` path or look up a bare program name in PATH (new-profile default "ponify-fetcher"). */
     private fun resolveFetcher(config: SpotikConfig): File? =
@@ -570,6 +583,7 @@ class DesktopPonifyBridge(
             only = target.only,
             total = target.total.coerceAtLeast(0),
             tracks = target.tracks,
+            targetTracks = target.targetTracks,
             first = target.first,
             writeM3u = writeM3u,
             quality = quality,
@@ -580,7 +594,15 @@ class DesktopPonifyBridge(
                 val duplicateQueued = pendingQueue.any { it.only == item.only && it.quality == item.quality }
                 if (!duplicateActive && !duplicateQueued) {
                     pendingQueue.addLast(item)
-                    _downloadProgress.update { cur -> cur.copy(total = cur.total + item.total) }
+                    _downloadProgress.update { cur ->
+                        val existingIds = cur.items.mapTo(HashSet()) { it.trackId }
+                        val room = (150 - cur.items.size).coerceAtLeast(0)
+                        val added = buildQueuedItems(item.targetTracks.filter { it.id !in existingIds }, limit = room)
+                        cur.copy(
+                            total = cur.total + item.total,
+                            items = if (added.isEmpty()) cur.items else cur.items + added,
+                        )
+                    }
                     log("download_queued only=${item.only ?: "-"} total=${item.total} queue_size=${pendingQueue.size}")
                 }
                 return PonifyMessage(PonifyMessageCode.DOWNLOAD_QUEUED, item.total.coerceAtLeast(1).toString())
@@ -597,6 +619,7 @@ class DesktopPonifyBridge(
                 currentTitle = item.first?.title,
                 currentArtist = item.first?.artists?.joinToString(", "),
                 cancelled = false,
+                items = buildQueuedItems(item.targetTracks),
             )
             downloadJob = downloadScope.launch {
                 val thisJob = coroutineContext[Job]
@@ -754,6 +777,7 @@ class DesktopPonifyBridge(
                 only = null,
                 total = if (wantedIds.isNotEmpty()) wantedIds.size else missing.size,
                 tracks = status.tracks,
+                targetTracks = selected,
                 first = selected.firstOrNull() ?: missing.firstOrNull(),
             )
         }
@@ -767,6 +791,7 @@ class DesktopPonifyBridge(
                 only = selected.joinToString(",") { it.id },
                 total = selected.size,
                 tracks = status.tracks,
+                targetTracks = selected,
                 first = selected.firstOrNull(),
             )
         }
@@ -781,6 +806,7 @@ class DesktopPonifyBridge(
                 only = t?.id ?: trackId,
                 total = 1,
                 tracks = status.tracks,
+                targetTracks = listOfNotNull(t),
                 first = t,
             )
         }
