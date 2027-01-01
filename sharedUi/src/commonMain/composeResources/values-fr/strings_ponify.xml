@@ -316,4 +316,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d s</string>
     <string name="ponify_eta_min_sec_fmt">~%1$dm %2$ds</string>
     <string name="ponify_eta_hour_min_fmt">~%1$dh %2$dm</string>
+    <string name="ponify_proxy_mode_title">Mode proxy serveur</string>
+    <string name="ponify_proxy_mode_desc">Passer par le serveur Ponify en cas échec direct ou toujours</string>
+    <string name="ponify_proxy_mode_auto">Auto</string>
+    <string name="ponify_proxy_mode_always">Toujours</string>
+    <string name="ponify_proxy_mode_direct">Direct uniquement</string>
+    <string name="ponify_retry_failed">Réessayer les échecs</string>
+    <string name="ponify_download_err_torrent_no_peers">Aucun pair torrent trouvé</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">Délai dépassé pour les métadonnées torrent</string>
+    <string name="ponify_download_err_torrent_download_timeout">Délai dépassé pour le téléchargement torrent</string>
+    <string name="ponify_download_err_youtube_rate_limited">Limite YouTube atteinte — réessayez plus tard ou via proxy</string>
+    <string name="ponify_download_err_youtube_not_found">Vidéo introuvable sur YouTube</string>
+    <string name="ponify_download_err_youtube_unavailable">Flux YouTube indisponible</string>
+    <string name="ponify_download_err_http_403">Accès refusé par la source (HTTP 403)</string>
+    <string name="ponify_download_err_network">Erreur réseau lors du téléchargement</string>
+    <string name="ponify_download_err_timeout">Délai de téléchargement dépassé</string>
+    <string name="ponify_download_err_no_space">Espace de stockage insuffisant</string>
+    <string name="ponify_download_err_lossless_unavailable">Source lossless indisponible pour ce titre</string>
 </resources>

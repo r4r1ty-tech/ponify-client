@@ -316,4 +316,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d秒</string>
     <string name="ponify_eta_min_sec_fmt">~%1$d分%2$d秒</string>
     <string name="ponify_eta_hour_min_fmt">~%1$d小时%2$d分</string>
+    <string name="ponify_proxy_mode_title">服务器代理模式</string>
+    <string name="ponify_proxy_mode_desc">直连失败时或始终通过 Ponify 服务器下载</string>
+    <string name="ponify_proxy_mode_auto">自动</string>
+    <string name="ponify_proxy_mode_always">始终</string>
+    <string name="ponify_proxy_mode_direct">仅直连</string>
+    <string name="ponify_retry_failed">重试失败项</string>
+    <string name="ponify_download_err_torrent_no_peers">未找到 Torrent 节点</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">Torrent 元数据超时</string>
+    <string name="ponify_download_err_torrent_download_timeout">Torrent 下载超时</string>
+    <string name="ponify_download_err_youtube_rate_limited">已触发 YouTube 限流 — 请稍后重试或使用代理</string>
+    <string name="ponify_download_err_youtube_not_found">未在 YouTube 找到该视频</string>
+    <string name="ponify_download_err_youtube_unavailable">YouTube 音频流不可用</string>
+    <string name="ponify_download_err_http_403">源站拒绝访问 (HTTP 403)</string>
+    <string name="ponify_download_err_network">下载时发生网络错误</string>
+    <string name="ponify_download_err_timeout">下载超时</string>
+    <string name="ponify_download_err_no_space">可用存储空间不足</string>
+    <string name="ponify_download_err_lossless_unavailable">该曲目暂无无损源</string>
 </resources>

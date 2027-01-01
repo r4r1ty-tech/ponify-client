@@ -32,6 +32,7 @@ class TorrentDownloadExecutor(
     private val client: OkHttpClient = buildClient(),
     private val metadataTimeoutMs: Long = DEFAULT_METADATA_TIMEOUT_MS,
     private val downloadTimeoutMs: Long = DEFAULT_DOWNLOAD_TIMEOUT_MS,
+    private val noPeersTimeoutMs: Long = DEFAULT_NO_PEERS_TIMEOUT_MS,
     private val allowInsecureLocalHttp: Boolean = false,
 ) : SpotikDownloadExecutor {
     override val type: String = "torrent"
@@ -79,6 +80,7 @@ class TorrentDownloadExecutor(
                 wantedFiles = normalized.files,
                 metadataTimeoutMs = metadataTimeoutMs,
                 downloadTimeoutMs = downloadTimeoutMs,
+                noPeersTimeoutMs = noPeersTimeoutMs,
                 onProgress = onProgress,
             )
         } catch (error: CancellationException) {
@@ -98,10 +100,10 @@ class TorrentDownloadExecutor(
                 saveDir.deleteRecursively()
                 when (result.reason) {
                     "cancelled" -> throw CancellationException("download cancelled")
-                    "torrent_file_not_found", "torrent_invalid_repository" ->
+                    "torrent_file_not_found", "torrent_invalid_repository", "torrent_no_peers" ->
                         DownloadOutcome.NeedsManual(result.reason)
                     "torrent_download_timeout" ->
-                        DownloadOutcome.NeedsManual("torrent_metadata_timeout")
+                        DownloadOutcome.Retry("torrent_download_timeout", 30_000L)
                     "torrent_stall_timeout" ->
                         DownloadOutcome.Retry("timeout", 30_000L)
                     else -> DownloadOutcome.Retry("network_error", 30_000L)
@@ -308,7 +310,8 @@ class TorrentDownloadExecutor(
 
     companion object {
         private const val TAG = "PonifyDownload"
-        const val DEFAULT_METADATA_TIMEOUT_MS = 30_000L
+        const val DEFAULT_METADATA_TIMEOUT_MS = 20_000L
+        const val DEFAULT_NO_PEERS_TIMEOUT_MS = 25_000L
         const val DEFAULT_DOWNLOAD_TIMEOUT_MS = 30L * 60L * 1000L
         private const val MAX_TORRENT_FILE_BYTES = 5 * 1024 * 1024
 

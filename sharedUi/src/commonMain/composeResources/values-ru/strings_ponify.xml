@@ -340,4 +340,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d сек</string>
     <string name="ponify_eta_min_sec_fmt">~%1$d мин %2$d сек</string>
     <string name="ponify_eta_hour_min_fmt">~%1$d ч %2$d мин</string>
+    <string name="ponify_proxy_mode_title">Прокси через сервер</string>
+    <string name="ponify_proxy_mode_desc">Скачивать через ваш сервер Ponify при сбое прямых источников или всегда</string>
+    <string name="ponify_proxy_mode_auto">Авто</string>
+    <string name="ponify_proxy_mode_always">Всегда</string>
+    <string name="ponify_proxy_mode_direct">Только напрямую</string>
+    <string name="ponify_retry_failed">Повторить упавшие</string>
+    <string name="ponify_download_err_torrent_no_peers">Нет сидов/пиров для торрента</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">Таймаут метаданных торрента</string>
+    <string name="ponify_download_err_torrent_download_timeout">Таймаут скачивания торрента</string>
+    <string name="ponify_download_err_youtube_rate_limited">Ограничение YouTube — попробуйте позже или через прокси</string>
+    <string name="ponify_download_err_youtube_not_found">Видео не найдено на YouTube</string>
+    <string name="ponify_download_err_youtube_unavailable">Поток YouTube недоступен</string>
+    <string name="ponify_download_err_http_403">Источник отклонил доступ (HTTP 403)</string>
+    <string name="ponify_download_err_network">Ошибка сети при загрузке</string>
+    <string name="ponify_download_err_timeout">Превышено время ожидания загрузки</string>
+    <string name="ponify_download_err_no_space">Недостаточно свободного места</string>
+    <string name="ponify_download_err_lossless_unavailable">Lossless-источник недоступен для этого трека</string>
 </resources>

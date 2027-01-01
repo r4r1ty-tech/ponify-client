@@ -25,6 +25,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.varuna.rustify.ponify.PonifyRuntime
 import com.varuna.rustify.spotik.core.AndroidSqliteSpotikStore
 import com.varuna.rustify.spotik.core.HlcClock
 import com.varuna.rustify.spotik.core.SpotikStore
@@ -105,6 +106,13 @@ class PonifyDownloadRuntime private constructor(
         pinnedProvider = NoPinnedRecipeProvider(),
         coverDownloader = coverDownloader,
         qualityProvider = prefs::getDownloadQuality,
+        proxyModeProvider = prefs::getProxyMode,
+        proxyConfigProvider = {
+            val account = PonifyRuntime.accountStore(appContext)
+            val url = account.serverUrl.trim()
+            val token = account.getToken()?.trim().orEmpty()
+            if (url.isNotEmpty() && token.isNotEmpty()) PonifyProxyConfig(url, token) else null
+        },
         libraryCallback = customLibraryCallback,
         deviceIdProvider = { deviceIdProvider() ?: store.getMeta("device_id") },
     )
@@ -526,6 +534,10 @@ class PonifyDownloadWorker(
     }
 
     private suspend fun runOne(runtime: PonifyDownloadRuntime, trackId: String): Result {
+        if (runtime.engine.activeDownloads == 0) {
+            runCatching { runtime.engine.resetStaleActiveToPending() }
+                .onFailure { Log.w(TAG, "stale active reset failed", it) }
+        }
         queueDoneCount = 0
         queueTotalCount = 1
         val quality = inputData.getString(KEY_QUALITY)?.let(PonifyDownloadQuality::fromStorage)
@@ -567,11 +579,12 @@ class PonifyDownloadWorker(
         while (true) {
             val now = System.currentTimeMillis()
             val wanted = runtime.store.loadWanted()
-            val candidates = SpotikDownloadQueue.orderPending(wanted, now, metered)
+            val tracksById = runtime.store.loadTracks().associateBy { it.id }
+            val candidates = SpotikDownloadQueue.orderPending(wanted, now, metered, tracksById)
                 .filter { it.trackId !in attemptedIds }
             if (candidates.isEmpty()) {
                 if (attemptedIds.isEmpty()) {
-                    scheduleUnmeteredFollowUpIfNeeded(wanted, metered)
+                    scheduleUnmeteredFollowUpIfNeeded(wanted, metered, tracksById)
                     return Result.success(workDataOf(OUTPUT_STATUS to SpotikWantedStates.DONE))
                 }
                 break
@@ -595,14 +608,15 @@ class PonifyDownloadWorker(
         }
         currentJobId = null
         val remaining = runtime.store.loadWanted()
-        scheduleUnmeteredFollowUpIfNeeded(remaining, metered)
-        val hasPending = SpotikDownloadQueue.hasAnyPending(remaining, metered)
+        val remainingTracksById = runtime.store.loadTracks().associateBy { it.id }
+        scheduleUnmeteredFollowUpIfNeeded(remaining, metered, remainingTracksById)
+        val hasPending = SpotikDownloadQueue.hasAnyPending(remaining, metered, remainingTracksById)
         return when {
-            retry || (hasPending && SpotikDownloadQueue.hasRunnablePending(remaining, System.currentTimeMillis(), metered)) ->
+            retry || (hasPending && SpotikDownloadQueue.hasRunnablePending(remaining, System.currentTimeMillis(), metered, remainingTracksById)) ->
                 Result.retry()
             remaining.any {
                 it.state == SpotikWantedStates.PENDING && it.nextAt != null &&
-                    !(metered && SpotikDownloadQueue.isTorrentRecipe(it.recipeJson))
+                    !SpotikDownloadQueue.shouldDeferForMetered(it, metered, remainingTracksById[it.trackId])
             } -> Result.retry()
             else -> Result.success(
                 workDataOf(
@@ -616,10 +630,12 @@ class PonifyDownloadWorker(
     private fun scheduleUnmeteredFollowUpIfNeeded(
         wanted: List<WantedRow>,
         metered: Boolean,
+        tracksById: Map<String, Track> = emptyMap(),
     ): Boolean = SpotikDownloadQueueScheduler.scheduleUnmeteredFollowUp(
         workManagerProvider = { WorkManager.getInstance(applicationContext) },
         wanted = wanted,
         metered = metered,
+        tracksById = tracksById,
     )
 
     private fun isNetworkMetered(context: Context): Boolean = runCatching {
@@ -778,8 +794,9 @@ internal object SpotikDownloadQueueScheduler {
         workManagerProvider: () -> WorkManager,
         wanted: List<WantedRow>,
         metered: Boolean,
+        tracksById: Map<String, Track> = emptyMap(),
     ): Boolean {
-        if (!SpotikDownloadQueue.needsUnmeteredFollowUp(wanted, metered)) return false
+        if (!SpotikDownloadQueue.needsUnmeteredFollowUp(wanted, metered, tracksById)) return false
         return try {
             workManagerProvider().enqueueUniqueWork(
                 PonifyDownloadWorker.QUEUE_UNMETERED_WORK_NAME,
@@ -849,6 +866,7 @@ class PonifyDownloadScheduler(
             queueController.enqueue(track.id)
             if (quality != null) canceller.setTrackQuality(track.id, quality)
             val unmetered = SpotikDownloadQueue.isTorrentRecipe(row.recipeJson) &&
+                !SpotikDownloadQueue.hasNonTorrentAlternative(row, track) &&
                 quality?.resolveEffective() != PonifyDownloadQuality.LOSSY_HIGH
             if (enqueueUniqueSmart(
                     PonifyDownloadWorker.uniqueName(track.id),

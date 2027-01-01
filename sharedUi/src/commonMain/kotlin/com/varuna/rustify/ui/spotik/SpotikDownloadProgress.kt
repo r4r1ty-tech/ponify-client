@@ -46,6 +46,17 @@ enum class PonifyDownloadErrorKind {
     YOUTUBE_BOT,
     QBIT_NOT_CONFIGURED,
     SOULSEEK_NOT_CONFIGURED,
+    TORRENT_NO_PEERS,
+    TORRENT_METADATA_TIMEOUT,
+    TORRENT_DOWNLOAD_TIMEOUT,
+    YOUTUBE_RATE_LIMITED,
+    YOUTUBE_NOT_FOUND,
+    YOUTUBE_UNAVAILABLE,
+    HTTP_403,
+    NETWORK_ERROR,
+    TIMEOUT,
+    NO_SPACE,
+    LOSSLESS_UNAVAILABLE,
     MANUAL_REQUIRED,
     CANCELLED,
     UNKNOWN,
@@ -76,6 +87,17 @@ fun classifyPonifyDownloadError(raw: String?): PonifyDownloadErrorKind {
         "sign in to confirm" in s || "not a bot" in s || "cookies" in s || "bot check" in s -> PonifyDownloadErrorKind.YOUTUBE_BOT
         "qbittorrent" in s || "qbt." in s || "qbt_" in s || "qbit" in s -> PonifyDownloadErrorKind.QBIT_NOT_CONFIGURED
         "slskd" in s || "soulseek" in s || "peer" in s && "не настроен" in s -> PonifyDownloadErrorKind.SOULSEEK_NOT_CONFIGURED
+        "torrent_no_peers" in s -> PonifyDownloadErrorKind.TORRENT_NO_PEERS
+        "torrent_metadata_timeout" in s -> PonifyDownloadErrorKind.TORRENT_METADATA_TIMEOUT
+        "torrent_download_timeout" in s -> PonifyDownloadErrorKind.TORRENT_DOWNLOAD_TIMEOUT
+        "youtube_rate_limited" in s -> PonifyDownloadErrorKind.YOUTUBE_RATE_LIMITED
+        "youtube_not_found" in s -> PonifyDownloadErrorKind.YOUTUBE_NOT_FOUND
+        "youtube_unavailable" in s -> PonifyDownloadErrorKind.YOUTUBE_UNAVAILABLE
+        "http_403" in s -> PonifyDownloadErrorKind.HTTP_403
+        "network_error" in s -> PonifyDownloadErrorKind.NETWORK_ERROR
+        "timeout" in s || "timed out" in s -> PonifyDownloadErrorKind.TIMEOUT
+        "no_space" in s || "no space" in s -> PonifyDownloadErrorKind.NO_SPACE
+        "lossless_unavailable" in s -> PonifyDownloadErrorKind.LOSSLESS_UNAVAILABLE
         "manual_required" in s || "needs_manual" in s || "требует ручного разбора" in s ||
             "нет рецептов" in s || "unsupported" in s || "recipe \"local\"" in s -> PonifyDownloadErrorKind.MANUAL_REQUIRED
         else -> PonifyDownloadErrorKind.UNKNOWN

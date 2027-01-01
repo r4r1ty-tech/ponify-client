@@ -316,4 +316,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d s</string>
     <string name="ponify_eta_min_sec_fmt">~%1$dm %2$ds</string>
     <string name="ponify_eta_hour_min_fmt">~%1$dh %2$dm</string>
+    <string name="ponify_proxy_mode_title">Modo proxy do servidor</string>
+    <string name="ponify_proxy_mode_desc">Baixar pelo servidor Ponify quando fontes diretas falharem ou sempre</string>
+    <string name="ponify_proxy_mode_auto">Auto</string>
+    <string name="ponify_proxy_mode_always">Sempre</string>
+    <string name="ponify_proxy_mode_direct">Apenas direto</string>
+    <string name="ponify_retry_failed">Tentar falhos novamente</string>
+    <string name="ponify_download_err_torrent_no_peers">Nenhum par de torrent encontrado</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">Tempo esgotado nos metadados do torrent</string>
+    <string name="ponify_download_err_torrent_download_timeout">Tempo esgotado no download do torrent</string>
+    <string name="ponify_download_err_youtube_rate_limited">Limite do YouTube atingido — tente mais tarde ou use proxy</string>
+    <string name="ponify_download_err_youtube_not_found">Vídeo não encontrado no YouTube</string>
+    <string name="ponify_download_err_youtube_unavailable">Fluxo do YouTube indisponível</string>
+    <string name="ponify_download_err_http_403">Acesso negado pela fonte (HTTP 403)</string>
+    <string name="ponify_download_err_network">Erro de rede durante o download</string>
+    <string name="ponify_download_err_timeout">Tempo de download esgotado</string>
+    <string name="ponify_download_err_no_space">Espaço livre insuficiente</string>
+    <string name="ponify_download_err_lossless_unavailable">Fonte lossless indisponível para esta faixa</string>
 </resources>

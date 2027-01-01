@@ -316,4 +316,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d秒</string>
     <string name="ponify_eta_min_sec_fmt">~%1$d分%2$d秒</string>
     <string name="ponify_eta_hour_min_fmt">~%1$d時間%2$d分</string>
+    <string name="ponify_proxy_mode_title">サーバープロキシモード</string>
+    <string name="ponify_proxy_mode_desc">直接取得に失敗したとき、または常にPonifyサーバー経由でダウンロードします</string>
+    <string name="ponify_proxy_mode_auto">自動</string>
+    <string name="ponify_proxy_mode_always">常に使用</string>
+    <string name="ponify_proxy_mode_direct">直接のみ</string>
+    <string name="ponify_retry_failed">失敗を再試行</string>
+    <string name="ponify_download_err_torrent_no_peers">トレントのピアが見つかりません</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">トレントメタデータがタイムアウトしました</string>
+    <string name="ponify_download_err_torrent_download_timeout">トレントのダウンロードがタイムアウトしました</string>
+    <string name="ponify_download_err_youtube_rate_limited">YouTubeの制限に達しました — 後で再試行するかプロキシを使用してください</string>
+    <string name="ponify_download_err_youtube_not_found">YouTubeで動画が見つかりません</string>
+    <string name="ponify_download_err_youtube_unavailable">YouTubeストリームが利用できません</string>
+    <string name="ponify_download_err_http_403">ソースによりアクセスが拒否されました (HTTP 403)</string>
+    <string name="ponify_download_err_network">ダウンロード中のネットワークエラー</string>
+    <string name="ponify_download_err_timeout">ダウンロードがタイムアウトしました</string>
+    <string name="ponify_download_err_no_space">空き容量が不足しています</string>
+    <string name="ponify_download_err_lossless_unavailable">この曲のロスレスソースが利用できません</string>
 </resources>

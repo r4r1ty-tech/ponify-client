@@ -336,4 +336,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d s</string>
     <string name="ponify_eta_min_sec_fmt">~%1$dm %2$ds</string>
     <string name="ponify_eta_hour_min_fmt">~%1$dh %2$dm</string>
+    <string name="ponify_proxy_mode_title">Server proxy mode</string>
+    <string name="ponify_proxy_mode_desc">Route downloads through your Ponify server when direct sources fail or always</string>
+    <string name="ponify_proxy_mode_auto">Auto</string>
+    <string name="ponify_proxy_mode_always">Always</string>
+    <string name="ponify_proxy_mode_direct">Direct only</string>
+    <string name="ponify_retry_failed">Retry failed</string>
+    <string name="ponify_download_err_torrent_no_peers">No torrent peers found</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">Torrent metadata timed out</string>
+    <string name="ponify_download_err_torrent_download_timeout">Torrent download timed out</string>
+    <string name="ponify_download_err_youtube_rate_limited">YouTube rate limit reached — try later or use proxy</string>
+    <string name="ponify_download_err_youtube_not_found">Video not found on YouTube</string>
+    <string name="ponify_download_err_youtube_unavailable">YouTube stream is unavailable</string>
+    <string name="ponify_download_err_http_403">Access denied by source (HTTP 403)</string>
+    <string name="ponify_download_err_network">Network error during download</string>
+    <string name="ponify_download_err_timeout">Download timed out</string>
+    <string name="ponify_download_err_no_space">Not enough free storage space</string>
+    <string name="ponify_download_err_lossless_unavailable">Lossless source is unavailable for this track</string>
 </resources>

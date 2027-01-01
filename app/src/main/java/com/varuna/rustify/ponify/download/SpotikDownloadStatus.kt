@@ -193,14 +193,18 @@ object SpotikDownloadStatusAggregator {
         val pending = wanted.count { it.state == SpotikWantedStates.PENDING }
         val activeWanted = wanted.filter { it.state in ACTIVE_STATES }
         val activeProgress = progress.filterValues { it.phase in ACTIVE_STATES }
-        val running = activeCount > 0 || activeWanted.isNotEmpty() || activeProgress.isNotEmpty()
+        val running = activeCount > 0 || activeProgress.isNotEmpty()
 
         val currentProgressEntry = progress.entries.firstOrNull { it.value.phase == SpotikWantedStates.DOWNLOADING }
             ?: activeProgress.entries.firstOrNull()
             ?: progress.entries.firstOrNull()
         val currentTrackId = currentProgressEntry?.key
-            ?: activeWanted.firstOrNull()?.trackId
-            ?: wanted.firstOrNull { it.state == SpotikWantedStates.PENDING }?.trackId
+            ?: if (running) {
+                activeWanted.firstOrNull()?.trackId
+                    ?: wanted.firstOrNull { it.state == SpotikWantedStates.PENDING }?.trackId
+            } else {
+                null
+            }
         val currentProgress = currentProgressEntry?.value
         val currentTrack = currentTrackId?.let(tracksById::get)
         val info = currentTrackId?.let(trackInfo::get)

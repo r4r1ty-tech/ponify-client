@@ -1,6 +1,7 @@
 package com.varuna.rustify.ponify.download
 
 import com.varuna.rustify.spotik.core.SpotikJson
+import com.varuna.rustify.spotik.core.Track
 import com.varuna.rustify.spotik.core.WantedRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -117,14 +118,30 @@ object SpotikDownloadQueue {
         return recipeJson.contains("\"type\":\"torrent\"") || recipeJson.contains("\"type\": \"torrent\"")
     }
 
+    fun hasNonTorrentAlternative(row: WantedRow, track: Track?): Boolean {
+        if (!isTorrentRecipe(row.recipeJson)) return true
+        if (track == null) return false
+        val all = listOfNotNull(track.source) + track.altSources
+        return all.any { rec ->
+            runCatching { RecipeDto.fromJsonObject(rec)?.normalize()?.type != "torrent" }.getOrDefault(false)
+        }
+    }
+
+    fun shouldDeferForMetered(
+        row: WantedRow,
+        metered: Boolean,
+        track: Track? = null,
+    ): Boolean = metered && isTorrentRecipe(row.recipeJson) && !hasNonTorrentAlternative(row, track)
+
     /**
      * Pending rows ready to run now in FIFO order (preserving incoming order), skipping future
-     * retries and deferring torrent recipes on metered networks.
+     * retries and deferring torrent-only recipes on metered networks.
      */
     fun orderPending(
         wanted: List<WantedRow>,
         nowMs: Long,
         metered: Boolean,
+        tracksById: Map<String, Track> = emptyMap(),
     ): List<WantedRow> = wanted.asSequence()
         .mapIndexed { index, row -> index to row }
         .filter { (_, row) -> row.state == SpotikWantedStates.PENDING }
@@ -132,7 +149,7 @@ object SpotikDownloadQueue {
             val nextAt = SpotikTimeCodec.parseNextAtMs(row.nextAt)
             nextAt == null || nextAt <= nowMs
         }
-        .filterNot { (_, row) -> metered && isTorrentRecipe(row.recipeJson) }
+        .filterNot { (_, row) -> shouldDeferForMetered(row, metered, tracksById[row.trackId]) }
         .sortedWith(
             compareBy<Pair<Int, WantedRow>> { (_, row) -> SpotikTimeCodec.parseNextAtMs(row.nextAt) ?: 0L }
                 .thenBy { (index, _) -> index }
@@ -144,21 +161,30 @@ object SpotikDownloadQueue {
         wanted: List<WantedRow>,
         nowMs: Long,
         metered: Boolean,
+        tracksById: Map<String, Track> = emptyMap(),
     ): Boolean = wanted.any { row ->
         val nextAt = SpotikTimeCodec.parseNextAtMs(row.nextAt)
         row.state == SpotikWantedStates.PENDING &&
             (nextAt == null || nextAt <= nowMs) &&
-            !(metered && isTorrentRecipe(row.recipeJson))
+            !shouldDeferForMetered(row, metered, tracksById[row.trackId])
     }
 
-    fun hasAnyPending(wanted: List<WantedRow>, metered: Boolean): Boolean = wanted.any {
-        it.state == SpotikWantedStates.PENDING && !(metered && isTorrentRecipe(it.recipeJson))
+    fun hasAnyPending(
+        wanted: List<WantedRow>,
+        metered: Boolean,
+        tracksById: Map<String, Track> = emptyMap(),
+    ): Boolean = wanted.any {
+        it.state == SpotikWantedStates.PENDING && !shouldDeferForMetered(it, metered, tracksById[it.trackId])
     }
 
-    /** Torrents left untouched on a metered network need a follow-up UNMETERED queue work. */
-    fun needsUnmeteredFollowUp(wanted: List<WantedRow>, metered: Boolean): Boolean =
+    /** Torrents without non-torrent alternatives left untouched on a metered network need a follow-up UNMETERED queue work. */
+    fun needsUnmeteredFollowUp(
+        wanted: List<WantedRow>,
+        metered: Boolean,
+        tracksById: Map<String, Track> = emptyMap(),
+    ): Boolean =
         metered && wanted.any {
-            it.state == SpotikWantedStates.PENDING && isTorrentRecipe(it.recipeJson)
+            it.state == SpotikWantedStates.PENDING && shouldDeferForMetered(it, metered, tracksById[it.trackId])
         }
 
     data class RunStats(

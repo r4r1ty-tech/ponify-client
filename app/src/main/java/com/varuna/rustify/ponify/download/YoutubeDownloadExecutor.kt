@@ -3,6 +3,11 @@ package com.varuna.rustify.ponify.download
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.varuna.rustify.audio.AudioSourceRegistry
+import com.varuna.rustify.audio.DownloadFormat
+import com.varuna.rustify.audio.InnertubeAudioSource
+import com.varuna.rustify.bridge.FullTrack
+import com.varuna.rustify.bridge.TrackRef
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import androidx.annotation.OptIn
@@ -400,7 +405,7 @@ class YoutubeDownloadExecutor internal constructor(
         val cooldown = cooldownUntilMs.get()
         if (cooldown > now) {
             if (context != null) {
-                tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
+                tryYoutubeFallbacks(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
             }
             return@withContext DownloadOutcome.Retry("youtube_rate_limited", cooldown - now)
         }
@@ -414,6 +419,9 @@ class YoutubeDownloadExecutor internal constructor(
             (extractor as? NewPipeYoutubeExtractor)?.cancelJob(jobId)
             if (cancelledJobs.contains(jobId)) throw CancellationException("download cancelled")
             Log.w(TAG, "YouTube extraction timed out for $videoId")
+            if (context != null) {
+                tryYoutubeFallbacks(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
+            }
             return@withContext DownloadOutcome.Retry("timeout", backoffMs)
         } catch (error: CancellationException) {
             (extractor as? NewPipeYoutubeExtractor)?.cancelJob(jobId)
@@ -433,9 +441,9 @@ class YoutubeDownloadExecutor internal constructor(
             }
             val shouldFallback = error is ContentNotAvailableException ||
                 (outcome is DownloadOutcome.NeedsManual && outcome.reason == "youtube_unavailable") ||
-                (outcome is DownloadOutcome.Retry && outcome.reason == "youtube_rate_limited")
+                (outcome is DownloadOutcome.Retry && (outcome.reason == "youtube_rate_limited" || outcome.reason == "network_error"))
             if (shouldFallback && context != null) {
-                tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
+                tryYoutubeFallbacks(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
             }
             return@withContext outcome
         }
@@ -446,7 +454,7 @@ class YoutubeDownloadExecutor internal constructor(
                 .distinct()
         if (orderedItags.isEmpty()) {
             if (context != null) {
-                tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
+                tryYoutubeFallbacks(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
             }
             return@withContext DownloadOutcome.NeedsManual("youtube_unavailable")
         }
@@ -465,11 +473,12 @@ class YoutubeDownloadExecutor internal constructor(
             if (outcome is DownloadOutcome.NeedsManual) break
         }
         val shouldFallbackAfterStream = context != null && (
-            (lastFailure is DownloadOutcome.Retry && lastFailure.reason == "youtube_rate_limited") ||
-                (lastFailure is DownloadOutcome.NeedsManual && lastFailure.reason == "youtube_unavailable")
+            (lastFailure is DownloadOutcome.Retry && (lastFailure.reason == "youtube_rate_limited" || lastFailure.reason == "network_error")) ||
+                (lastFailure is DownloadOutcome.NeedsManual && lastFailure.reason == "youtube_unavailable") ||
+                (lastFailure is DownloadOutcome.Failed && lastFailure.reason == "http_403")
             )
         if (shouldFallbackAfterStream) {
-            tryYtDlpFallback(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
+            tryYoutubeFallbacks(jobId, videoId, normalized, targetDir, onProgress)?.let { return@withContext it }
         }
         lastFailure ?: DownloadOutcome.NeedsManual("youtube_unavailable")
     }
@@ -602,6 +611,131 @@ class YoutubeDownloadExecutor internal constructor(
         } finally {
             activeCalls.remove(jobId, call)
         }
+    }
+
+    private suspend fun tryYoutubeFallbacks(
+        jobId: String,
+        videoId: String,
+        recipe: RecipeDto,
+        targetDir: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ): DownloadOutcome? {
+        tryInnertubeFallback(jobId, videoId, recipe, targetDir, onProgress)?.let { return it }
+        tryYtDlpFallback(jobId, videoId, recipe, targetDir, onProgress)?.let { return it }
+        tryDownloadChainFallback(jobId, videoId, recipe, targetDir, onProgress)?.let { return it }
+        return null
+    }
+
+    private suspend fun tryInnertubeFallback(
+        jobId: String,
+        videoId: String,
+        recipe: RecipeDto,
+        targetDir: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ): DownloadOutcome? {
+        val env = AudioSourceRegistry.environment ?: return null
+        if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
+            throw CancellationException("download cancelled")
+        }
+        val fullTrack = FullTrack(id = TrackRef.PREFIX_YTM + videoId, name = videoId)
+        val stream = runCatching {
+            InnertubeAudioSource(env).resolveStreamUrl(fullTrack, hint = videoId).getOrNull()
+        }.getOrNull() ?: return null
+        val isWebm = stream.mimeType?.contains("webm", ignoreCase = true) == true ||
+            stream.mimeType?.contains("opus", ignoreCase = true) == true
+        val rawExt = if (isWebm) "webm" else "m4a"
+        val rawFile = File(targetDir, "audio.innertube.$rawExt")
+        if (rawFile.exists()) rawFile.delete()
+        val downloadErr = downloadMedia(jobId, stream.uri, rawFile, onProgress)
+        if (downloadErr != null) return null
+        val sniffed = DownloadFormat.sniff(rawFile)
+        val needsRemux = isWebm || sniffed == DownloadFormat.WEBM
+        val (finalFile, format) = if (needsRemux) {
+            val ogg = File(targetDir, "audio.opus")
+            if (ogg.exists()) ogg.delete()
+            val ok = remuxer(rawFile, ogg)
+            rawFile.delete()
+            if (!ok || !ogg.isFile || ogg.length() <= 0L) return null
+            ogg to "opus"
+        } else {
+            val ext = sniffed?.extension ?: "m4a"
+            val target = File(targetDir, "audio.$ext")
+            if (target.exists()) target.delete()
+            if (!rawFile.renameTo(target)) {
+                rawFile.copyTo(target, overwrite = true)
+                rawFile.delete()
+            }
+            target to ext
+        }
+        val sha = SpotikDigest.sha256(finalFile) ?: return null
+        return DownloadOutcome.Done(
+            DownloadResult(
+                stagingFile = finalFile,
+                format = format,
+                quality = recipe.quality ?: if (format == "opus") "opus_128" else format,
+                sha256 = sha,
+                sizeBytes = finalFile.length(),
+                durationMs = 0L,
+                lossy = SpotikDownloadPolicy.isLossyFormat(format),
+                recipe = recipe.canonical(),
+            )
+        )
+    }
+
+    private suspend fun tryDownloadChainFallback(
+        jobId: String,
+        videoId: String,
+        recipe: RecipeDto,
+        targetDir: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ): DownloadOutcome? {
+        if (AudioSourceRegistry.environment == null) return null
+        if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
+            throw CancellationException("download cancelled")
+        }
+        val fullTrack = FullTrack(id = TrackRef.PREFIX_YTM + videoId, name = videoId)
+        val tmpFile = File(targetDir, "audio.chain.tmp")
+        if (tmpFile.exists()) tmpFile.delete()
+        val result = runCatching {
+            AudioSourceRegistry.downloadChain().downloadTo(fullTrack, tmpFile) { pct ->
+                if (pct >= 0) onProgress((pct.coerceIn(0, 100) * 10L), 1000L)
+            }
+        }.getOrNull() ?: return null
+        if (result.isFailure || !tmpFile.isFile || tmpFile.length() <= 0L) {
+            tmpFile.delete()
+            return null
+        }
+        val sniffed = DownloadFormat.sniff(tmpFile)
+        val ext = sniffed?.extension ?: SpotikAudioFormatDetector.detectMagic(tmpFile) ?: "bin"
+        val (finalFile, format) = if (ext == "webm") {
+            val ogg = File(targetDir, "audio.opus")
+            if (ogg.exists()) ogg.delete()
+            val ok = remuxer(tmpFile, ogg)
+            tmpFile.delete()
+            if (!ok || !ogg.isFile || ogg.length() <= 0L) return null
+            ogg to "opus"
+        } else {
+            val target = File(targetDir, "audio.$ext")
+            if (target.exists()) target.delete()
+            if (!tmpFile.renameTo(target)) {
+                tmpFile.copyTo(target, overwrite = true)
+                tmpFile.delete()
+            }
+            target to ext
+        }
+        val sha = SpotikDigest.sha256(finalFile) ?: return null
+        return DownloadOutcome.Done(
+            DownloadResult(
+                stagingFile = finalFile,
+                format = format,
+                quality = recipe.quality ?: format,
+                sha256 = sha,
+                sizeBytes = finalFile.length(),
+                durationMs = 0L,
+                lossy = SpotikDownloadPolicy.isLossyFormat(format),
+                recipe = recipe.canonical(),
+            )
+        )
     }
 
     private fun ensureYtDlpInit(appContext: Context) {

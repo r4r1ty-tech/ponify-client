@@ -20,6 +20,21 @@ enum class PonifyDownloadQuality(val prefValue: String, val cliValue: String?) {
     }
 }
 
+/** Server proxy mode for track downloads. */
+enum class PonifyProxyMode(val prefValue: String) {
+    AUTO("auto"),
+    ALWAYS("always"),
+    DIRECT("direct");
+
+    companion object {
+        const val PREF_KEY = "ponify_proxy_mode"
+
+        fun fromPref(raw: String?): PonifyProxyMode =
+            entries.firstOrNull { it.prefValue.equals(raw?.trim(), ignoreCase = true) }
+                ?: AUTO
+    }
+}
+
 /** Source/format entry extracted from a manifest track's `source`/`alt_sources`. */
 data class PonifyTrackSource(
     val type: String,
@@ -354,6 +369,7 @@ interface PonifyBridge {
         quality: PonifyDownloadQuality = PonifyDownloadQuality.BEST_AVAILABLE,
     ): PonifyMessage
     suspend fun updateWanted(trackId: String, action: String): PonifyMessage
+    suspend fun retryTrack(trackId: String): PonifyMessage = updateWanted(trackId, "retry")
     /** Live fetcher progress/result; collect in Compose for the download banner. */
     val downloadProgress: StateFlow<PonifyDownloadProgress>
     /** Stops the running fetcher process (best effort); true when something was running. */

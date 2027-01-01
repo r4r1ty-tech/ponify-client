@@ -661,9 +661,11 @@ class AndroidPonifyBridge(
         return wasRunning
     }
 
+    override suspend fun retryTrack(trackId: String): PonifyMessage = updateWanted(trackId, "retry")
+
     override suspend fun updateWanted(trackId: String, action: String): PonifyMessage = withContext(Dispatchers.IO) {
         runCatching {
-            libraryMutex.withLock {
+            val outcome = libraryMutex.withLock {
                 val store = storeProvider()
                 val existing = store.loadWanted()
                 if (existing.none { it.trackId == trackId }) {
@@ -671,8 +673,11 @@ class AndroidPonifyBridge(
                 }
                 val updated = when (action) {
                     "retry" -> existing.map {
-                        if (it.trackId == trackId) it.copy(state = SpotikWantedStates.PENDING, attempts = 0, lastError = null)
-                        else it
+                        if (it.trackId == trackId) {
+                            it.copy(state = SpotikWantedStates.PENDING, attempts = 0, nextAt = null, lastError = null)
+                        } else {
+                            it
+                        }
                     }
                     "manual" -> existing.map {
                         if (it.trackId == trackId) it.copy(state = SpotikWantedStates.NEEDS_MANUAL) else it
@@ -681,6 +686,9 @@ class AndroidPonifyBridge(
                     else -> return@withLock PonifyMessage(PonifyMessageCode.WANTED_UNKNOWN_ACTION)
                 }
                 store.replaceWanted(updated)
+                if (action == "retry") {
+                    SpotikDownloadStateStore.remove(store, trackId)
+                }
                 runCatching { downloadRuntimeProvider?.invoke()?.progressStore?.notifyWantedChanged() }
                 when (action) {
                     "retry" -> PonifyMessage(PonifyMessageCode.WANTED_RETRY)
@@ -688,6 +696,16 @@ class AndroidPonifyBridge(
                     else -> PonifyMessage(PonifyMessageCode.WANTED_CANCEL)
                 }
             }
+            if (action == "retry" && outcome.code == PonifyMessageCode.WANTED_RETRY) {
+                runCatching {
+                    val runtime = downloadRuntimeProvider?.invoke()
+                    val track = storeProvider().loadTracks().firstOrNull { !it.deleted && it.id == trackId }
+                    if (runtime != null && track != null) {
+                        runtime.scheduler.enqueueTrack(track)
+                    }
+                }
+            }
+            outcome
         }.getOrElse { PonifyMessage(PonifyMessageCode.WANTED_UPDATE_FAILED, it.message) }
     }
 

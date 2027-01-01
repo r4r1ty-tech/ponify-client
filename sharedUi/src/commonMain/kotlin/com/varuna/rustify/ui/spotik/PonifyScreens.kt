@@ -39,11 +39,22 @@ import com.varuna.rustify.ui.resources.ponify_download_album
 import com.varuna.rustify.ui.resources.ponify_download_error
 import com.varuna.rustify.ui.resources.ponify_download_cancel
 import com.varuna.rustify.ui.resources.ponify_download_err_cancelled
+import com.varuna.rustify.ui.resources.ponify_download_err_http_403
+import com.varuna.rustify.ui.resources.ponify_download_err_lossless_unavailable
 import com.varuna.rustify.ui.resources.ponify_download_err_manual
+import com.varuna.rustify.ui.resources.ponify_download_err_network
+import com.varuna.rustify.ui.resources.ponify_download_err_no_space
 import com.varuna.rustify.ui.resources.ponify_download_err_qbit
 import com.varuna.rustify.ui.resources.ponify_download_err_soulseek
+import com.varuna.rustify.ui.resources.ponify_download_err_timeout
+import com.varuna.rustify.ui.resources.ponify_download_err_torrent_download_timeout
+import com.varuna.rustify.ui.resources.ponify_download_err_torrent_metadata_timeout
+import com.varuna.rustify.ui.resources.ponify_download_err_torrent_no_peers
 import com.varuna.rustify.ui.resources.ponify_download_err_unknown
 import com.varuna.rustify.ui.resources.ponify_download_err_youtube
+import com.varuna.rustify.ui.resources.ponify_download_err_youtube_not_found
+import com.varuna.rustify.ui.resources.ponify_download_err_youtube_rate_limited
+import com.varuna.rustify.ui.resources.ponify_download_err_youtube_unavailable
 import com.varuna.rustify.ui.resources.ponify_download_progress_count
 import com.varuna.rustify.ui.resources.ponify_download_progress_stats
 import com.varuna.rustify.ui.resources.ponify_download_progress_title
@@ -1022,6 +1033,17 @@ internal fun ponifyDownloadErrorText(raw: String?): String? {
         PonifyDownloadErrorKind.YOUTUBE_BOT -> stringResource(Res.string.ponify_download_err_youtube)
         PonifyDownloadErrorKind.QBIT_NOT_CONFIGURED -> stringResource(Res.string.ponify_download_err_qbit)
         PonifyDownloadErrorKind.SOULSEEK_NOT_CONFIGURED -> stringResource(Res.string.ponify_download_err_soulseek)
+        PonifyDownloadErrorKind.TORRENT_NO_PEERS -> stringResource(Res.string.ponify_download_err_torrent_no_peers)
+        PonifyDownloadErrorKind.TORRENT_METADATA_TIMEOUT -> stringResource(Res.string.ponify_download_err_torrent_metadata_timeout)
+        PonifyDownloadErrorKind.TORRENT_DOWNLOAD_TIMEOUT -> stringResource(Res.string.ponify_download_err_torrent_download_timeout)
+        PonifyDownloadErrorKind.YOUTUBE_RATE_LIMITED -> stringResource(Res.string.ponify_download_err_youtube_rate_limited)
+        PonifyDownloadErrorKind.YOUTUBE_NOT_FOUND -> stringResource(Res.string.ponify_download_err_youtube_not_found)
+        PonifyDownloadErrorKind.YOUTUBE_UNAVAILABLE -> stringResource(Res.string.ponify_download_err_youtube_unavailable)
+        PonifyDownloadErrorKind.HTTP_403 -> stringResource(Res.string.ponify_download_err_http_403)
+        PonifyDownloadErrorKind.NETWORK_ERROR -> stringResource(Res.string.ponify_download_err_network)
+        PonifyDownloadErrorKind.TIMEOUT -> stringResource(Res.string.ponify_download_err_timeout)
+        PonifyDownloadErrorKind.NO_SPACE -> stringResource(Res.string.ponify_download_err_no_space)
+        PonifyDownloadErrorKind.LOSSLESS_UNAVAILABLE -> stringResource(Res.string.ponify_download_err_lossless_unavailable)
         PonifyDownloadErrorKind.MANUAL_REQUIRED -> stringResource(Res.string.ponify_download_err_manual)
         PonifyDownloadErrorKind.CANCELLED -> stringResource(Res.string.ponify_download_err_cancelled)
         PonifyDownloadErrorKind.UNKNOWN -> {

@@ -1,7 +1,10 @@
 package com.varuna.rustify.ponify.download
 
+import com.varuna.rustify.spotik.core.Track
 import com.varuna.rustify.spotik.core.WantedRow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -96,5 +99,30 @@ class SpotikDownloadQueueTest {
         )
         assertEquals(SpotikDownloadWorkerAction.SUCCESS, decision.action)
         assertEquals(SpotikWantedStates.NEEDS_MANUAL, decision.status)
+    }
+
+    @Test
+    fun meteredNetworkDoesNotDeferTorrentTrackWithNonTorrentAltSources() {
+        val now = 1_000_000L
+        val torrentJson = """{"type":"torrent","infohash":"${"a".repeat(40)}"}"""
+        val wanted = listOf(
+            row("trk_only_torrent", recipe = torrentJson),
+            row("trk_with_yt_alt", recipe = torrentJson),
+        )
+        val tracksById = mapOf(
+            "trk_only_torrent" to Track(
+                id = "trk_only_torrent",
+                source = buildJsonObject { put("type", "torrent"); put("infohash", "a".repeat(40)) },
+            ),
+            "trk_with_yt_alt" to Track(
+                id = "trk_with_yt_alt",
+                source = buildJsonObject { put("type", "torrent"); put("infohash", "a".repeat(40)) },
+                altSources = listOf(buildJsonObject { put("type", "youtube"); put("video_id", "dQw4w9WgXcQ") }),
+            ),
+        )
+        val ordered = SpotikDownloadQueue.orderPending(wanted, now, metered = true, tracksById = tracksById)
+        assertEquals(listOf("trk_with_yt_alt"), ordered.map { it.trackId })
+        assertTrue(SpotikDownloadQueue.needsUnmeteredFollowUp(listOf(wanted[0]), metered = true, tracksById = tracksById))
+        assertFalse(SpotikDownloadQueue.needsUnmeteredFollowUp(listOf(wanted[1]), metered = true, tracksById = tracksById))
     }
 }

@@ -314,8 +314,24 @@ class SpotikUiLogicTest {
         assertEquals(PonifyDownloadErrorKind.SOULSEEK_NOT_CONFIGURED, classifyPonifyDownloadError("soulseek: slskd не настроен"))
         assertEquals(PonifyDownloadErrorKind.MANUAL_REQUIRED, classifyPonifyDownloadError("unsupported recipe"))
         assertEquals(PonifyDownloadErrorKind.MANUAL_REQUIRED, classifyPonifyDownloadError("manual_required"))
+        assertEquals(PonifyDownloadErrorKind.TORRENT_NO_PEERS, classifyPonifyDownloadError("torrent_no_peers"))
+        assertEquals(PonifyDownloadErrorKind.TORRENT_METADATA_TIMEOUT, classifyPonifyDownloadError("torrent_metadata_timeout"))
+        assertEquals(PonifyDownloadErrorKind.TORRENT_DOWNLOAD_TIMEOUT, classifyPonifyDownloadError("torrent_download_timeout"))
+        assertEquals(PonifyDownloadErrorKind.YOUTUBE_RATE_LIMITED, classifyPonifyDownloadError("youtube_rate_limited"))
+        assertEquals(PonifyDownloadErrorKind.YOUTUBE_NOT_FOUND, classifyPonifyDownloadError("youtube_not_found"))
+        assertEquals(PonifyDownloadErrorKind.YOUTUBE_UNAVAILABLE, classifyPonifyDownloadError("youtube_unavailable"))
+        assertEquals(PonifyDownloadErrorKind.HTTP_403, classifyPonifyDownloadError("http_403"))
+        assertEquals(PonifyDownloadErrorKind.NETWORK_ERROR, classifyPonifyDownloadError("network_error"))
+        assertEquals(PonifyDownloadErrorKind.TIMEOUT, classifyPonifyDownloadError("timeout"))
+        assertEquals(PonifyDownloadErrorKind.NO_SPACE, classifyPonifyDownloadError("no_space"))
+        assertEquals(PonifyDownloadErrorKind.LOSSLESS_UNAVAILABLE, classifyPonifyDownloadError("lossless_unavailable"))
         assertEquals(PonifyDownloadErrorKind.UNKNOWN, classifyPonifyDownloadError("something odd"))
         assertEquals(PonifyDownloadErrorKind.UNKNOWN, classifyPonifyDownloadError(null))
+
+        assertEquals(PonifyProxyMode.AUTO, PonifyProxyMode.fromPref(null))
+        assertEquals(PonifyProxyMode.AUTO, PonifyProxyMode.fromPref("unexpected"))
+        assertEquals(PonifyProxyMode.ALWAYS, PonifyProxyMode.fromPref("always"))
+        assertEquals(PonifyProxyMode.DIRECT, PonifyProxyMode.fromPref("direct"))
 
         val raw = "GET https://cdn.example/a?token=SECRET123&x=1 failed; Authorization: Bearer TOPSECRET"
         val clean = sanitizePonifyDownloadError(raw)!!

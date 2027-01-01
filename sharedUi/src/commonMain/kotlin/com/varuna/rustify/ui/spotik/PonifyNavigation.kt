@@ -69,6 +69,8 @@ import com.varuna.rustify.ui.resources.ponify_downloads_title
 import com.varuna.rustify.ui.resources.ponify_eta_hour_min_fmt
 import com.varuna.rustify.ui.resources.ponify_eta_min_sec_fmt
 import com.varuna.rustify.ui.resources.ponify_eta_sec_fmt
+import com.varuna.rustify.ui.resources.ponify_retry
+import com.varuna.rustify.ui.resources.ponify_retry_failed
 import com.varuna.rustify.ui.resources.ponify_download_missing_fmt
 import com.varuna.rustify.ui.resources.ponify_download_queue
 import com.varuna.rustify.ui.resources.ponify_download_queue_empty
@@ -620,9 +622,13 @@ fun PonifyShell(
         val widthDp = with(density) { constraints.maxWidth.toDp().value }
         val wide = ponifyShellUsesRail(widthDp)
         val compactPhone = ponifyIsCompactPhone(widthDp)
-        val downloadFinishedVisible = !downloadProgress.running && downloadProgress.finishedAt != null &&
-            downloadProgress.finishedAt != dismissedDownloadAt &&
-            (downloadProgress.total > 0 || downloadProgress.lastError != null || downloadProgress.items.isNotEmpty())
+        val hasUnresolvedIssues = !downloadProgress.running &&
+            (downloadProgress.failed > 0 || downloadProgress.needsManual > 0)
+        val downloadFinishedVisible = !downloadProgress.running && (
+            (downloadProgress.finishedAt != null && downloadProgress.finishedAt != dismissedDownloadAt &&
+                (downloadProgress.total > 0 || downloadProgress.lastError != null || downloadProgress.items.isNotEmpty())) ||
+                (downloadProgress.finishedAt == null && hasUnresolvedIssues && dismissedDownloadAt != -1L)
+            )
         val showDownloadChip = downloadProgress.running || downloadFinishedVisible
         val downloadIndicator: (@Composable () -> Unit)? = if (showDownloadChip) {
             {
@@ -915,10 +921,29 @@ fun PonifyShell(
                 compactPhone = compactPhone,
                 onCancel = { bridge.cancelDownload() },
                 onHide = {
-                    dismissedDownloadAt = downloadProgress.finishedAt
+                    dismissedDownloadAt = downloadProgress.finishedAt ?: -1L
                     showDownloadDetails = false
                 },
                 onDismiss = { showDownloadDetails = false },
+                onRetryTrack = { id -> startDownload { bridge.retryTrack(id) } },
+                onRetryAllFailed = {
+                    val failedIds = (
+                        downloadProgress.items
+                            .filter {
+                                it.phase == PonifyDownloadItemPhase.FAILED ||
+                                    it.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
+                            }
+                            .map { it.trackId } +
+                            status.wanted
+                                .filter { it.state == "failed" || it.state == "needs_manual" }
+                                .map { it.trackId }
+                        ).distinct()
+                    if (failedIds.isNotEmpty()) {
+                        scope.launch {
+                            failedIds.forEach { id -> runCatching { bridge.retryTrack(id) } }
+                        }
+                    }
+                },
             )
         }
         }
@@ -1313,11 +1338,16 @@ internal fun PonifyDownloadDetailsSheet(
     onCancel: () -> Unit,
     onHide: () -> Unit,
     onDismiss: () -> Unit,
+    onRetryTrack: (String) -> Unit = {},
+    onRetryAllFailed: () -> Unit = {},
 ) {
     val content: @Composable () -> Unit = {
         val colors = MaterialTheme.colorScheme
         val total = progress.total.coerceAtLeast(progress.items.size)
         val processed = progress.processed.coerceAtMost(total.coerceAtLeast(0))
+        val hasFailedItems = progress.failed > 0 || progress.needsManual > 0 || progress.items.any {
+            it.phase == PonifyDownloadItemPhase.FAILED || it.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1341,13 +1371,23 @@ internal fun PonifyDownloadDetailsSheet(
                         color = colors.onSurfaceVariant,
                     )
                 }
-                if (progress.running) {
-                    TextButton(onClick = onCancel) {
-                        Text(stringResource(Res.string.ponify_download_cancel))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!progress.running && hasFailedItems) {
+                        TextButton(onClick = onRetryAllFailed) {
+                            Text(stringResource(Res.string.ponify_retry_failed))
+                        }
                     }
-                } else {
-                    TextButton(onClick = onHide) {
-                        Text(stringResource(Res.string.ponify_download_hide))
+                    if (progress.running) {
+                        TextButton(onClick = onCancel) {
+                            Text(stringResource(Res.string.ponify_download_cancel))
+                        }
+                    } else {
+                        TextButton(onClick = onHide) {
+                            Text(stringResource(Res.string.ponify_download_hide))
+                        }
                     }
                 }
             }
@@ -1390,7 +1430,10 @@ internal fun PonifyDownloadDetailsSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(progress.items, key = { it.trackId }) { item ->
-                        PonifyDownloadItemRow(item = item)
+                        PonifyDownloadItemRow(
+                            item = item,
+                            onRetry = { onRetryTrack(item.trackId) },
+                        )
                     }
                 }
             }
@@ -1423,7 +1466,10 @@ internal fun PonifyDownloadDetailsSheet(
 }
 
 @Composable
-private fun PonifyDownloadItemRow(item: PonifyDownloadItem) {
+private fun PonifyDownloadItemRow(
+    item: PonifyDownloadItem,
+    onRetry: () -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     val phaseLabel = ponifyPhaseLabel(item.phase)
     val isError = item.phase == PonifyDownloadItemPhase.FAILED || item.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
@@ -1489,6 +1535,16 @@ private fun PonifyDownloadItemRow(item: PonifyDownloadItem) {
                         containerColor = colors.secondaryContainer,
                         contentColor = colors.onSecondaryContainer,
                     )
+                }
+                if (isError) {
+                    IconButton(onClick = onRetry, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(Res.string.ponify_retry),
+                            tint = colors.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
             Row(

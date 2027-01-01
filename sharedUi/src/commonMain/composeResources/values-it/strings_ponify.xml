@@ -316,4 +316,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d s</string>
     <string name="ponify_eta_min_sec_fmt">~%1$dm %2$ds</string>
     <string name="ponify_eta_hour_min_fmt">~%1$dh %2$dm</string>
+    <string name="ponify_proxy_mode_title">Modalità proxy server</string>
+    <string name="ponify_proxy_mode_desc">Instrada i download tramite il server Ponify se le fonti dirette falliscono o sempre</string>
+    <string name="ponify_proxy_mode_auto">Auto</string>
+    <string name="ponify_proxy_mode_always">Sempre</string>
+    <string name="ponify_proxy_mode_direct">Solo diretto</string>
+    <string name="ponify_retry_failed">Riprova falliti</string>
+    <string name="ponify_download_err_torrent_no_peers">Nessun peer torrent trovato</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">Timeout metadati torrent</string>
+    <string name="ponify_download_err_torrent_download_timeout">Timeout download torrent</string>
+    <string name="ponify_download_err_youtube_rate_limited">Limite YouTube raggiunto — riprova più tardi o usa il proxy</string>
+    <string name="ponify_download_err_youtube_not_found">Video non trovato su YouTube</string>
+    <string name="ponify_download_err_youtube_unavailable">Flusso YouTube non disponibile</string>
+    <string name="ponify_download_err_http_403">Accesso negato dalla fonte (HTTP 403)</string>
+    <string name="ponify_download_err_network">Errore di rete durante il download</string>
+    <string name="ponify_download_err_timeout">Timeout del download</string>
+    <string name="ponify_download_err_no_space">Spazio di archiviazione insufficiente</string>
+    <string name="ponify_download_err_lossless_unavailable">Fonte lossless non disponibile per questa traccia</string>
 </resources>

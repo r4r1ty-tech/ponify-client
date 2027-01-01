@@ -42,6 +42,7 @@ interface TorrentEngine {
         wantedFiles: List<String>?,
         metadataTimeoutMs: Long,
         downloadTimeoutMs: Long,
+        noPeersTimeoutMs: Long = LibtorrentTorrentEngine.DEFAULT_NO_PEERS_TIMEOUT_MS,
         onProgress: (downloaded: Long, total: Long?) -> Unit,
     ): TorrentEngineResult
 
@@ -138,6 +139,7 @@ class LibtorrentTorrentEngine : TorrentEngine {
         wantedFiles: List<String>?,
         metadataTimeoutMs: Long,
         downloadTimeoutMs: Long,
+        noPeersTimeoutMs: Long,
         onProgress: (downloaded: Long, total: Long?) -> Unit,
     ): TorrentEngineResult = workerMutex.withLock {
         withContext(Dispatchers.IO) {
@@ -180,7 +182,9 @@ class LibtorrentTorrentEngine : TorrentEngine {
                     }
                 }
                 val hash = Sha1Hash.parseHex(hashHex.lowercase(Locale.ROOT))
+                val effectiveNoPeersTimeoutMs = noPeersTimeoutMs.coerceAtLeast(1_000L)
                 val metadataDeadline = System.currentTimeMillis() + metadataTimeoutMs.coerceAtLeast(1_000L)
+                var noPeersMetaSinceMs: Long? = null
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     if (cancelFlag.get()) return@withContext TorrentEngineResult.Failure("cancelled")
@@ -189,6 +193,7 @@ class LibtorrentTorrentEngine : TorrentEngine {
                         if (found != null) handle = found
                     }
                     val h = handle
+                    var hasPeers = false
                     if (h != null && h.isValid) {
                         activeHandles[jobId] = h
                         val status = h.status()
@@ -196,8 +201,18 @@ class LibtorrentTorrentEngine : TorrentEngine {
                         if (status.errorCode().isError) {
                             return@withContext TorrentEngineResult.Failure("torrent_error")
                         }
+                        hasPeers = status.numPeers() > 0 || status.numSeeds() > 0
                     }
-                    if (System.currentTimeMillis() >= metadataDeadline) {
+                    val now = System.currentTimeMillis()
+                    if (hasPeers) {
+                        noPeersMetaSinceMs = null
+                    } else {
+                        val since = noPeersMetaSinceMs ?: now.also { noPeersMetaSinceMs = it }
+                        if (now - since >= effectiveNoPeersTimeoutMs) {
+                            return@withContext TorrentEngineResult.Failure("torrent_no_peers")
+                        }
+                    }
+                    if (now >= metadataDeadline) {
                         return@withContext TorrentEngineResult.MetadataTimeout()
                     }
                     delay(POLL_MS)
@@ -220,6 +235,7 @@ class LibtorrentTorrentEngine : TorrentEngine {
                 val downloadDeadline = System.currentTimeMillis() + downloadTimeoutMs.coerceAtLeast(5_000L)
                 var lastProgressBytes = 0L
                 var lastProgressAtMs = System.currentTimeMillis()
+                var noPeersZeroBytesSinceMs: Long? = null
                 val effectiveStallTimeoutMs = stallTimeoutMs.coerceAtLeast(10_000L)
                 while (true) {
                     currentCoroutineContext().ensureActive()
@@ -234,6 +250,14 @@ class LibtorrentTorrentEngine : TorrentEngine {
                         (fileSize > 0L && progress >= fileSize)
                     if (finished) break
                     val now = System.currentTimeMillis()
+                    if (progress == 0L && status.numPeers() == 0 && status.numSeeds() == 0) {
+                        val since = noPeersZeroBytesSinceMs ?: now.also { noPeersZeroBytesSinceMs = it }
+                        if (now - since >= effectiveNoPeersTimeoutMs) {
+                            return@withContext TorrentEngineResult.Failure("torrent_no_peers")
+                        }
+                    } else {
+                        noPeersZeroBytesSinceMs = null
+                    }
                     if (progress > lastProgressBytes) {
                         lastProgressBytes = progress
                         lastProgressAtMs = now
@@ -298,6 +322,7 @@ class LibtorrentTorrentEngine : TorrentEngine {
         private const val TAG = "PonifyDownload"
         const val UPLOAD_LIMIT_BYTES_PER_SEC = 10 * 1024
         const val DEFAULT_STALL_TIMEOUT_MS = 90_000L
+        const val DEFAULT_NO_PEERS_TIMEOUT_MS = 25_000L
         private const val POLL_MS = 300L
     }
 }

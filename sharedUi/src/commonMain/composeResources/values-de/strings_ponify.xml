@@ -316,4 +316,21 @@
     <string name="ponify_eta_sec_fmt">~%1$d s</string>
     <string name="ponify_eta_min_sec_fmt">~%1$d Min. %2$d s</string>
     <string name="ponify_eta_hour_min_fmt">~%1$d Std. %2$d Min.</string>
+    <string name="ponify_proxy_mode_title">Server-Proxy-Modus</string>
+    <string name="ponify_proxy_mode_desc">Downloads über den Ponify-Server leiten, wenn direkte Quellen fehlschlagen oder immer</string>
+    <string name="ponify_proxy_mode_auto">Auto</string>
+    <string name="ponify_proxy_mode_always">Immer</string>
+    <string name="ponify_proxy_mode_direct">Nur direkt</string>
+    <string name="ponify_retry_failed">Fehlgeschlagene wiederholen</string>
+    <string name="ponify_download_err_torrent_no_peers">Keine Torrent-Peers gefunden</string>
+    <string name="ponify_download_err_torrent_metadata_timeout">Zeitüberschreitung bei Torrent-Metadaten</string>
+    <string name="ponify_download_err_torrent_download_timeout">Zeitüberschreitung beim Torrent-Download</string>
+    <string name="ponify_download_err_youtube_rate_limited">YouTube-Limit erreicht — später oder per Proxy versuchen</string>
+    <string name="ponify_download_err_youtube_not_found">Video auf YouTube nicht gefunden</string>
+    <string name="ponify_download_err_youtube_unavailable">YouTube-Stream ist nicht verfügbar</string>
+    <string name="ponify_download_err_http_403">Zugriff von Quelle verweigert (HTTP 403)</string>
+    <string name="ponify_download_err_network">Netzwerkfehler beim Download</string>
+    <string name="ponify_download_err_timeout">Zeitüberschreitung beim Download</string>
+    <string name="ponify_download_err_no_space">Nicht genügend freier Speicherplatz</string>
+    <string name="ponify_download_err_lossless_unavailable">Lossless-Quelle für diesen Titel nicht verfügbar</string>
 </resources>

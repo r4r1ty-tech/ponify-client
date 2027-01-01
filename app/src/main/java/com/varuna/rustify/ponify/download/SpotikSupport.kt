@@ -7,6 +7,7 @@ import android.system.Os
 import android.system.OsConstants
 import com.varuna.rustify.spotik.core.SpotikJson
 import com.varuna.rustify.spotik.core.SpotikStore
+import com.varuna.rustify.ui.spotik.PonifyProxyMode
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -473,10 +474,14 @@ class DownloadStorage internal constructor(private val usableBytes: (directory: 
     }
 }
 
-/** Small SharedPreferences wrapper for persisted downloader settings (quality policy). */
-class SpotikDownloadPrefs(private val prefs: SharedPreferences) {
+/** Small SharedPreferences wrapper for persisted downloader settings (quality policy, proxy mode). */
+class SpotikDownloadPrefs(
+    private val prefs: SharedPreferences,
+    private val uiPrefs: SharedPreferences? = null,
+) {
     constructor(context: Context) : this(
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        uiPrefs = context.applicationContext.getSharedPreferences("rustify_settings", Context.MODE_PRIVATE),
     )
 
     fun getDownloadQuality(): PonifyDownloadQuality =
@@ -484,6 +489,17 @@ class SpotikDownloadPrefs(private val prefs: SharedPreferences) {
 
     fun setDownloadQuality(quality: PonifyDownloadQuality) {
         prefs.edit().putString(KEY_DOWNLOAD_QUALITY, quality.storageValue).apply()
+    }
+
+    fun getProxyMode(): PonifyProxyMode {
+        val raw = uiPrefs?.getString(PonifyProxyMode.PREF_KEY, null)
+            ?: prefs.getString(PonifyProxyMode.PREF_KEY, null)
+        return PonifyProxyMode.fromPref(raw)
+    }
+
+    fun setProxyMode(mode: PonifyProxyMode) {
+        prefs.edit().putString(PonifyProxyMode.PREF_KEY, mode.prefValue).apply()
+        uiPrefs?.edit()?.putString(PonifyProxyMode.PREF_KEY, mode.prefValue)?.apply()
     }
 
     companion object {

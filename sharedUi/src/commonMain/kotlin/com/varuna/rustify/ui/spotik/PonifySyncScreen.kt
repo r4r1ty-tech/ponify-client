@@ -194,6 +194,11 @@ import com.varuna.rustify.ui.resources.ponify_quality_lossy
 import com.varuna.rustify.ui.resources.ponify_quality_lossy_desc
 import com.varuna.rustify.ui.resources.ponify_quality_remember
 import com.varuna.rustify.ui.resources.ponify_quality_setting_desc
+import com.varuna.rustify.ui.resources.ponify_proxy_mode_always
+import com.varuna.rustify.ui.resources.ponify_proxy_mode_auto
+import com.varuna.rustify.ui.resources.ponify_proxy_mode_desc
+import com.varuna.rustify.ui.resources.ponify_proxy_mode_direct
+import com.varuna.rustify.ui.resources.ponify_proxy_mode_title
 import com.varuna.rustify.ui.resources.ponify_quality_setting_title
 import com.varuna.rustify.ui.resources.ponify_quality_start_download
 
@@ -400,6 +405,7 @@ internal fun PonifySyncScreen(
     var autoDownload by remember { mutableStateOf(prefs.getBoolean("ponify_auto_download", false)) }
     var writeM3u by remember { mutableStateOf(prefs.getBoolean("ponify_write_m3u", true)) }
     var qualityPref by remember { mutableStateOf(PonifyDownloadQuality.fromPref(prefs.getString(PonifyDownloadQuality.PREF_KEY))) }
+    var proxyModePref by remember { mutableStateOf(PonifyProxyMode.fromPref(prefs.getString(PonifyProxyMode.PREF_KEY))) }
     var showOnboarding by remember { mutableStateOf(!status.configured) }
     LaunchedEffect(status.configured) { if (status.configured) showOnboarding = false }
     if (!status.configured && showOnboarding) {
@@ -606,6 +612,11 @@ internal fun PonifySyncScreen(
                                         qualityPref = it
                                         prefs.putString(PonifyDownloadQuality.PREF_KEY, it.prefValue)
                                     },
+                                    proxyModePref = proxyModePref,
+                                    onProxyModePrefChange = {
+                                        proxyModePref = it
+                                        prefs.putString(PonifyProxyMode.PREF_KEY, it.prefValue)
+                                    },
                                     onSaveConfig = {
                                         scope.launch {
                                             busy = true
@@ -689,6 +700,11 @@ internal fun PonifySyncScreen(
                                 onQualityPrefChange = {
                                     qualityPref = it
                                     prefs.putString(PonifyDownloadQuality.PREF_KEY, it.prefValue)
+                                },
+                                proxyModePref = proxyModePref,
+                                onProxyModePrefChange = {
+                                    proxyModePref = it
+                                    prefs.putString(PonifyProxyMode.PREF_KEY, it.prefValue)
                                 },
                                 onSaveConfig = {
                                     scope.launch {
@@ -1062,6 +1078,8 @@ private fun PonifySyncConnectionAndSettingsCard(
     onWriteM3uChange: (Boolean) -> Unit,
     qualityPref: PonifyDownloadQuality,
     onQualityPrefChange: (PonifyDownloadQuality) -> Unit,
+    proxyModePref: PonifyProxyMode,
+    onProxyModePrefChange: (PonifyProxyMode) -> Unit,
     onSaveConfig: () -> Unit,
     onSaveToken: () -> Unit,
     onClearToken: () -> Unit,
@@ -1074,6 +1092,12 @@ private fun PonifySyncConnectionAndSettingsCard(
         PonifyDownloadQuality.LOSSY_HIGH to stringResource(Res.string.ponify_quality_lossy),
     )
     val currentQualityLabel = qualityChoices.firstOrNull { it.first == qualityPref }?.second ?: ""
+    val proxyModeChoices = listOf(
+        PonifyProxyMode.AUTO to stringResource(Res.string.ponify_proxy_mode_auto),
+        PonifyProxyMode.ALWAYS to stringResource(Res.string.ponify_proxy_mode_always),
+        PonifyProxyMode.DIRECT to stringResource(Res.string.ponify_proxy_mode_direct),
+    )
+    val currentProxyModeLabel = proxyModeChoices.firstOrNull { it.first == proxyModePref }?.second ?: ""
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -1241,6 +1265,49 @@ private fun PonifySyncConnectionAndSettingsCard(
                             FilterChip(
                                 selected = qualityPref == q,
                                 onClick = { onQualityPrefChange(q) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            stringResource(Res.string.ponify_proxy_mode_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        if (currentProxyModeLabel.isNotBlank()) {
+                            PonifyPill(
+                                text = currentProxyModeLabel,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(Res.string.ponify_proxy_mode_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        proxyModeChoices.forEach { (mode, label) ->
+                            FilterChip(
+                                selected = proxyModePref == mode,
+                                onClick = { onProxyModePrefChange(mode) },
                                 label = { Text(label) },
                             )
                         }
