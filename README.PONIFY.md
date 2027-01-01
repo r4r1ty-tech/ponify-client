@@ -9,7 +9,7 @@
 
 Этот репозиторий (**`r4r1ty-tech/ponify-client`**) — единое кроссплатформенное приложение **Ponify** для **Linux Desktop** (Fedora / Wayland / niri / XWayland) и **Android**. Обе платформы делят общий интерфейс **Compose Multiplatform Material 3 Expressive**, общую тему и дизайн-токены, единое KMP-ядро синхронизации и протокол **`ponify-syncd 0.4.0`**.
 
-- **Идентификаторы приложения:** **Ponify** · `fun.r4r1ty.ponify` (Linux `.desktop` / MPRIS / Secret Service и Android `applicationId`).
+- **Идентификаторы и версия:** **Ponify** · `fun.r4r1ty.ponify` (Linux `.desktop` / MPRIS / Secret Service и Android `applicationId`) · **`0.0.0-dev10`** (`versionCode=10`, коммит `21a3577e`).
 - **Лицензия:** **GPL-3.0-only** — [LICENSE](LICENSE), [NOTICE](NOTICE), [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) сохранены без изменений.
 - **Сервер и спецификация:** [r4r1ty-tech/ponify-server](https://github.com/r4r1ty-tech/ponify-server) (`ponify-syncd 0.4.0`, Go + SQLite, без хранения аудио на сервере).
 - **Готовые сборки:** [github.com/r4r1ty-tech/ponify-client/releases](https://github.com/r4r1ty-tech/ponify-client/releases)
@@ -23,10 +23,10 @@
 
 | Слой | Назначение |
 |---|---|
-| Общий Compose Multiplatform UI (`:sharedUi`) | Адаптивный Material 3 Expressive интерфейс: боковая панель (rail 232 dp) на ПК и компактная мобильная навигация на телефоне; общие экраны «Главная», «Поиск», «Медиатека», «Любимые песни», «Альбомы», «Синхронизация», «Ponify Connect», «Статистика», «Сейчас играет» и «Настройки» |
-| Единое KMP-ядро синхронизации | Клиент HTTP API `ponify-syncd 0.4.0`, HLC/LWW-редьюсер, offline-outbox, проверка v1/v2 `features`, локальное хранилище SQLite (WAL), Connect-клиент (SSE + polling fallback), буфер offline-first статистики и генерация M3U8 |
-| Платформа Linux (`:desktopApp`) | Окно Compose Desktop, адаптивный HiDPI-масштаб (в т.ч. niri IPC), MPRIS (`org.mpris.MediaPlayer2.fun.r4r1ty.ponify`), Secret Service keyring (fallback `~/.config/ponify/token` `0600`), фоновый CLI `--ponify-sync` и systemd-таймер, внешний `ponify-fetcher` |
-| Платформа Android (`:app`) | MediaStore (`Music/Ponify`), Android Keystore, встроенная докачка аудио в APK (HTTP / YouTube / торренты), пробуждение спящего устройства через self-hosted `ntfy` + UnifiedPush |
+| Общий Compose Multiplatform UI (`:sharedUi`) | Адаптивный Material 3 Expressive интерфейс: боковая панель (rail 232 dp) на ПК и компактная мобильная навигация на телефоне; системный жест «Назад» (`PlatformBackHandler` + `backStack` + `ponifyParentRoute`); адаптивные карточки треков и окно загрузок (`PonifyDownloadDetailsSheet`, `PonifyDownloadItemRow`); общие экраны «Главная», «Поиск», «Медиатека», «Любимые песни», «Альбомы», «Синхронизация», «Ponify Connect», «Статистика», «Сейчас играет» и «Настройки» |
+| Единое KMP-ядро синхронизации (`:spotik-core`) | Клиент HTTP API `ponify-syncd 0.4.0`, HLC/LWW-редьюсер, offline-outbox, проверка v1/v2 `features`, локальное хранилище SQLite (WAL, schema v4), Connect-клиент (SSE + polling fallback), буфер offline-first статистики и генерация M3U8 |
+| Платформа Linux (`:desktopApp`) | Окно Compose Desktop с динамическим заголовком и прогрессом загрузок (`SpotikDownloadProgress`, `DesktopPonifyBridge`), адаптивный HiDPI-масштаб (в т.ч. niri IPC), MPRIS (`org.mpris.MediaPlayer2.fun.r4r1ty.ponify`), Secret Service keyring (fallback `~/.config/ponify/token` `0600`), фоновый CLI `--ponify-sync` и systemd-таймер, внешний `ponify-fetcher` |
+| Платформа Android (`:app`) | MediaStore (`Music/Ponify`) с `READ_MEDIA_AUDIO` и автосканом, Android Keystore, постоянная подпись release APK, Android 16/17 Live Updates (`Notification.ProgressStyle`), встроенный чанковый загрузчик с пулом прокси-релеев (HTTP / YouTube / торренты), интеграция `AudioSourceRegistry` + `StreamRouting.keptFile`, пробуждение спящего устройства через self-hosted `ntfy` + UnifiedPush |
 | Аудиоядро (`core_engine`, Rust) | Воспроизведение локальных FLAC, Ogg Opus (pure-Rust декодер с `pre-skip`/`end-trim`), MP3 и других форматов |
 
 ---
@@ -75,8 +75,14 @@
 
 ### 5. Докачка аудио (Android APK и Linux `ponify-fetcher`)
 
-- **Android (внутри APK):** HTTP (`Range`/`If-Range`, безопасные редиректы, проверка `sha256` и длительности), YouTube (Opus/AAC), торренты (выборочный файл, seeding off), Soulseek — статус `needs_manual`; публикация в `Music/Ponify` через MediaStore.
-- **Linux (`ponify-fetcher`):** внешний Go-бинарник из [ponify-server](https://github.com/r4r1ty-tech/ponify-server) для qBittorrent / `yt-dlp` / HTTP / Soulseek, проверка `ffprobe`/`flac -t`/`sha256`, запись тегов/обложки/`SYNCEDLYRICS` (`tagwriter`) и публикация в `~/Music/Ponify`.
+- **Android (внутри APK):**
+  - **Адаптивный чанковый HTTP-загрузчик** (`ChunkedDownloadClient.kt`): атомарная докачка через `.part.meta`, динамический размер чанков **`128 KiB`–`1 MiB`**, проверка `sha256` и длительности.
+  - **Пул прокси-релеев** (`ProxyRelayPool.kt`): список зеркал из `ponify_proxy_mirrors`, **Circuit Breaker** и EWMA health-scoring.
+  - **Режим прокси** (`PonifyProxyMode`): `AUTO` / `ALWAYS` / `DIRECT` (единый контракт между UI и загрузчиком).
+  - **Каскад источников:** приоритет `http` → `torrent` → `youtube` (`SpotikDownloadEngine`), **быстрый fail-over торрентов** (`metadataTimeout = 20s`, `noPeersTimeout = 25s`, причина `torrent_no_peers`). Soulseek — статус `needs_manual`.
+  - **Интеграция локального кэша и библиотеки:** `AudioSourceRegistry` + `StreamRouting.keptFile` для приоритетного воспроизведения уже скачанных файлов; разрешение `READ_MEDIA_AUDIO` (и legacy `READ_EXTERNAL_STORAGE` ≤ API 32) с автосканом `Music/Ponify` и fallback-сопоставлением треков манифеста (`PonifyLocalLibraryScanner`).
+  - **UI и уведомления:** адаптивная вёрстка окна загрузок (`PonifyDownloadDetailsSheet`, `PonifyDownloadItemRow`) и карточек треков, кнопки «Повторить» и «Повторить упавшие», системный жест «Назад» (`PlatformBackHandler` + `backStack` + `ponifyParentRoute`); **Android 16/17 Live Updates** (`Notification.ProgressStyle` с сегментами, `POST_PROMOTED_NOTIFICATIONS`, чип статуса, ETA, троттлинг 1 с).
+- **Linux (`ponify-fetcher` и Desktop UI):** внешний Go-бинарник из [ponify-server](https://github.com/r4r1ty-tech/ponify-server) для qBittorrent / `yt-dlp` / HTTP / Soulseek, проверка `ffprobe`/`flac -t`/`sha256`, запись тегов/обложки/`SYNCEDLYRICS` (`tagwriter`) и публикация в `~/Music/Ponify`; в окне Desktop отображаются динамический заголовок окна, прогресс, скорость и ETA (`SpotikDownloadProgress`, `DesktopPonifyBridge`, `Main.kt`).
 - **Выбор качества:** настройка `ASK_EVERY_TIME` по умолчанию с возможностью запомнить предпочтение.
 
 ---
@@ -144,19 +150,26 @@ HiDPI на Wayland/niri: приоритет масштаба `PONIFY_UI_SCALE` �
 
 Требования: **JDK 21**, **Rust 1.96+**, **Android SDK** (`platforms;android-37.1` и `ANDROID_HOME` / `local.properties`), а для Linux-пакета также `alsa-lib-devel`, `dbus-devel`, `rpm-build`, `pkgconf-pkg-config`, `clang`, `cmake`, `ninja-build`.
 
-```bash
-# Linux Desktop (RPM / distributable)
-# Модуль :desktopApp включается opt-in через desktop-флаг в settings.gradle.kts
-# (передайте соответствующее -P-свойство или включите его в gradle.properties) —
-# иначе Gradle вернёт "Project with path ':desktopApp' could not be found".
-./gradlew :desktopApp:createDistributable
-./gradlew :desktopApp:packageDistributionForCurrentOS
+### Версионирование и постоянная подпись release APK
 
-# Android APK
-./gradlew :app:assembleDebug
+- Версия задаётся в `gradle.properties` через свойства `ponify.versionCode` и `ponify.versionName` (сейчас `ponify.versionCode=10`, `ponify.versionName=0.0.0-dev10`).
+- Постоянная подпись release APK читается из `~/.config/ponify/signing.properties` (путь можно переопределить через `-Pponify.signingProps=/path/to/signing.properties`) с ключами `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
+- Для CI поддерживаются переменные окружения `PONIFY_KEYSTORE_PATH`, `PONIFY_KEYSTORE_PASSWORD`, `PONIFY_KEYSTORE_ALIAS`, `PONIFY_KEY_PASSWORD` (имеют приоритет над файлом). Секреты и keystore в репозиторий не коммитятся.
+
+```bash
+# Linux Desktop (app-image / distributable, без пересборки Rust-ядра)
+./gradlew -Prustify.desktop=true -Prustify.loginHelper=false -Pponify.skipRustCore=true \
+  -x :desktopApp:buildRustCoreDesktop :desktopApp:createDistributable
+
+# Android release APK (arm64-v8a)
+./gradlew -Pponify.skipRustCore=true :app:assembleRelease -Pponify.abis=arm64-v8a
+
+# Юнит-тесты (пример точечного прогона без пересборки Rust-ядра)
+./gradlew -Prustify.desktop=true -Prustify.loginHelper=false -Pponify.skipRustCore=true \
+  :spotik-core:desktopTest :sharedUi:desktopTest :app:testDebugUnitTest
 ```
 
-Примечание: при работе на локальной машине с ограниченными ресурсами рекомендуется запускать сборку инкрементально (`--max-workers=1`, `CARGO_BUILD_JOBS=1`). Полные сборки и проверки удобно выполнять в CI.
+Примечание: при работе на локальной машине с ограниченными ресурсами рекомендуется запускать сборку и тесты инкрементально (`nice -n 19`, `--max-workers=1`, `-Pponify.skipRustCore=true`, точечные `--tests`). Полные сборки с Rust `core_engine` удобно выполнять в CI.
 
 ---
 

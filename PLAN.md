@@ -1,6 +1,6 @@
 # Ponify (app-linux/) — план и текущее состояние
 
-> Дата среза: **2026-12-31** (единый кроссплатформенный клиент Ponify: Linux Desktop + Android APK из `app-linux/`; `app/` — архивный; добавлены Telegram/QR Auth, Ponify Connect + `ntfy`/UnifiedPush, offline-first статистика прослушиваний, `synced_lyrics`; прод `glebprod` (`https://player.r4r1ty.fun`) **уже на `ponify-syncd 0.4.0`** + self-hosted `ntfy` `/ntfy/*`, `max_seq: 6843`, `auth_telegram_enabled=false`). Репозиторий: `r4r1ty-tech/ponify-client` (локально `/home/alex/dev/spotik/app-linux`, ветка `spotik`, апстрим `PabloSoage/Rustify` `v6.1.2-beta`). Коммиты форка: `1bbdb4b4` (ребрендинг + UI L4), `f7bdd29f` (rail 232 dp), `c245f09a` (Shuffle/Repeat).
+> Дата среза: **2027-01-02** (релиз-чекпоинт **`0.0.0-dev10`**, `versionCode=10`, коммит `21a3577e`; единый кроссплатформенный клиент Ponify: Linux Desktop + Android APK из `app-linux/`; `app/` — архивный; добавлены Telegram/QR Auth, Ponify Connect + `ntfy`/UnifiedPush, offline-first статистика прослушиваний, `synced_lyrics`, постоянная подпись release APK, Android 16/17 Live Updates, `READ_MEDIA_AUDIO` + автоскан `Music/Ponify`, чанковый загрузчик `ChunkedDownloadClient` + `ProxyRelayPool` + `PonifyProxyMode`, быстрый fail-over торрентов `20s`/`25s`, `AudioSourceRegistry` + `StreamRouting.keptFile`, адаптивный UI загрузок, системный жест «Назад» и динамический заголовок/прогресс на Desktop). Репозиторий: `r4r1ty-tech/ponify-client` (локально `/home/alex/dev/spotik/app-linux`, ветка `spotik`, апстрим `PabloSoage/Rustify` `v6.1.2-beta`). Ключевые коммиты форка: `1bbdb4b4`, `f7bdd29f`, `c245f09a`, `09f146c0`, `e83e8ee1`, `38e8b604`, `8e6d78e5`, `21a3577e`.
 > Продукт: **Ponify** (единый клиент для Linux Desktop и Android, форк Rustify). Ребрендинг Spotik→Ponify **выполнен и ACCEPT** (имена/ID/пути/CLI/упаковка на `ponify`); внутренние имена `spotik-core`/`Spotik*`/`com.varuna.rustify.*` сохранены осознанно (legacy internal).
 > Общий контекст: `/home/alex/dev/spotik/PLAN.md`; требования — `/home/alex/dev/spotik/docs/spec/06-LINUX-APP.md`, `/home/alex/dev/spotik/docs/ADR-0004-linux-player.md`, `/home/alex/dev/spotik/app-linux/docs/PIXELPLAYER-UI-SPEC.md`, `/home/alex/dev/spotik/docs/CLIENTS.md`.
 
@@ -49,13 +49,13 @@ app-linux/ (корень репо, форк Rustify)
 | Данные | `~/.local/share/ponify` (`$XDG_DATA_HOME/ponify`) | `~/.local/share/spotik` |
 | Конфиг/секреты | `~/.config/ponify` (`config.json`; token fallback 0600) | `~/.config/spotik` |
 | Состояние | `~/.local/state/ponify` (`sync.lock`, `app.log`) | `~/.local/state/spotik` |
-| SQLite | `~/.local/share/ponify/ponify/ponify.sqlite` (WAL, `busy_timeout=5000`, **`schema_version=3`**; миграция 2→3 — `artwork_url`/`lyrics`) | `…/spotik/spotik.sqlite` |
+| SQLite | `~/.local/share/ponify/ponify/ponify.sqlite` (WAL, `busy_timeout=5000`, **`schema_version=4`**; миграции 2→3 `artwork_url`/`lyrics`, 3→4 `synced_lyrics` + `listening_events`) | `…/spotik/spotik.sqlite` |
 | Корзина | `~/.local/share/ponify/ponify/trash/<track_id>/` | `…/spotik/trash/` |
 | M3U | `<library>/.ponify/playlists/` → `liked_newest.m3u8`, `liked_oldest.m3u8`, `top_2026.m3u8` | — |
 | CLI | `Ponify --ponify-sync --config …` (проверено в E2E) | — |
 | systemd | `ponify-sync.service`/`ponify-sync.timer` (раз в 5 мин, `Persistent=true`, `LANG=C.UTF-8`; в `packaging/systemd/` уже `ponify-sync.*`) | `spotik-sync.*` |
 
-**Хранилище `spotik-core`:** таблицы `tracks`, `field_clocks`, `local_tracks`, `outbox_ops`, `sync_state`, `wanted`, `trash_index`; **schema 3** (`artwork_url`/`lyrics` в payload/tracks, миграция 2→3); блокировка `flock`/`FileChannel.tryLock` на `~/.local/state/ponify/sync.lock`.
+**Хранилище `spotik-core`:** таблицы `tracks`, `field_clocks`, `local_tracks`, `outbox_ops`, `sync_state`, `wanted`, `trash_index`, `listening_events`; **schema 4** (`artwork_url`/`lyrics`, `synced_lyrics`, offline-буфер статистики); блокировка `flock`/`FileChannel.tryLock` на `~/.local/state/ponify/sync.lock`.
 
 **Синк:** `/healthz` (protocol/features, без поля → v1) → `/v1/time` (HLC, offset RTT/2) → первый синк строго `GET /v1/snapshot?include_deleted=1` до любого локального `add`, затем точный replay `GET /v1/ops?since=0&limit=500` до `seq` снимка (лимит 200 страниц / 50k опов; fallback seeded с `warn`), `tracks+clocks+cursor` одной транзакцией → инкрементальный pull по 500 → `OutboxPusher` батчи ≤500/≤1 MiB (split на 413/`too_many_ops`/400, quarantine единичного `invalid_op`, 401/403 без ретраев, 429 `Retry-After` раньше 401/403) → скан/trash/restore/wanted/M3U → опционально `ponify-fetcher`. Контракт — `/home/alex/dev/spotik/docs/protocol.md` (§10 v2 `album_completion`, §11 `artwork_url`/`lyrics`), векторы v1 (8) + v2 (11) в `spotik-core/src/desktopTest/resources/`; `artwork_url`/`lyrics` в исходящих ops — только при `features` `artwork`/`lyrics` из `/healthz` (feature-gating); `Track.artworkUrl`/`lyrics` в `Models.kt`, `lyricsForPath`/`ponifyLyricsText` для UI «Текст».
 
@@ -82,6 +82,10 @@ app-linux/ (корень репо, форк Rustify)
 | **Единый APK + Auth/Connect/Stats (повторный E2E Tinydroid)** | `ponify-unified-debug-universal.apk` (sha256 `fe981461274b184a8392274e323e8a98a05b3fcc07a59da999df16b0b5aa8f95`); `go test -race` 5/5, `e2e.sh` PASS=51/FAIL=0, Gradle (`spotik-core` 24/24, `sharedUi` 47/47, `app` 41/41) OK. Живой E2E на Tinydroid: 5 вкладок помещаются на 720px, `defaultDeviceId="ponify-android"`, нет Linux-строк, Telegram Auth (`--tg-api-base-url`, отказ `999999999`, approve `1074442235`), QR-автологин до Keystore + автосинк, SSE `143.8s` без timeout, Connect `pause`/`transfer`/`track_missing` без краша, WAV-302 + обложка 600x600 + lyrics + `local_tracks=present` (`Любимые`/`Альбомы` `1 на устройстве`), Stats API + UI, `ntfy` Go-тест, `FATAL EXCEPTION=0`, `UnsatisfiedLinkError=0`, утечек токена 0 | **PASS** (все P0/P1/P2 баги #8a/#8b/#4/#5/#7/#1/#2/#3/#6 закрыты; мелкий Low-хвост: плитки `PonifySyncScreen` читают `localTracks.size`/`status.wanted.size` без фильтра `done`, косметика усечения на 720px) | `2026-12-31`, `artifacts/e2e-unified-apk-pass-20261231-032849/REPORT.md` |
 | **Переключатель «Сторонние источники музыки» (`ponify_allow_external_sources`)** | Пользовательский переключатель в Настройках (дефолт **OFF** — только Ponify); скрывает/открывает сторонние бэкенды (YouTube, Deezer, Subsonic, веб-плеер) через единую `SpotikUiPolicy` на Linux и Android | **ACCEPT** | `app-linux/` |
 | **Фиксы вёрстки и надписей Android APK (Задача 2)** | Исправлены статус-бар светлой темы, обрезания «Перемешать»/«Любимые»/«К загрузке», склонения числительных, счётчики плиток `PonifySyncScreen`, форматирование времени синка и дубли заголовков в настройках; пересобран единый APK `/home/alex/dev/spotik/artifacts/apk/ponify-unified-debug-universal.apk` (`273M`, sha256 `e7ff17adfab9c67617b834115e7517a0edbfd9be578d75038ef7ef07878822e9`); пройдены юнит-тесты и `:app:assembleDebug`, живой E2E обновлённого APK пока не перезапускался | **ACCEPT** | `app-linux/`, `artifacts/apk/ponify-unified-debug-universal.apk` |
+| **Подпись release APK и версионирование** | Постоянная подпись из `~/.config/ponify/signing.properties` (или `-Pponify.signingProps` / env `PONIFY_KEYSTORE_*`), `ponify.versionCode=10` и `ponify.versionName=0.0.0-dev10` в `gradle.properties` | **выполнено** | коммиты `09f146c0`, `21a3577e` |
+| **Android 16/17 Live Updates и Desktop-прогресс** | `Notification.ProgressStyle` с сегментами, `POST_PROMOTED_NOTIFICATIONS`, короткий чип статуса, ETA, троттлинг 1 с; на Desktop — динамический заголовок окна, прогресс, скорость и ETA (`SpotikDownloadProgress`, `DesktopPonifyBridge`, `Main.kt`) | **выполнено** | коммиты `e83e8ee1`, `b4c44ea8` |
+| **`READ_MEDIA_AUDIO` + автоскан `Music/Ponify`** | Разрешение `READ_MEDIA_AUDIO` (и legacy `READ_EXTERNAL_STORAGE` ≤32), автоскан `PonifyLocalLibraryScanner` в `AndroidPonifyBridge.load()` с троттлингом 3 с, fallback-сопоставление с треками манифеста, сохранение `content://` URI | **выполнено** | коммит `38e8b604` |
+| **Загрузки dev10: чанки, прокси-релеи, fail-over, UI** | `ChunkedDownloadClient.kt` (`.part.meta` + адаптивное чанкование `128 KiB`–`1 MiB`), `ProxyRelayPool.kt` (`ponify_proxy_mirrors` + Circuit Breaker + EWMA), `PonifyProxyMode` (`AUTO`/`ALWAYS`/`DIRECT`), интеграция `AudioSourceRegistry` + `StreamRouting.keptFile`, быстрый fail-over торрентов (`20s`/`25s`, `torrent_no_peers`), адаптивная вёрстка окна загрузок и карточек треков, кнопки «Повторить» / «Повторить упавшие», системный жест «Назад» (`PlatformBackHandler` + `backStack` + `ponifyParentRoute`) | **выполнено** | коммиты `8e6d78e5`, `21a3577e` |
 
 ## 4. Что делаем сейчас / в работе
 
@@ -90,7 +94,8 @@ app-linux/ (корень репо, форк Rustify)
 - **L2/L3/HiDPI** — ACCEPT; фиксы L3 внесены.
 - **Прод и сервер 0.4.0:** прод `glebprod` (`https://player.r4r1ty.fun`) обновлён до **`ponify-syncd 0.4.0`** + self-hosted `ntfy` (`/ntfy/*`), `max_seq: 6843`, 1871 активный трек, `auth_telegram_enabled=false` (`PONIFY_TG_BOT_TOKEN` пока не задан), отчёт `artifacts/deploy-0.4.0-20261230-235536/REPORT.md`.
 - **Единый клиент (`r4r1ty-tech/ponify-client`):** Auth (Telegram/QR), Ponify Connect (SSE + `ntfy`/UnifiedPush), offline-first Stats и `synced_lyrics` реализованы и проверены на E2E; Задача 2 (фиксы вёрстки/надписей Android APK, пересобран `ponify-unified-debug-universal.apk` `273M`, sha256 `e7ff17adfab9c67617b834115e7517a0edbfd9be578d75038ef7ef07878822e9`) — **ACCEPT** (пройдены юнит-тесты и `:app:assembleDebug`, живой E2E обновлённого APK пока не перезапускался); переключатель «Сторонние источники музыки» (`ponify_allow_external_sources`, дефолт OFF, `SpotikUiPolicy`) — **ACCEPT**.
-- **Коммиты** — изменения P0+L2+L3+HiDPI+ребрендинг+UI L4 закоммичены локально: `1bbdb4b4`, `f7bdd29f`, `c245f09a` (ветка `spotik`); не пушились.
+- **Актуальное состояние (`0.0.0-dev10`, `versionCode=10`, коммит `21a3577e`):** завершены постоянная подпись release APK (`~/.config/ponify/signing.properties`), Android 16/17 Live Updates (`Notification.ProgressStyle`, `POST_PROMOTED_NOTIFICATIONS`), `READ_MEDIA_AUDIO` + автоскан `Music/Ponify`, чанковый загрузчик `ChunkedDownloadClient.kt` (`.part.meta`, `128 KiB`–`1 MiB`), `ProxyRelayPool.kt` (`ponify_proxy_mirrors`, Circuit Breaker), `PonifyProxyMode` (`AUTO`/`ALWAYS`/`DIRECT`), интеграция `AudioSourceRegistry` + `StreamRouting.keptFile`, быстрый fail-over торрентов (`20s`/`25s`), адаптивный UI загрузок и карточек треков, кнопки «Повторить» / «Повторить упавшие», системный жест «Назад» (`PlatformBackHandler` + `backStack` + `ponifyParentRoute`) и динамический заголовок/прогресс на Desktop.
+- **Коммиты** — ветка `spotik` в `app-linux/` до коммита `21a3577e` включительно (push в `origin/spotik` выполнен ранее для `21a3577e`).
 
 ## 5. Что осталось / следующая цель
 
@@ -107,14 +112,20 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk   # или ~/.jdks/temurin-21.0.13
 export ANDROID_HOME="$HOME/Android/Sdk"; export ANDROID_SDK_ROOT="$ANDROID_HOME"
 cd /home/alex/dev/spotik/app-linux
 
-# сборка app-image и RPM/пакета (loginHelper отключён)
-./gradlew -Prustify.desktop=true -Prustify.loginHelper=false :desktopApp:createDistributable
+# сборка app-image Desktop (без пересборки Rust-ядра)
+./gradlew -Prustify.desktop=true -Prustify.loginHelper=false -Pponify.skipRustCore=true \
+  -x :desktopApp:buildRustCoreDesktop :desktopApp:createDistributable
 ./gradlew -Prustify.desktop=true -Prustify.loginHelper=false :desktopApp:packageRpm
 ./gradlew -Prustify.desktop=true -Prustify.loginHelper=false :desktopApp:packageDistributionForCurrentOS  # rpm/deb (deb требует fakeroot)
 
-# тесты
-./gradlew -Prustify.desktop=true -Prustify.loginHelper=false :spotik-core:desktopTest --no-daemon
-./gradlew -Prustify.desktop=true -Prustify.loginHelper=false :sharedUi:desktopTest :shared:desktopTest
+# сборка release APK (arm64-v8a; подпись из ~/.config/ponify/signing.properties)
+./gradlew -Pponify.skipRustCore=true :app:assembleRelease -Pponify.abis=arm64-v8a
+
+# тесты (инкрементально, без пересборки Rust-ядра)
+./gradlew -Prustify.desktop=true -Prustify.loginHelper=false -Pponify.skipRustCore=true \
+  :spotik-core:desktopTest --no-daemon
+./gradlew -Prustify.desktop=true -Prustify.loginHelper=false -Pponify.skipRustCore=true \
+  :sharedUi:desktopTest :shared:desktopTest :app:testDebugUnitTest
 PONIFY_TEST_URL=http://127.0.0.1:<port> PONIFY_TEST_TOKEN_FILE=/tmp/.../token \
   ./gradlew -Prustify.desktop=true :spotik-core:spotikLiveTest --no-daemon   # live-контракт (env-имена PONIFY_TEST_* после ребрендинга)
 cargo test --locked --manifest-path core_engine/Cargo.toml --features desktop-audio,media-controls,secure-store

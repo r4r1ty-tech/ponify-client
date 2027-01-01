@@ -1,7 +1,7 @@
 # spotik-core (Ponify Linux production sync core)
 
 > Internal module/class names (`spotik-core`, `Spotik*`) are kept for source compatibility;
-> the product is **Ponify**.
+> the product is **Ponify** (`0.0.0-dev10`, `versionCode=10`, commit `21a3577e`).
 
 Kotlin/JVM core of Ponify sync: protocol v1/v2 models, HLC, deterministic per-field reducer,
 Ktor API client, persistent SQLite store, scanner, trash/restore, wanted/M3U, headless CLI.
@@ -9,8 +9,11 @@ Ktor API client, persistent SQLite store, scanner, trash/restore, wanted/M3U, he
 ## Storage and sync semantics
 
 - SQLite: `$XDG_DATA_HOME/ponify/ponify/ponify.sqlite` (`AppDirs.data/ponify/ponify.sqlite`),
-  WAL, `busy_timeout=5000`, schema version `2` with idempotent additive migrations.
-  Tables: `local_tracks`, `outbox_ops`, `sync_state`, `tracks`, `field_clocks`, `wanted`, `trash_index`.
+  WAL, `busy_timeout=5000`, schema version `4` (`SpotikStore.CURRENT_SCHEMA_VERSION = 4`) with
+  idempotent additive migrations (2→3: `artwork_url`/`lyrics`, 3→4: `synced_lyrics` +
+  `listening_events`).
+  Tables: `local_tracks`, `outbox_ops`, `sync_state`, `tracks`, `field_clocks`, `wanted`,
+  `trash_index`, `listening_events`.
 - File lock: `$XDG_STATE_HOME/ponify/sync.lock` (`FileChannel.tryLock`/`flock`).
 - First sync: strictly `GET /v1/snapshot?include_deleted=1` before any local scan/add, then exact
   per-field clocks are rebuilt via `GET /v1/ops?since=0&limit=500` up to the snapshot seq and
@@ -50,7 +53,8 @@ Ktor API client, persistent SQLite store, scanner, trash/restore, wanted/M3U, he
 ## Tests
 
 ```bash
-./gradlew -Prustify.desktop=true -Prustify.loginHelper=false :spotik-core:desktopTest --no-daemon
+./gradlew -Prustify.desktop=true -Prustify.loginHelper=false -Pponify.skipRustCore=true \
+  :spotik-core:desktopTest --no-daemon
 # Live contract against local ponify-syncd (skipped unless env vars are set):
 PONIFY_TEST_URL=... PONIFY_TEST_TOKEN_FILE=... ./gradlew -Prustify.desktop=true :spotik-core:spotikLiveTest --no-daemon
 ```
