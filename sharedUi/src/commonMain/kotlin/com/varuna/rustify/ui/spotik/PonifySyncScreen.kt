@@ -194,6 +194,9 @@ import com.varuna.rustify.ui.resources.ponify_quality_lossy
 import com.varuna.rustify.ui.resources.ponify_quality_lossy_desc
 import com.varuna.rustify.ui.resources.ponify_quality_remember
 import com.varuna.rustify.ui.resources.ponify_quality_setting_desc
+import com.varuna.rustify.ui.resources.ponify_proxy_mirrors_desc
+import com.varuna.rustify.ui.resources.ponify_proxy_mirrors_placeholder
+import com.varuna.rustify.ui.resources.ponify_proxy_mirrors_title
 import com.varuna.rustify.ui.resources.ponify_proxy_mode_always
 import com.varuna.rustify.ui.resources.ponify_proxy_mode_auto
 import com.varuna.rustify.ui.resources.ponify_proxy_mode_desc
@@ -406,6 +409,7 @@ internal fun PonifySyncScreen(
     var writeM3u by remember { mutableStateOf(prefs.getBoolean("ponify_write_m3u", true)) }
     var qualityPref by remember { mutableStateOf(PonifyDownloadQuality.fromPref(prefs.getString(PonifyDownloadQuality.PREF_KEY))) }
     var proxyModePref by remember { mutableStateOf(PonifyProxyMode.fromPref(prefs.getString(PonifyProxyMode.PREF_KEY))) }
+    var proxyMirrors by remember { mutableStateOf(prefs.getString(PonifyProxyMode.MIRRORS_PREF_KEY).orEmpty()) }
     var showOnboarding by remember { mutableStateOf(!status.configured) }
     LaunchedEffect(status.configured) { if (status.configured) showOnboarding = false }
     if (!status.configured && showOnboarding) {
@@ -617,6 +621,11 @@ internal fun PonifySyncScreen(
                                         proxyModePref = it
                                         prefs.putString(PonifyProxyMode.PREF_KEY, it.prefValue)
                                     },
+                                    proxyMirrors = proxyMirrors,
+                                    onProxyMirrorsChange = {
+                                        proxyMirrors = it
+                                        prefs.putString(PonifyProxyMode.MIRRORS_PREF_KEY, it.trim())
+                                    },
                                     onSaveConfig = {
                                         scope.launch {
                                             busy = true
@@ -705,6 +714,11 @@ internal fun PonifySyncScreen(
                                 onProxyModePrefChange = {
                                     proxyModePref = it
                                     prefs.putString(PonifyProxyMode.PREF_KEY, it.prefValue)
+                                },
+                                proxyMirrors = proxyMirrors,
+                                onProxyMirrorsChange = {
+                                    proxyMirrors = it
+                                    prefs.putString(PonifyProxyMode.MIRRORS_PREF_KEY, it.trim())
                                 },
                                 onSaveConfig = {
                                     scope.launch {
@@ -1080,6 +1094,8 @@ private fun PonifySyncConnectionAndSettingsCard(
     onQualityPrefChange: (PonifyDownloadQuality) -> Unit,
     proxyModePref: PonifyProxyMode,
     onProxyModePrefChange: (PonifyProxyMode) -> Unit,
+    proxyMirrors: String,
+    onProxyMirrorsChange: (String) -> Unit,
     onSaveConfig: () -> Unit,
     onSaveToken: () -> Unit,
     onClearToken: () -> Unit,
@@ -1312,6 +1328,16 @@ private fun PonifySyncConnectionAndSettingsCard(
                             )
                         }
                     }
+                    OutlinedTextField(
+                        value = proxyMirrors,
+                        onValueChange = onProxyMirrorsChange,
+                        label = { Text(stringResource(Res.string.ponify_proxy_mirrors_title)) },
+                        placeholder = { Text(stringResource(Res.string.ponify_proxy_mirrors_placeholder)) },
+                        supportingText = { Text(stringResource(Res.string.ponify_proxy_mirrors_desc)) },
+                        minLines = 1,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

@@ -88,6 +88,7 @@ fun interface PonifyDownloadLibraryCallback {
 data class PonifyProxyConfig(
     val serverUrl: String,
     val token: String,
+    val mirrorUrls: List<String> = emptyList(),
 )
 
 /**
@@ -114,6 +115,8 @@ class SpotikDownloadEngine(
     private val proxyModeProvider: () -> PonifyProxyMode = { PonifyProxyMode.AUTO },
     private val proxyConfigProvider: () -> PonifyProxyConfig? = { null },
     private val proxyClient: OkHttpClient? = null,
+    private val proxyChunkedClient: ChunkedDownloadClient? = null,
+    private val webmRemuxer: (File, File) -> Boolean = YoutubeOpusRemuxer::remuxWebmToOgg,
     private val libraryCallback: PonifyDownloadLibraryCallback? = null,
     private val deviceId: String? = null,
     private val deviceIdProvider: () -> String? = { deviceId },
@@ -127,6 +130,10 @@ class SpotikDownloadEngine(
     private val cancelRequests = ConcurrentHashMap.newKeySet<String>()
     private val perTrackQuality = ConcurrentHashMap<String, PonifyDownloadQuality>()
     private val activeProxyCalls = ConcurrentHashMap<String, Call>()
+    @Volatile
+    private var cachedProxyPoolKey: String? = null
+    @Volatile
+    private var cachedProxyPool: ProxyRelayPool? = null
     @Volatile
     private var activeTrackId: String? = null
 
@@ -631,6 +638,21 @@ class SpotikDownloadEngine(
                             )
                             continue
                         }
+                        if (!strictReason &&
+                            reason != REASON_NO_SPACE &&
+                            reason != REASON_STORAGE_UNAVAILABLE &&
+                            recipeIndex + 1 >= recipes.size
+                        ) {
+                            tryFallbackProvidersAndProxy(
+                                track = track,
+                                initialWanted = initialWanted,
+                                quality = quality,
+                                proxyMode = proxyMode,
+                                skipRegistry = quality.resolveEffective() == PonifyDownloadQuality.LOSSLESS_ONLY &&
+                                    !hasLosslessChainProvider(),
+                                onProgress = onProgress,
+                            )?.let { return it }
+                        }
                         val preservePartial = !strictReason &&
                             isPreservableRetryReason(reason) &&
                             attempts < MAX_ATTEMPTS
@@ -999,23 +1021,59 @@ class SpotikDownloadEngine(
             tmpFile.delete()
             return null
         }
-        val finalFile = File(targetDir, "audio.$format")
-        if (finalFile.exists()) finalFile.delete()
-        if (!tmpFile.renameTo(finalFile)) {
-            tmpFile.copyTo(finalFile, overwrite = true)
+        val (finalFile, finalFormat) = if (format == "webm") {
+            val ogg = File(targetDir, "audio.opus")
+            if (ogg.exists()) ogg.delete()
+            val ok = webmRemuxer(tmpFile, ogg)
             tmpFile.delete()
+            if (!ok || !ogg.isFile || ogg.length() <= 0L) return null
+            ogg to "opus"
+        } else {
+            val target = File(targetDir, "audio.$format")
+            if (target.exists()) target.delete()
+            if (!tmpFile.renameTo(target)) {
+                tmpFile.copyTo(target, overwrite = true)
+                tmpFile.delete()
+            }
+            target to format
+        }
+        val finalLossy = SpotikDownloadPolicy.isLossyFormat(finalFormat)
+        if (quality.resolveEffective() == PonifyDownloadQuality.LOSSLESS_ONLY && finalLossy) {
+            finalFile.delete()
+            return null
         }
         val sha = SpotikDigest.sha256(finalFile) ?: return null
         return DownloadResult(
             stagingFile = finalFile,
-            format = format,
-            quality = format,
+            format = finalFormat,
+            quality = finalFormat,
             sha256 = sha,
             sizeBytes = finalFile.length(),
             durationMs = 0L,
-            lossy = lossy,
-            recipe = RecipeDto(type = "http", quality = format),
+            lossy = finalLossy,
+            recipe = RecipeDto(type = "http", quality = finalFormat),
         )
+    }
+
+    private fun getOrCreateProxyPool(cfg: PonifyProxyConfig): ProxyRelayPool {
+        val key = "${cfg.serverUrl.trim().trimEnd('/')}|${cfg.mirrorUrls.joinToString(",")}"
+        val existing = cachedProxyPool
+        if (existing != null && cachedProxyPoolKey == key) return existing
+        return synchronized(this) {
+            val current = cachedProxyPool
+            if (current != null && cachedProxyPoolKey == key) {
+                current
+            } else {
+                ProxyRelayPool(
+                    primaryUrl = cfg.serverUrl,
+                    mirrorUrls = cfg.mirrorUrls,
+                    nowMs = nowMs,
+                ).also {
+                    cachedProxyPool = it
+                    cachedProxyPoolKey = key
+                }
+            }
+        }
     }
 
     private suspend fun downloadViaProxy(
@@ -1025,8 +1083,8 @@ class SpotikDownloadEngine(
         onProgress: (SpotikDownloadProgress) -> Unit,
     ): DownloadOutcome {
         val cfg = proxyConfigProvider() ?: return DownloadOutcome.NeedsManual("proxy_not_configured")
-        val baseUrl = cfg.serverUrl.trim().trimEnd('/').toHttpUrlOrNull()
-            ?: return DownloadOutcome.NeedsManual("proxy_not_configured")
+        val pool = getOrCreateProxyPool(cfg)
+        if (pool.isEmpty()) return DownloadOutcome.NeedsManual("proxy_not_configured")
         val token = cfg.token.trim().takeIf { it.isNotEmpty() }
             ?: return DownloadOutcome.NeedsManual("proxy_not_configured")
         if (!targetDir.exists() && !targetDir.mkdirs()) {
@@ -1038,109 +1096,136 @@ class SpotikDownloadEngine(
             PonifyDownloadQuality.BEST_AVAILABLE,
             PonifyDownloadQuality.ASK_EVERY_TIME -> "best"
         }
-        val proxyUrl = baseUrl.newBuilder()
-            .addPathSegments("v1/proxy/download")
-            .addQueryParameter("track_id", track.id)
-            .addQueryParameter("quality", qualityParam)
-            .build()
-        val client = proxyClient ?: defaultProxyClient
-        val request = Request.Builder()
-            .url(proxyUrl)
-            .header("Authorization", "Bearer $token")
-            .get()
-            .build()
+        val sourceKey = "proxy:${track.id}:$qualityParam"
+        val stem = "audio.proxy"
+        val partStore = ChunkedPartStore(targetDir, stem)
+        val chunked = proxyChunkedClient ?: ChunkedDownloadClient(proxyClient ?: defaultProxyClient)
+        val buildProxyUrl: (String) -> String = { base ->
+            base.toHttpUrlOrNull()!!
+                .newBuilder()
+                .addPathSegments("v1/proxy/download")
+                .addQueryParameter("track_id", track.id)
+                .addQueryParameter("quality", qualityParam)
+                .build()
+                .toString()
+        }
         onProgress(SpotikDownloadProgress(SpotikWantedStates.DOWNLOADING, 0L, null, source = "Proxy"))
-        val tmpFile = File(targetDir, "audio.proxy.tmp")
-        if (tmpFile.exists()) tmpFile.delete()
-        val call = client.newCall(request)
-        activeProxyCalls[track.id] = call
         return try {
-            val response = suspendCancellableCoroutine<Response> { cont ->
-                cont.invokeOnCancellation { call.cancel() }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {
-                        if (!cont.isCancelled) cont.resumeWithException(e)
-                    }
-
-                    override fun onResponse(call: Call, response: Response) {
-                        if (cont.isCancelled) response.close() else cont.resume(response)
-                    }
-                })
-            }
-            response.use { res ->
-                when (res.code) {
-                    in 200..299 -> {
-                        val body = res.body
-                        val total = body.contentLength().takeIf { it > 0L }
-                        var downloaded = 0L
-                        tmpFile.outputStream().use { out ->
-                            body.byteStream().use { input ->
-                                val buf = ByteArray(64 * 1024)
-                                while (true) {
-                                    currentCoroutineContext().ensureActive()
-                                    if (cancelRequests.contains(track.id)) throw CancellationException("download cancelled")
-                                    val n = input.read(buf)
-                                    if (n < 0) break
-                                    if (n == 0) continue
-                                    downloaded += n
-                                    out.write(buf, 0, n)
-                                    onProgress(
-                                        SpotikDownloadProgress(
-                                            phase = SpotikWantedStates.DOWNLOADING,
-                                            downloaded = downloaded,
-                                            total = total,
-                                            source = "Proxy",
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        if (downloaded <= 0L) {
-                            tmpFile.delete()
-                            return DownloadOutcome.Failed("empty_file")
-                        }
-                        val format = DownloadFormat.sniff(tmpFile)?.extension
-                            ?: SpotikAudioFormatDetector.detectMagic(tmpFile)
-                            ?: res.header("Content-Type")?.substringAfter('/')?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
-                            ?: "opus"
-                        val finalFile = File(targetDir, "audio.$format")
-                        if (finalFile.exists()) finalFile.delete()
-                        if (!tmpFile.renameTo(finalFile)) {
-                            tmpFile.copyTo(finalFile, overwrite = true)
-                            tmpFile.delete()
-                        }
-                        val sha = SpotikDigest.sha256(finalFile) ?: return DownloadOutcome.Failed("sha_error")
-                        DownloadOutcome.Done(
-                            DownloadResult(
-                                stagingFile = finalFile,
-                                format = format,
-                                quality = format,
-                                sha256 = sha,
-                                sizeBytes = finalFile.length(),
-                                durationMs = 0L,
-                                lossy = SpotikDownloadPolicy.isLossyFormat(format),
-                                recipe = RecipeDto(type = "http", url = proxyUrl.toString(), quality = format),
+            val outcome = chunked.download(
+                ChunkedDownloadRequest(
+                    jobId = track.id,
+                    trackId = track.id,
+                    sourceKey = sourceKey,
+                    initialUrl = buildProxyUrl(pool.selectRelay()!!),
+                    targetDir = targetDir,
+                    stem = stem,
+                    headers = mapOf("Authorization" to "Bearer $token"),
+                    relayPool = pool,
+                    relayUrlBuilder = buildProxyUrl,
+                    onProgress = { downloaded, total ->
+                        onProgress(
+                            SpotikDownloadProgress(
+                                phase = SpotikWantedStates.DOWNLOADING,
+                                downloaded = downloaded,
+                                total = total,
+                                source = "Proxy",
                             )
                         )
+                    },
+                    isCancelled = { cancelRequests.contains(track.id) },
+                    onCallCreated = { call -> activeProxyCalls[track.id] = call },
+                    onCallFinished = { call -> activeProxyCalls.remove(track.id, call) },
+                )
+            )
+            when (outcome) {
+                is ChunkedDownloadOutcome.Done -> {
+                    val tmpFile = File(targetDir, "audio.proxy.tmp")
+                    partStore.moveTo(tmpFile)
+                    if (!tmpFile.isFile || tmpFile.length() <= 0L) {
+                        tmpFile.delete()
+                        return DownloadOutcome.Failed("empty_file")
                     }
-                    401, 403 -> DownloadOutcome.NeedsManual("http_403")
-                    404 -> DownloadOutcome.NeedsManual(REASON_NO_SOURCE)
-                    429 -> DownloadOutcome.Retry("http_429", retryBaseMs)
-                    in 500..599 -> DownloadOutcome.Retry("http_${res.code}", retryBaseMs)
-                    else -> DownloadOutcome.Failed("http_${res.code}")
+                    val sniffed = DownloadFormat.sniff(tmpFile)?.extension
+                        ?: SpotikAudioFormatDetector.detectMagic(tmpFile)
+                    val mimeFormat = outcome.contentType
+                        ?.substringAfter('/')
+                        ?.substringBefore(';')
+                        ?.trim()
+                        ?.lowercase(Locale.ROOT)
+                    val rawFormat = sniffed ?: mimeFormat ?: "opus"
+                    val isWebm = rawFormat == "webm" ||
+                        outcome.contentType?.contains("webm", ignoreCase = true) == true
+                    val (finalFile, format) = if (isWebm) {
+                        val ogg = File(targetDir, "audio.opus")
+                        if (ogg.exists()) ogg.delete()
+                        val ok = webmRemuxer(tmpFile, ogg)
+                        tmpFile.delete()
+                        if (!ok || !ogg.isFile || ogg.length() <= 0L) {
+                            return DownloadOutcome.Failed("remux_failed")
+                        }
+                        ogg to "opus"
+                    } else {
+                        val target = File(targetDir, "audio.$rawFormat")
+                        if (target.exists()) target.delete()
+                        if (!tmpFile.renameTo(target)) {
+                            tmpFile.copyTo(target, overwrite = true)
+                            tmpFile.delete()
+                        }
+                        target to rawFormat
+                    }
+                    val lossy = SpotikDownloadPolicy.isLossyFormat(format)
+                    if (quality.resolveEffective() == PonifyDownloadQuality.LOSSLESS_ONLY && lossy) {
+                        finalFile.delete()
+                        return DownloadOutcome.NeedsManual("lossless_unavailable")
+                    }
+                    val sha = SpotikDigest.sha256(finalFile) ?: return DownloadOutcome.Failed("sha_error")
+                    if (!outcome.proxySource.isNullOrBlank()) {
+                        Log.d(TAG, "proxy download track=${track.id} source=${outcome.proxySource} format=$format")
+                    }
+                    DownloadOutcome.Done(
+                        DownloadResult(
+                            stagingFile = finalFile,
+                            format = format,
+                            quality = format,
+                            sha256 = sha,
+                            sizeBytes = finalFile.length(),
+                            durationMs = 0L,
+                            lossy = lossy,
+                            recipe = RecipeDto(
+                                type = "http",
+                                url = outcome.finalUrl,
+                                quality = outcome.proxySource?.takeIf { it.isNotBlank() } ?: format,
+                            ),
+                        )
+                    )
+                }
+                is ChunkedDownloadOutcome.Permanent -> {
+                    when (outcome.httpCode) {
+                        401, 403 -> DownloadOutcome.NeedsManual("http_403")
+                        404 -> DownloadOutcome.NeedsManual(REASON_NO_SOURCE)
+                        else -> if (outcome.needsManual) {
+                            DownloadOutcome.NeedsManual(outcome.reason)
+                        } else {
+                            DownloadOutcome.Failed(outcome.reason)
+                        }
+                    }
+                }
+                is ChunkedDownloadOutcome.Transient -> {
+                    val reason = outcome.httpCode?.let { if (it == 429) "http_429" else "http_$it" } ?: outcome.reason
+                    DownloadOutcome.Retry(reason, retryBaseMs)
                 }
             }
         } catch (error: CancellationException) {
-            tmpFile.delete()
+            partStore.delete()
             throw error
         } catch (_: IOException) {
-            tmpFile.delete()
             if (cancelRequests.contains(track.id) || !currentCoroutineContext().isActive) {
+                partStore.delete()
                 throw CancellationException("download cancelled")
             }
             DownloadOutcome.Retry("network_error", retryBaseMs)
         } finally {
-            activeProxyCalls.remove(track.id, call)
+            activeProxyCalls.remove(track.id)
         }
     }
 

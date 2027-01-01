@@ -28,6 +28,7 @@ enum class PonifyProxyMode(val prefValue: String) {
 
     companion object {
         const val PREF_KEY = "ponify_proxy_mode"
+        const val MIRRORS_PREF_KEY = "ponify_proxy_mirrors"
 
         fun fromPref(raw: String?): PonifyProxyMode =
             entries.firstOrNull { it.prefValue.equals(raw?.trim(), ignoreCase = true) }

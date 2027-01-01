@@ -89,12 +89,18 @@ class HttpDownloadExecutorTest {
         }
     }
 
-    private fun localExecutor() = HttpDownloadExecutor(
-        SpotikHttpDownloadConfig(
+    private fun localExecutor(): HttpDownloadExecutor {
+        val config = SpotikHttpDownloadConfig(
             allowInsecureLocalHttp = true,
             retryBackoffMs = 1_000L,
         )
-    )
+        val client = HttpDownloadExecutor.buildStrictClient(config)
+        return HttpDownloadExecutor(
+            client = client,
+            config = config,
+            chunkedClient = ChunkedDownloadClient(client = client, delayFn = {}),
+        )
+    }
 
     @Test
     fun downloadsResumesWithRangeIfRangeAndRestartsOn416() = runBlocking {
@@ -103,7 +109,7 @@ class HttpDownloadExecutorTest {
         var first = true
         LocalHttpServer { req ->
             when {
-                req.headers["range"] == "bytes=50-" && req.headers["if-range"] == etag -> {
+                req.headers["range"]?.startsWith("bytes=50-") == true && req.headers["if-range"] == etag -> {
                     MockResponse(
                         status = 206,
                         statusText = "Partial Content",
@@ -129,11 +135,21 @@ class HttpDownloadExecutorTest {
             }
         }.use { server ->
             val targetDir = tempFolder.newFolder("resume")
-            val partial = PartialDownload(targetDir, "download")
+            val partStore = ChunkedPartStore(targetDir, "download")
             val url = "${server.baseUrl}/track.flac"
-            val variant = "$url|"
-            partial.startOver(PartialDownload.Origin(variant, etag, fullBytes.size.toLong(), "audio/flac"))
-            partial.append().use { it.write(fullBytes.copyOfRange(0, 50)) }
+            val sourceKey = "$url|"
+            partStore.append().use { it.write(fullBytes.copyOfRange(0, 50)) }
+            partStore.save(
+                PartialDownloadMeta(
+                    trackId = "job_resume",
+                    sourceKey = sourceKey,
+                    urlOrSource = url,
+                    etag = etag,
+                    contentType = "audio/flac",
+                    totalBytes = fullBytes.size.toLong(),
+                    downloadedBytes = 50L,
+                )
+            )
 
             val exec = localExecutor()
             val outcome = exec.download(
@@ -148,15 +164,28 @@ class HttpDownloadExecutorTest {
             assertEquals("flac", result.format)
             assertEquals(fullBytes.size.toLong(), result.sizeBytes)
             assertTrue(fullBytes.contentEquals(result.stagingFile.readBytes()))
-            assertEquals("bytes=50-", server.requests.first().headers["range"])
+            assertTrue(
+                "expected Range starting with bytes=50-, got ${server.requests.first().headers["range"]}",
+                server.requests.first().headers["range"]?.startsWith("bytes=50-") == true,
+            )
             assertEquals(etag, server.requests.first().headers["if-range"])
 
             // 416 discards stale partial and restarts cleanly with 200.
             val staleDir = tempFolder.newFolder("stale")
-            val stalePartial = PartialDownload(staleDir, "download")
+            val staleStore = ChunkedPartStore(staleDir, "download")
             val staleUrl = "${server.baseUrl}/stale.flac"
-            stalePartial.startOver(PartialDownload.Origin("$staleUrl|", etag, fullBytes.size.toLong(), "audio/flac"))
-            stalePartial.append().use { it.write(ByteArray(99)) }
+            staleStore.append().use { it.write(ByteArray(99)) }
+            staleStore.save(
+                PartialDownloadMeta(
+                    trackId = "job_stale",
+                    sourceKey = "$staleUrl|",
+                    urlOrSource = staleUrl,
+                    etag = etag,
+                    contentType = "audio/flac",
+                    totalBytes = fullBytes.size.toLong(),
+                    downloadedBytes = 99L,
+                )
+            )
             val staleOutcome = exec.download(
                 jobId = "job_stale",
                 recipe = RecipeDto(type = "http", url = staleUrl),

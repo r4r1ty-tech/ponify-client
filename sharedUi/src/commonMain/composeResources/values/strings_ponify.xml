@@ -341,6 +341,9 @@
     <string name="ponify_proxy_mode_auto">Auto</string>
     <string name="ponify_proxy_mode_always">Always</string>
     <string name="ponify_proxy_mode_direct">Direct only</string>
+    <string name="ponify_proxy_mirrors_title">Backup proxy mirrors</string>
+    <string name="ponify_proxy_mirrors_desc">HTTPS mirror URLs separated by comma or newline (max 10).</string>
+    <string name="ponify_proxy_mirrors_placeholder">https://mirror1.example.com, https://mirror2.example.com</string>
     <string name="ponify_retry_failed">Retry failed</string>
     <string name="ponify_download_err_torrent_no_peers">No torrent peers found</string>
     <string name="ponify_download_err_torrent_metadata_timeout">Torrent metadata timed out</string>

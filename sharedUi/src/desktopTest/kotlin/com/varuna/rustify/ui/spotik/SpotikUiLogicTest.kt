@@ -632,4 +632,54 @@ class SpotikUiLogicTest {
         )
         assertEquals("Ponify · Загрузка 2/4 (75%)", formatDesktopWindowTitle(activeMinutesNoEta, baseTitle = "Ponify"))
     }
+
+    @Test
+    fun ponifyParentRouteMatchesNavigationHierarchy() {
+        assertEquals(null, ponifyParentRoute(PonifyRoute.Home))
+        assertEquals(PonifyRoute.Albums, ponifyParentRoute(PonifyRoute.AlbumDetail("album-key")))
+        assertEquals(PonifyRoute.Library, ponifyParentRoute(PonifyRoute.LocalAlbumDetail("local-key")))
+        assertEquals(PonifyRoute.LegacySettings("ADVANCED"), ponifyParentRoute(PonifyRoute.LogViewer))
+        assertEquals(PonifyRoute.Settings, ponifyParentRoute(PonifyRoute.LegacySettings("SOUND")))
+        assertEquals(PonifyRoute.Settings, ponifyParentRoute(PonifyRoute.Appearance))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Search))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Library))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Liked))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Albums))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Sync))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Settings))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.NowPlaying))
+    }
+
+    @Test
+    fun ponifyPushBackStackDeduplicatesCapsAndClearsOnHome() {
+        val stack = mutableListOf<PonifyRoute>()
+        ponifyPushBackStack(stack, PonifyRoute.Home, PonifyRoute.Search)
+        assertEquals(listOf<PonifyRoute>(PonifyRoute.Home), stack)
+
+        // Same current route pushed again should not duplicate.
+        ponifyPushBackStack(stack, PonifyRoute.Home, PonifyRoute.Albums)
+        assertEquals(listOf<PonifyRoute>(PonifyRoute.Home), stack)
+
+        // Navigating to the same target is a no-op.
+        ponifyPushBackStack(stack, PonifyRoute.Search, PonifyRoute.Search)
+        assertEquals(listOf<PonifyRoute>(PonifyRoute.Home), stack)
+
+        ponifyPushBackStack(stack, PonifyRoute.Search, PonifyRoute.AlbumDetail("a1"))
+        assertEquals(listOf<PonifyRoute>(PonifyRoute.Home, PonifyRoute.Search), stack)
+
+        // Navigating to Home clears the entire back stack.
+        ponifyPushBackStack(stack, PonifyRoute.AlbumDetail("a1"), PonifyRoute.Home)
+        assertTrue(stack.isEmpty())
+
+        // Stack respects maxSize limit (evicts oldest entries).
+        var current: PonifyRoute = PonifyRoute.Home
+        for (i in 1..40) {
+            val next = PonifyRoute.AlbumDetail("album-$i")
+            ponifyPushBackStack(stack, current, next)
+            current = next
+        }
+        assertEquals(PONIFY_BACK_STACK_LIMIT, stack.size)
+        assertEquals(PonifyRoute.AlbumDetail("album-39"), stack.last())
+        assertEquals(PonifyRoute.AlbumDetail("album-8"), stack.first())
+    }
 }

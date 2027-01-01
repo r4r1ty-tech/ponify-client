@@ -350,6 +350,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -383,6 +384,7 @@ import com.varuna.rustify.ui.AppServices
 import com.varuna.rustify.ui.AppShell
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.LocalAppServices
+import com.varuna.rustify.ui.PlatformBackHandler
 import com.varuna.rustify.ui.ShellHost
 import com.varuna.rustify.ui.isLandscape
 import com.varuna.rustify.ui.theme.CoverColorExtractor
@@ -492,6 +494,24 @@ fun PonifyShell(
             },
         )
     }
+    val backStack = remember { mutableStateListOf<PonifyRoute>() }
+    fun navigateTo(target: PonifyRoute) {
+        if (target == route) return
+        ponifyPushBackStack(backStack, route, target)
+        route = target
+    }
+    fun navigateBack(): Boolean {
+        if (backStack.isNotEmpty()) {
+            route = backStack.removeAt(backStack.lastIndex)
+            return true
+        }
+        val parent = ponifyParentRoute(route)
+        if (parent != null) {
+            route = parent
+            return true
+        }
+        return false
+    }
     LaunchedEffect(route) { PonifyRouteMemory.route = route }
     val pendingNavigation = PonifyNavigation.pending
     LaunchedEffect(pendingNavigation) {
@@ -499,9 +519,9 @@ fun PonifyShell(
         PonifyNavigation.consume()
         if (target.route == "settings" && !target.category.isNullOrBlank()) {
             com.varuna.rustify.ui.screens.Overlays.setting = target.setting
-            route = PonifyRoute.LegacySettings(target.category, target.setting)
+            navigateTo(PonifyRoute.LegacySettings(target.category, target.setting))
         } else {
-            route = when (target.route) {
+            val next = when (target.route) {
                 "home" -> PonifyRoute.Home
                 "search" -> PonifyRoute.Search
                 "library" -> PonifyRoute.Library
@@ -513,6 +533,7 @@ fun PonifyShell(
                 "nowplaying" -> PonifyRoute.NowPlaying
                 else -> route
             }
+            navigateTo(next)
         }
     }
     var status by remember { mutableStateOf(PonifySyncStatus()) }
@@ -655,6 +676,19 @@ fun PonifyShell(
         val writeM3uNow: () -> Boolean = { platform.prefs().getBoolean("ponify_write_m3u", true) }
         var pendingQualitySources by remember { mutableStateOf<List<PonifyTrackSource>>(emptyList()) }
         var pendingQualityAction by remember { mutableStateOf<((PonifyDownloadQuality) -> Unit)?>(null) }
+        val canHandleBack = showDownloadDetails ||
+            pendingQualityAction != null ||
+            missingPrompt != null ||
+            backStack.isNotEmpty() ||
+            ponifyParentRoute(route) != null
+        PlatformBackHandler(enabled = canHandleBack) {
+            when {
+                showDownloadDetails -> showDownloadDetails = false
+                pendingQualityAction != null -> pendingQualityAction = null
+                missingPrompt != null -> bridge.dismissMissingTrackPrompt()
+                else -> navigateBack()
+            }
+        }
         fun requestDownload(
             sources: List<PonifyTrackSource> = emptyList(),
             invoke: suspend (PonifyDownloadQuality) -> PonifyMessage,
@@ -716,8 +750,8 @@ fun PonifyShell(
                     localTracks = localTracks,
                     localPlaylists = spotifyRepo.localPlaylists.toList(),
                     player = player,
-                    onNavigate = { route = it },
-                    onOpenSettings = { route = PonifyRoute.Settings },
+                    onNavigate = { navigateTo(it) },
+                    onOpenSettings = { navigateTo(PonifyRoute.Settings) },
                     showCompactShortcuts = compactPhone,
                 )
                 PonifyRoute.Search -> PonifySearchScreen(
@@ -725,8 +759,8 @@ fun PonifyShell(
                     localTracks = localTracks,
                     player = player,
                     downloadProgress = downloadProgress,
-                    onOpenLocalAlbum = { route = PonifyRoute.LocalAlbumDetail(it) },
-                    onOpenManifestAlbum = { route = PonifyRoute.AlbumDetail(it) },
+                    onOpenLocalAlbum = { navigateTo(PonifyRoute.LocalAlbumDetail(it)) },
+                    onOpenManifestAlbum = { navigateTo(PonifyRoute.AlbumDetail(it)) },
                     onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
                 )
                 PonifyRoute.Library -> PonifyLibraryScreen(
@@ -735,22 +769,22 @@ fun PonifyShell(
                     status = status,
                     player = player,
                     currentTrackId = currentTrack?.id,
-                    onOpenLocalAlbum = { route = PonifyRoute.LocalAlbumDetail(it) },
-                    onOpenSettings = { route = PonifyRoute.Settings },
+                    onOpenLocalAlbum = { navigateTo(PonifyRoute.LocalAlbumDetail(it)) },
+                    onOpenSettings = { navigateTo(PonifyRoute.Settings) },
                 )
                 PonifyRoute.Liked -> PonifyLikedScreen(
                     status = status,
                     localTracks = localTracks,
                     player = player,
                     downloadProgress = downloadProgress,
-                    onBack = { route = PonifyRoute.Home },
+                    onBack = { navigateBack() },
                     onDownload = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
                 )
                 PonifyRoute.Albums -> PonifyAlbumsScreen(
                     status = status,
                     localTracks = localTracks,
-                    onBack = { route = PonifyRoute.Home },
-                    onOpenAlbum = { route = PonifyRoute.AlbumDetail(it) },
+                    onBack = { navigateBack() },
+                    onOpenAlbum = { navigateTo(PonifyRoute.AlbumDetail(it)) },
                     onDownloadAlbum = { key -> requestDownload { q -> bridge.downloadAlbum(key, writeM3uNow(), q) } },
                 )
                 is PonifyRoute.AlbumDetail -> PonifyAlbumDetailScreen(
@@ -759,34 +793,34 @@ fun PonifyShell(
                     localTracks = localTracks,
                     player = player,
                     downloadProgress = downloadProgress,
-                    onBack = { route = PonifyRoute.Albums },
+                    onBack = { navigateBack() },
                     onDownloadAlbum = { key -> requestDownload { q -> bridge.downloadAlbum(key, writeM3uNow(), q) } },
                     onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
                 )
                 is PonifyRoute.LocalAlbumDetail -> {
                     val album = localAlbums(localTracks, stringResource(Res.string.ponify_unknown_artist), status.tracks).firstOrNull { it.key == r.key }
-                    PonifyLocalAlbumScreen(album = album, player = player, manifestTracks = status.tracks, onBack = { route = PonifyRoute.Library })
+                    PonifyLocalAlbumScreen(album = album, player = player, manifestTracks = status.tracks, onBack = { navigateBack() })
                 }
                 PonifyRoute.Sync -> PonifySyncScreen(
                     status = status,
                     bridge = bridge,
                     localTracks = localTracks,
                     platform = platform,
-                    onBack = { route = PonifyRoute.Home },
-                    onLiked = { route = PonifyRoute.Liked },
-                    onAlbums = { route = PonifyRoute.Albums },
+                    onBack = { navigateBack() },
+                    onLiked = { navigateTo(PonifyRoute.Liked) },
+                    onAlbums = { navigateTo(PonifyRoute.Albums) },
                     onReload = { scope.launch { reload() } },
                     onDownloadMissing = { requestDownload { q -> bridge.downloadMissing(writeM3uNow(), q) } },
                 )
                 PonifyRoute.Settings -> PonifySettingsScreen(
                     status = status,
                     bridge = bridge,
-                    onBack = { route = PonifyRoute.Home },
-                    onAppearance = { route = PonifyRoute.Appearance },
-                    onSync = { route = PonifyRoute.Sync },
+                    onBack = { navigateBack() },
+                    onAppearance = { navigateTo(PonifyRoute.Appearance) },
+                    onSync = { navigateTo(PonifyRoute.Sync) },
                     onLegacy = { slot ->
                         com.varuna.rustify.ui.screens.Overlays.setting = null
-                        route = PonifyRoute.LegacySettings(slot)
+                        navigateTo(PonifyRoute.LegacySettings(slot))
                     },
                 )
                 is PonifyRoute.LegacySettings -> PonifyLegacySettingsScreen(
@@ -794,14 +828,14 @@ fun PonifyShell(
                     setting = r.setting,
                     shell = shell,
                     host = host,
-                    onBack = { route = PonifyRoute.Settings },
-                    onOpenLogViewer = { route = PonifyRoute.LogViewer },
+                    onBack = { navigateBack() },
+                    onOpenLogViewer = { navigateTo(PonifyRoute.LogViewer) },
                 )
                 PonifyRoute.LogViewer -> com.varuna.rustify.ui.screens.LogViewerScreen(
-                    onBack = { route = PonifyRoute.LegacySettings("ADVANCED") },
+                    onBack = { navigateBack() },
                 )
                 PonifyRoute.Appearance -> PonifyAppearanceScreen(
-                    onBack = { route = PonifyRoute.Settings },
+                    onBack = { navigateBack() },
                     onLanguageChanged = { code ->
                         platform.prefs().putString("app_language", code)
                         shell.applyLanguage(code)
@@ -815,7 +849,7 @@ fun PonifyShell(
                     manifestTracks = status.tracks,
                     bridge = bridge,
                     compactModal = compactPhone,
-                    onBack = { route = PonifyRoute.Home },
+                    onBack = { navigateBack() },
                 )
                 }
             }
@@ -832,8 +866,8 @@ fun PonifyShell(
             Row(Modifier.fillMaxSize()) {
                 PonifyRail(
                     route = route,
-                    onNavigate = { route = it },
-                    onSettings = { route = PonifyRoute.Settings },
+                    onNavigate = { navigateTo(it) },
+                    onSettings = { navigateTo(PonifyRoute.Settings) },
                     modifier = Modifier.width(236.dp).fillMaxHeight(),
                 )
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -848,7 +882,7 @@ fun PonifyShell(
                                 playerStateHolder = playerStateHolder,
                                 player = player,
                                 fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
-                                onClick = { route = PonifyRoute.NowPlaying },
+                                onClick = { navigateTo(PonifyRoute.NowPlaying) },
                             )
                         }
                     }
@@ -871,7 +905,7 @@ fun PonifyShell(
                             playerStateHolder = playerStateHolder,
                             player = player,
                             fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
-                            onClick = { route = PonifyRoute.NowPlaying },
+                            onClick = { navigateTo(PonifyRoute.NowPlaying) },
                         )
                     }
                 }
@@ -879,8 +913,8 @@ fun PonifyShell(
                     PonifyBottomBar(
                         route = route,
                         compactPhone = compactPhone,
-                        onNavigate = { route = it },
-                        onSettings = { route = PonifyRoute.Settings },
+                        onNavigate = { navigateTo(it) },
+                        onSettings = { navigateTo(PonifyRoute.Settings) },
                     )
                 }
             }
@@ -946,6 +980,36 @@ fun PonifyShell(
                 },
             )
         }
+        }
+    }
+}
+
+internal const val PONIFY_BACK_STACK_LIMIT = 32
+
+internal fun ponifyParentRoute(route: PonifyRoute): PonifyRoute? = when (route) {
+    PonifyRoute.Home -> null
+    is PonifyRoute.AlbumDetail -> PonifyRoute.Albums
+    is PonifyRoute.LocalAlbumDetail -> PonifyRoute.Library
+    PonifyRoute.LogViewer -> PonifyRoute.LegacySettings("ADVANCED")
+    is PonifyRoute.LegacySettings, PonifyRoute.Appearance -> PonifyRoute.Settings
+    else -> PonifyRoute.Home
+}
+
+internal fun ponifyPushBackStack(
+    stack: MutableList<PonifyRoute>,
+    current: PonifyRoute,
+    target: PonifyRoute,
+    maxSize: Int = PONIFY_BACK_STACK_LIMIT,
+) {
+    if (target == current) return
+    if (target == PonifyRoute.Home) {
+        stack.clear()
+        return
+    }
+    if (stack.lastOrNull() != current) {
+        stack.add(current)
+        while (stack.size > maxSize) {
+            stack.removeAt(0)
         }
     }
 }
@@ -1283,6 +1347,7 @@ internal fun PonifyDownloadTopChip(
         color = containerColor,
         contentColor = contentColor,
         modifier = modifier
+            .widthIn(max = 160.dp)
             .height(36.dp)
             .ponifyPressScale(interactionSource)
             .clip(CircleShape)
@@ -1326,6 +1391,7 @@ internal fun PonifyDownloadTopChip(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1354,41 +1420,86 @@ internal fun PonifyDownloadDetailsSheet(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val headerActions: @Composable () -> Unit = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (!progress.running && hasFailedItems) {
+                        TextButton(onClick = onRetryAllFailed) {
+                            Text(
+                                text = stringResource(Res.string.ponify_retry_failed),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (progress.running) {
+                        TextButton(onClick = onCancel) {
+                            Text(
+                                text = stringResource(Res.string.ponify_download_cancel),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        TextButton(onClick = onHide) {
+                            Text(
+                                text = stringResource(Res.string.ponify_download_hide),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            if (compactPhone) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
                         text = stringResource(Res.string.ponify_downloads_title),
                         style = MaterialTheme.typography.titleLargeEmphasized,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = stringResource(Res.string.ponify_download_details_count, processed, total),
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    headerActions()
                 }
+            } else {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (!progress.running && hasFailedItems) {
-                        TextButton(onClick = onRetryAllFailed) {
-                            Text(stringResource(Res.string.ponify_retry_failed))
-                        }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(Res.string.ponify_downloads_title),
+                            style = MaterialTheme.typography.titleLargeEmphasized,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(Res.string.ponify_download_details_count, processed, total),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    if (progress.running) {
-                        TextButton(onClick = onCancel) {
-                            Text(stringResource(Res.string.ponify_download_cancel))
-                        }
-                    } else {
-                        TextButton(onClick = onHide) {
-                            Text(stringResource(Res.string.ponify_download_hide))
-                        }
-                    }
+                    headerActions()
                 }
             }
 
@@ -1532,6 +1643,7 @@ private fun PonifyDownloadItemRow(
                 item.source?.takeIf { it.isNotBlank() }?.let { src ->
                     PonifyPill(
                         text = src,
+                        modifier = Modifier.widthIn(max = 104.dp),
                         containerColor = colors.secondaryContainer,
                         contentColor = colors.onSecondaryContainer,
                     )
@@ -1547,26 +1659,45 @@ private fun PonifyDownloadItemRow(
                     }
                 }
             }
-            Row(
+            val detailMetric = listOfNotNull(bytesText, speedText, etaText).joinToString(" · ")
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = phaseLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        isError -> colors.error
-                        isDone -> colors.primary
-                        else -> colors.onSurfaceVariant
-                    },
-                )
-                val metric = listOfNotNull(pctText, bytesText, speedText, etaText).joinToString(" · ")
-                if (metric.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
-                        text = metric,
+                        text = phaseLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = when {
+                            isError -> colors.error
+                            isDone -> colors.primary
+                            else -> colors.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (pctText != null) {
+                        Text(
+                            text = pctText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                if (detailMetric.isNotBlank()) {
+                    Text(
+                        text = detailMetric,
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1585,7 +1716,7 @@ private fun PonifyDownloadItemRow(
                     text = errText,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.error,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

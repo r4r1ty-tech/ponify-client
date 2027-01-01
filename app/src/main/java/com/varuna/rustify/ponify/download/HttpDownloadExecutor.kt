@@ -13,28 +13,17 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.ConnectionSpec
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 
 data class SpotikHttpDownloadConfig(
     val allowInsecureLocalHttp: Boolean = false,
@@ -47,11 +36,12 @@ data class SpotikHttpDownloadConfig(
 
 /**
  * Strict HTTP download executor (HTTPS-only, modern TLS, manual safe redirects, system CA,
- * SSRF/DNS guard, Range/If-Range/416 resume via [PartialDownload]).
+ * SSRF/DNS guard, adaptive chunked Range/If-Range/416 resume via [ChunkedDownloadClient]).
  */
-class HttpDownloadExecutor(
+class HttpDownloadExecutor internal constructor(
     private val client: OkHttpClient,
     private val config: SpotikHttpDownloadConfig = SpotikHttpDownloadConfig(),
+    private val chunkedClient: ChunkedDownloadClient = ChunkedDownloadClient(client),
 ) : SpotikDownloadExecutor {
     override val type: String = "http"
 
@@ -61,6 +51,12 @@ class HttpDownloadExecutor(
     constructor(config: SpotikHttpDownloadConfig = SpotikHttpDownloadConfig()) : this(
         client = buildStrictClient(config),
         config = config,
+    )
+
+    constructor(client: OkHttpClient, config: SpotikHttpDownloadConfig = SpotikHttpDownloadConfig()) : this(
+        client = client,
+        config = config,
+        chunkedClient = ChunkedDownloadClient(client),
     )
 
     override suspend fun download(
@@ -102,28 +98,52 @@ class HttpDownloadExecutor(
         if (!targetDir.exists() && !targetDir.mkdirs()) {
             return DownloadOutcome.Failed("no_space")
         }
-        val partial = PartialDownload(targetDir, PARTIAL_STEM)
-        val variant = partialVariant(httpUrl, normalized.quality)
+        val sourceKey = partialVariant(httpUrl, normalized.quality)
+        val headers = pinned?.headers.orEmpty()
         try {
-            var restarted = false
-            while (true) {
-                val origin = if (restarted) null else partial.origin()?.takeIf { it.variant == variant }
-                val outcome = downloadAttempt(
+            val chunkedOutcome = chunkedClient.download(
+                ChunkedDownloadRequest(
                     jobId = jobId,
-                    url = httpUrl,
+                    trackId = jobId,
+                    sourceKey = sourceKey,
+                    initialUrl = httpUrl.toString(),
+                    targetDir = targetDir,
+                    stem = PARTIAL_STEM,
+                    headers = headers,
+                    maxBytes = config.maxBytes,
+                    contentTypeValidator = SpotikStreamSecurity::isSupportedAudioContentType,
+                    redirectValidator = ::isRedirectAllowed,
+                    onProgress = onProgress,
+                    isCancelled = { cancelledJobs.contains(jobId) },
+                    onCallCreated = { call -> activeCalls[jobId] = call },
+                    onCallFinished = { call -> activeCalls.remove(jobId, call) },
+                )
+            )
+            return when (chunkedOutcome) {
+                is ChunkedDownloadOutcome.Done -> finalizeDownload(
+                    url = chunkedOutcome.finalUrl.toHttpUrlOrNull() ?: httpUrl,
+                    contentType = chunkedOutcome.contentType.orEmpty(),
                     recipe = normalized,
                     pinned = pinned,
                     targetDir = targetDir,
-                    partial = partial,
-                    variant = variant,
-                    origin = origin,
-                    onProgress = onProgress,
+                    partStore = ChunkedPartStore(targetDir, PARTIAL_STEM),
                 )
-                if (outcome == null) {
-                    restarted = true
-                    continue
+                is ChunkedDownloadOutcome.Permanent -> {
+                    val reason = if (chunkedOutcome.httpCode in 300..399) {
+                        chunkedOutcome.reason
+                    } else {
+                        chunkedOutcome.httpCode?.let(::httpReason) ?: chunkedOutcome.reason
+                    }
+                    if (chunkedOutcome.needsManual) {
+                        DownloadOutcome.NeedsManual(reason)
+                    } else {
+                        DownloadOutcome.Failed(reason)
+                    }
                 }
-                return outcome
+                is ChunkedDownloadOutcome.Transient -> {
+                    val reason = chunkedOutcome.httpCode?.let(::httpReason) ?: chunkedOutcome.reason
+                    DownloadOutcome.Retry(reason, config.retryBackoffMs)
+                }
             }
         } catch (error: CancellationException) {
             Log.d(TAG, "HTTP download cancelled ($jobId)")
@@ -144,116 +164,55 @@ class HttpDownloadExecutor(
         activeCalls.remove(jobId)?.cancel()
     }
 
-    /** Returns null to signal that the partial file was discarded and the request must restart. */
-    private suspend fun downloadAttempt(
-        jobId: String,
+    private fun finalizeDownload(
         url: HttpUrl,
+        contentType: String,
         recipe: RecipeDto,
         pinned: PinnedRecipe?,
         targetDir: File,
-        partial: PartialDownload,
-        variant: String,
-        origin: PartialDownload.Origin?,
-        onProgress: (downloaded: Long, total: Long?) -> Unit,
-    ): DownloadOutcome? {
-        val length = partial.length
-        var currentUrl = url
-        var currentOrigin = origin
-        var currentLength = length
-        var hops = 0
-        return coroutineScope {
-            val callWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    awaitCancellation()
-                } finally {
-                    activeCalls[jobId]?.cancel()
-                }
+        partStore: ChunkedPartStore,
+    ): DownloadOutcome {
+        val declaredUrl = SpotikAudioFormatDetector.declaredFormatFromUrl(url.toString())
+        val declaredMime = SpotikAudioFormatDetector.declaredFormatFromMime(contentType)
+        val declared = declaredUrl ?: detectFormat(url, contentType).takeIf { it.isNotBlank() }
+        val finalFile = File(targetDir, "audio.${(declared ?: "bin").ifEmpty { "bin" }}")
+        if (finalFile.exists()) finalFile.delete()
+        partStore.moveTo(finalFile)
+        val actual = SpotikAudioFormatDetector.detectMagic(finalFile)
+        if (actual != null) {
+            val mismatched = listOfNotNull(declaredUrl, declaredMime).any { declaredFormat ->
+                !SpotikAudioFormatDetector.matchesDeclared(declaredFormat, actual)
             }
-            try {
-                while (true) {
-                    if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
-                        throw CancellationException("download cancelled")
-                    }
-                    val requestBuilder = Request.Builder()
-                        .url(currentUrl)
-                        .header("Accept-Encoding", "identity")
-                    pinned?.headers?.forEach { (name, value) -> requestBuilder.header(name, value) }
-                    if (currentOrigin != null && currentLength > 0L) {
-                        requestBuilder.header("Range", "bytes=$currentLength-")
-                        requestBuilder.header("If-Range", currentOrigin.validator)
-                    }
-                    val call = client.newCall(requestBuilder.build())
-                    activeCalls[jobId] = call
-                    val response = awaitResponse(call)
-                    if (response.code in 300..399) {
-                        val location = response.header("Location")
-                        response.close()
-                        if (location.isNullOrBlank()) {
-                            return@coroutineScope DownloadOutcome.Failed("redirect_without_location")
-                        }
-                        if (hops >= MAX_REDIRECTS) {
-                            Log.w(TAG, "too many redirects ($hops) for $jobId")
-                            return@coroutineScope DownloadOutcome.Failed("too_many_redirects")
-                        }
-                        val next = currentUrl.resolve(location)
-                            ?: return@coroutineScope DownloadOutcome.Failed("invalid_redirect")
-                        if (!isRedirectAllowed(currentUrl, next)) {
-                            Log.w(
-                                TAG,
-                                "blocked redirect ${SpotikUrlSafety.sanitizedForLog(currentUrl.toString())} -> " +
-                                    SpotikUrlSafety.sanitizedForLog(next.toString()),
-                            )
-                            return@coroutineScope DownloadOutcome.Failed("redirect_blocked")
-                        }
-                        hops++
-                        val sameResource = isSameRedirectResource(currentUrl, next)
-                        Log.d(
-                            TAG,
-                            "redirect $hops/$MAX_REDIRECTS ${SpotikUrlSafety.sanitizedForLog(currentUrl.toString())} -> " +
-                                "${SpotikUrlSafety.sanitizedForLog(next.toString())} (sameResource=$sameResource)",
-                        )
-                        if (!sameResource) {
-                            if (partial.length > 0L) partial.delete()
-                            currentOrigin = null
-                            currentLength = 0L
-                        }
-                        currentUrl = next
-                        continue
-                    }
-                    return@coroutineScope response.use { resp ->
-                        handleResponse(
-                            jobId = jobId,
-                            url = currentUrl,
-                            recipe = recipe,
-                            pinned = pinned,
-                            targetDir = targetDir,
-                            partial = partial,
-                            variant = variant,
-                            origin = currentOrigin,
-                            length = currentLength,
-                            resp = resp,
-                            onProgress = onProgress,
-                        )
-                    }
-                }
-                @Suppress("UNREACHABLE_CODE")
-                null
-            } catch (error: IOException) {
-                if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
-                    throw CancellationException("download cancelled")
-                }
-                throw error
-            } finally {
-                callWatcher.cancel()
-                activeCalls.remove(jobId)
+            if (mismatched) {
+                finalFile.delete()
+                partStore.delete()
+                return DownloadOutcome.Failed("format_mismatch")
             }
         }
-    }
-
-    private fun isSameRedirectResource(from: HttpUrl, to: HttpUrl): Boolean {
-        val fromName = from.pathSegments.lastOrNull()?.takeIf { it.isNotEmpty() }
-        val toName = to.pathSegments.lastOrNull()?.takeIf { it.isNotEmpty() }
-        return fromName != null && fromName == toName
+        val format = actual ?: declaredMime ?: declared ?: ""
+        val size = finalFile.length()
+        val sha = SpotikDigest.sha256(finalFile)
+            ?: return DownloadOutcome.Failed("sha_error")
+        if (pinned?.pinnedSizeBytes != null && pinned.pinnedSizeBytes != size) {
+            finalFile.delete()
+            return DownloadOutcome.Retry("size_mismatch", config.retryBackoffMs)
+        }
+        if (pinned?.pinnedSha256 != null && !pinned.pinnedSha256.equals(sha, ignoreCase = true)) {
+            finalFile.delete()
+            return DownloadOutcome.Retry("sha_mismatch", config.retryBackoffMs)
+        }
+        return DownloadOutcome.Done(
+            DownloadResult(
+                stagingFile = finalFile,
+                format = format,
+                quality = recipe.quality,
+                sha256 = sha,
+                sizeBytes = size,
+                durationMs = 0L,
+                lossy = SpotikDownloadPolicy.isLossyFormat(format),
+                recipe = recipe.canonical(),
+            )
+        )
     }
 
     private fun isRedirectAllowed(from: HttpUrl, to: HttpUrl): Boolean {
@@ -313,164 +272,6 @@ class HttpDownloadExecutor(
             }
         }
         return false
-    }
-
-    private suspend fun awaitResponse(call: Call): Response = suspendCancellableCoroutine { cont ->
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (!cont.isCancelled) cont.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                if (cont.isCancelled) {
-                    response.close()
-                } else {
-                    cont.resume(response)
-                }
-            }
-        })
-    }
-
-    private suspend fun handleResponse(
-        jobId: String,
-        url: HttpUrl,
-        recipe: RecipeDto,
-        pinned: PinnedRecipe?,
-        targetDir: File,
-        partial: PartialDownload,
-        variant: String,
-        origin: PartialDownload.Origin?,
-        length: Long,
-        resp: Response,
-        onProgress: (downloaded: Long, total: Long?) -> Unit,
-    ): DownloadOutcome? {
-        if (resp.code in 300..399) {
-            return DownloadOutcome.Failed("redirect_not_allowed")
-        }
-        if (resp.code == 416) {
-            partial.delete()
-            return null
-        }
-        val continues = origin != null &&
-            length > 0L &&
-            origin.isContinuedBy(resp, length)
-        if (origin != null && resp.code == 206 && !continues) {
-            partial.delete()
-            return null
-        }
-        if (resp.code !in 200..299) {
-            val reason = httpReason(resp.code)
-            return when {
-                resp.code == 404 || resp.code == 410 -> DownloadOutcome.NeedsManual(reason)
-                resp.code == 429 || resp.code >= 500 -> DownloadOutcome.Retry(reason, config.retryBackoffMs)
-                else -> DownloadOutcome.Failed(reason)
-            }
-        }
-        val contentType = resp.header("Content-Type").orEmpty()
-        if (!SpotikStreamSecurity.isSupportedAudioContentType(contentType)) {
-            return DownloadOutcome.Failed("invalid_content_type")
-        }
-        val body = resp.body
-        val declaredLength = body.contentLength().takeIf { it >= 0L }
-        val originTotal = origin?.totalBytes
-        val total = if (continues && originTotal != null) originTotal else declaredLength
-        if (total != null && total > config.maxBytes) {
-            partial.delete()
-            return DownloadOutcome.Failed("too_large")
-        }
-        if (!continues) {
-            val newOrigin = if (resp.code == 200 && declaredLength != null && declaredLength > 0L) {
-                val validator = resp.header("ETag")?.takeUnless { it.startsWith("W/") }
-                    ?: resp.header("Last-Modified")
-                validator?.let {
-                    PartialDownload.Origin(variant, it, declaredLength, contentType)
-                }
-            } else {
-                null
-            }
-            partial.startOver(newOrigin)
-        }
-        var copied = if (continues) partial.length else 0L
-        val start = copied
-        try {
-            partial.append().use { output ->
-                body.byteStream().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        if (cancelledJobs.contains(jobId)) throw CancellationException("download cancelled")
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        copied += read
-                        if (copied > config.maxBytes) {
-                            output.close()
-                            partial.delete()
-                            return DownloadOutcome.Failed("too_large")
-                        }
-                        output.write(buffer, 0, read)
-                        onProgress(copied, total)
-                    }
-                }
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: IOException) {
-            if (cancelledJobs.contains(jobId)) throw CancellationException("download cancelled")
-            val reason = if (copied > start) "incomplete_download" else "network_error"
-            return DownloadOutcome.Retry(reason, config.retryBackoffMs)
-        }
-        if (copied <= 0L) {
-            partial.delete()
-            return DownloadOutcome.Failed("empty_file")
-        }
-        if (total != null && copied != total) {
-            val reason = if (copied < total) "incomplete_download" else "size_mismatch"
-            if (copied > total) partial.delete()
-            return DownloadOutcome.Retry(reason, config.retryBackoffMs)
-        }
-        val declaredUrl = SpotikAudioFormatDetector.declaredFormatFromUrl(url.toString())
-        val declaredMime = SpotikAudioFormatDetector.declaredFormatFromMime(contentType)
-        val declared = declaredUrl ?: detectFormat(url, contentType).takeIf { it.isNotBlank() }
-        val finalFile = File(targetDir, "audio.${(declared ?: "bin").ifEmpty { "bin" }}")
-        if (finalFile.exists()) finalFile.delete()
-        partial.moveTo(finalFile)
-        val actual = SpotikAudioFormatDetector.detectMagic(finalFile)
-        if (actual != null) {
-            val mismatched = listOfNotNull(declaredUrl, declaredMime).any { declaredFormat ->
-                !SpotikAudioFormatDetector.matchesDeclared(declaredFormat, actual)
-            }
-            if (mismatched) {
-                finalFile.delete()
-                partial.delete()
-                return DownloadOutcome.Failed("format_mismatch")
-            }
-        }
-        val format = actual ?: declaredMime ?: declared ?: ""
-        val size = finalFile.length()
-        val sha = SpotikDigest.sha256(finalFile)
-            ?: return DownloadOutcome.Failed("sha_error")
-        if (pinned?.pinnedSizeBytes != null && pinned.pinnedSizeBytes != size) {
-            finalFile.delete()
-            return DownloadOutcome.Retry("size_mismatch", config.retryBackoffMs)
-        }
-        if (pinned?.pinnedSha256 != null && !pinned.pinnedSha256.equals(sha, ignoreCase = true)) {
-            finalFile.delete()
-            return DownloadOutcome.Retry("sha_mismatch", config.retryBackoffMs)
-        }
-        return DownloadOutcome.Done(
-            DownloadResult(
-                stagingFile = finalFile,
-                format = format,
-                quality = recipe.quality,
-                sha256 = sha,
-                sizeBytes = size,
-                durationMs = 0L,
-                lossy = SpotikDownloadPolicy.isLossyFormat(format),
-                recipe = recipe.canonical(),
-            )
-        )
     }
 
     private fun httpReason(code: Int): String = when (code) {

@@ -111,7 +111,8 @@ class PonifyDownloadRuntime private constructor(
             val account = PonifyRuntime.accountStore(appContext)
             val url = account.serverUrl.trim()
             val token = account.getToken()?.trim().orEmpty()
-            if (url.isNotEmpty() && token.isNotEmpty()) PonifyProxyConfig(url, token) else null
+            val mirrors = prefs.getProxyMirrorList()
+            if (url.isNotEmpty() && token.isNotEmpty()) PonifyProxyConfig(url, token, mirrors) else null
         },
         libraryCallback = customLibraryCallback,
         deviceIdProvider = { deviceIdProvider() ?: store.getMeta("device_id") },

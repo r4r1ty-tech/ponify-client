@@ -383,6 +383,7 @@ fun PonifyPill(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             maxLines = maxLines,
+            softWrap = maxLines > 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )

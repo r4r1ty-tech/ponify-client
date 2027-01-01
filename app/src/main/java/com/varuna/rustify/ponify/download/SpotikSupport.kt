@@ -502,6 +502,19 @@ class SpotikDownloadPrefs(
         uiPrefs?.edit()?.putString(PonifyProxyMode.PREF_KEY, mode.prefValue)?.apply()
     }
 
+    fun getProxyMirrors(): String =
+        uiPrefs?.getString(PonifyProxyMode.MIRRORS_PREF_KEY, null)
+            ?: prefs.getString(PonifyProxyMode.MIRRORS_PREF_KEY, null)
+            ?: ""
+
+    fun getProxyMirrorList(): List<String> = ProxyRelayPool.parseMirrors(getProxyMirrors())
+
+    fun setProxyMirrors(raw: String) {
+        val cleaned = raw.trim()
+        prefs.edit().putString(PonifyProxyMode.MIRRORS_PREF_KEY, cleaned).apply()
+        uiPrefs?.edit()?.putString(PonifyProxyMode.MIRRORS_PREF_KEY, cleaned)?.apply()
+    }
+
     companion object {
         const val PREFS_NAME = "ponify_download_prefs"
         private const val KEY_DOWNLOAD_QUALITY = "download_quality"

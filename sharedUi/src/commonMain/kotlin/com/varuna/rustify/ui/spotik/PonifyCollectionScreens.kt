@@ -383,6 +383,7 @@ internal fun PonifySearchScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(PonifyFilter.ALL) }
+    com.varuna.rustify.ui.PlatformBackHandler(enabled = query.isNotEmpty()) { query = "" }
     val filters = listOf(PonifyFilter.ALL, PonifyFilter.TRACKS, PonifyFilter.ALBUMS, PonifyFilter.ARTISTS)
     val q = query.trim().lowercase()
     val localHits = if (q.isBlank()) emptyList() else localTracks.filter { t ->
@@ -933,7 +934,13 @@ internal fun PonifyLikedScreen(
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-                                Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    formatPonifyDuration(t.durationMs ?: 0L),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                                 if (playableTrack != null) {
                                     Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp).size(20.dp))
                                 } else if (downloadItem != null) {
@@ -1177,9 +1184,26 @@ internal fun PonifyAlbumDetailScreen(
                                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 PonifyCover(coverUrl, 104.dp, 22.dp)
                                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(album.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.headlineSmallEmphasized)
-                                                    Text(album.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text(stringResource(Res.string.ponify_album_present_of, album.presentCount, album.expectedTotal), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(
+                                                        album.title.ifBlank { stringResource(Res.string.ponify_untitled) },
+                                                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        album.artist.ifBlank { stringResource(Res.string.ponify_unknown_artist) },
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        stringResource(Res.string.ponify_album_present_of, album.presentCount, album.expectedTotal),
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
                                                 }
                                             }
                                             if (album.legacyV1) {
@@ -1245,7 +1269,13 @@ internal fun PonifyAlbumDetailScreen(
                                         )
                                     }
                                 }
-                                Text(formatPonifyDuration(t.durationMs ?: 0L), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    formatPonifyDuration(t.durationMs ?: 0L),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                                 if (downloadItem != null) {
                                     androidx.compose.material3.CircularProgressIndicator(
                                         modifier = Modifier.size(20.dp),
@@ -1289,6 +1319,7 @@ private val PONIFY_ACTIVE_DOWNLOAD_PHASES_NO_QUEUED = setOf(
 private fun activeDownloadPhases(running: Boolean): Set<PonifyDownloadItemPhase> =
     if (running) PONIFY_ACTIVE_DOWNLOAD_PHASES else PONIFY_ACTIVE_DOWNLOAD_PHASES_NO_QUEUED
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PonifyTrackStatusOrError(
     onDevice: Boolean,
@@ -1318,7 +1349,11 @@ private fun PonifyTrackStatusOrError(
         )
         return
     }
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         PonifyPill(
             stringResource(Res.string.ponify_no_file),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1327,6 +1362,7 @@ private fun PonifyTrackStatusOrError(
         if (wanted != null && wanted.state != "done") {
             PonifyPill(
                 wanted.state,
+                modifier = Modifier.widthIn(max = 120.dp),
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             )
@@ -1344,15 +1380,42 @@ private fun PonifyTrackInlineDownloadStatus(
     val pctText = item.progress?.let { "${(it * 100f).toInt().coerceIn(0, 100)}%" }
     val etaText = if (item.phase == PonifyDownloadItemPhase.DOWNLOADING) ponifyEtaLabel(item.etaSeconds) else null
     val sourceText = item.source?.takeIf { it.isNotBlank() }
-    val statusLine = listOfNotNull(phaseText, pctText, etaText, sourceText).joinToString(" · ")
+    val metaLine = listOfNotNull(etaText, sourceText).joinToString(" · ")
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = statusLine,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-            color = colors.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = phaseText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (pctText != null) {
+                    Text(
+                        text = pctText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            if (metaLine.isNotBlank()) {
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         val p = item.progress
         if (p != null) {
             androidx.compose.material3.LinearProgressIndicator(

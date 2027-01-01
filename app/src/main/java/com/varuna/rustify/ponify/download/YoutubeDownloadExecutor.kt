@@ -382,6 +382,7 @@ class YoutubeDownloadExecutor internal constructor(
     private val activeCalls = ConcurrentHashMap<String, Call>()
     private val cancelledJobs = ConcurrentHashMap.newKeySet<String>()
     private val cooldownUntilMs = AtomicLong(0L)
+    private val chunkedClient = ChunkedDownloadClient(client)
     private val ytDlpInitLock = Any()
     @Volatile
     private var ytDlpInitialized = false
@@ -538,78 +539,67 @@ class YoutubeDownloadExecutor internal constructor(
         onProgress: (downloaded: Long, total: Long?) -> Unit,
     ): DownloadOutcome? {
         val httpUrl = url.toHttpUrlOrNull() ?: return DownloadOutcome.NeedsManual("youtube_unavailable")
-        val request = Request.Builder()
-            .url(httpUrl)
-            .header("Accept-Encoding", "identity")
-            .header("User-Agent", USER_AGENT)
-            .build()
-        val call = client.newCall(request)
-        activeCalls[jobId] = call
-        try {
-            val response = suspendCancellableCoroutine<Response> { cont ->
-                cont.invokeOnCancellation { call.cancel() }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {
-                        if (!cont.isCancelled) cont.resumeWithException(e)
-                    }
-
-                    override fun onResponse(call: Call, response: Response) {
-                        if (cont.isCancelled) response.close() else cont.resume(response)
-                    }
-                })
-            }
-            response.use { res ->
-                if (res.code !in 200..299) {
-                    val outcome = YoutubeOutcomeMapper.fromHttpStatus(res.code, backoffMs)
-                    if (outcome is DownloadOutcome.Retry && outcome.reason == "youtube_rate_limited") {
+        val targetDir = target.parentFile ?: return DownloadOutcome.Failed("no_space")
+        val stem = target.name
+        val sourceKey = "youtube:${SpotikUrlSafety.sanitizedForLog(httpUrl.toString())}"
+        val partStore = ChunkedPartStore(targetDir, stem)
+        return try {
+            val outcome = chunkedClient.download(
+                ChunkedDownloadRequest(
+                    jobId = jobId,
+                    trackId = jobId,
+                    sourceKey = sourceKey,
+                    initialUrl = httpUrl.toString(),
+                    targetDir = targetDir,
+                    stem = stem,
+                    headers = mapOf("User-Agent" to USER_AGENT),
+                    maxBytes = MAX_YOUTUBE_BYTES,
+                    onProgress = onProgress,
+                    isCancelled = { cancelledJobs.contains(jobId) },
+                    onCallCreated = { call -> activeCalls[jobId] = call },
+                    onCallFinished = { call -> activeCalls.remove(jobId, call) },
+                )
+            )
+            when (outcome) {
+                is ChunkedDownloadOutcome.Done -> {
+                    partStore.moveTo(target)
+                    null
+                }
+                is ChunkedDownloadOutcome.Permanent -> {
+                    val mapped = outcome.httpCode?.let { YoutubeOutcomeMapper.fromHttpStatus(it, backoffMs) }
+                        ?: if (outcome.needsManual) {
+                            DownloadOutcome.NeedsManual(outcome.reason)
+                        } else {
+                            DownloadOutcome.Failed(outcome.reason)
+                        }
+                    if (mapped is DownloadOutcome.Retry && mapped.reason == "youtube_rate_limited") {
                         cooldownUntilMs.set(System.currentTimeMillis() + cooldownMs())
                     }
-                    return outcome
+                    mapped
                 }
-                val body = res.body
-                val total = body.contentLength().takeIf { it >= 0L }
-                var copied = 0L
-                target.outputStream().use { output ->
-                    body.byteStream().use { input ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            if (cancelledJobs.contains(jobId)) throw CancellationException("download cancelled")
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            if (read == 0) continue
-                            copied += read
-                            if (copied > MAX_YOUTUBE_BYTES) {
-                                target.delete()
-                                return DownloadOutcome.Failed("too_large")
-                            }
-                            output.write(buffer, 0, read)
-                            onProgress(copied, total)
-                        }
+                is ChunkedDownloadOutcome.Transient -> {
+                    val mapped = outcome.httpCode?.let { YoutubeOutcomeMapper.fromHttpStatus(it, backoffMs) }
+                        ?: DownloadOutcome.Retry(outcome.reason, backoffMs)
+                    if (mapped is DownloadOutcome.Retry && mapped.reason == "youtube_rate_limited") {
+                        cooldownUntilMs.set(System.currentTimeMillis() + cooldownMs())
                     }
-                }
-                if (copied <= 0L) {
-                    target.delete()
-                    return DownloadOutcome.Failed("empty_file")
-                }
-                if (total != null && copied != total) {
-                    target.delete()
-                    return DownloadOutcome.Retry("incomplete_download", backoffMs)
+                    mapped
                 }
             }
-            return null
         } catch (error: CancellationException) {
+            partStore.delete()
             target.delete()
             throw error
         } catch (_: IOException) {
-            target.delete()
             if (cancelledJobs.contains(jobId) || !currentCoroutineContext().isActive) {
+                partStore.delete()
+                target.delete()
                 throw CancellationException("download cancelled")
             }
             Log.w(TAG, "YouTube media download failed for $jobId")
-            return DownloadOutcome.Retry("network_error", backoffMs)
+            DownloadOutcome.Retry("network_error", backoffMs)
         } finally {
-            activeCalls.remove(jobId, call)
+            activeCalls.remove(jobId)
         }
     }
 

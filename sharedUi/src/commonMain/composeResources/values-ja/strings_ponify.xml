@@ -321,6 +321,9 @@
     <string name="ponify_proxy_mode_auto">自動</string>
     <string name="ponify_proxy_mode_always">常に使用</string>
     <string name="ponify_proxy_mode_direct">直接のみ</string>
+    <string name="ponify_proxy_mirrors_title">バックアッププロキシミラー</string>
+    <string name="ponify_proxy_mirrors_desc">カンマまたは改行区切りのHTTPSミラーURL（最大10件）。</string>
+    <string name="ponify_proxy_mirrors_placeholder">https://mirror1.example.com, https://mirror2.example.com</string>
     <string name="ponify_retry_failed">失敗を再試行</string>
     <string name="ponify_download_err_torrent_no_peers">トレントのピアが見つかりません</string>
     <string name="ponify_download_err_torrent_metadata_timeout">トレントメタデータがタイムアウトしました</string>

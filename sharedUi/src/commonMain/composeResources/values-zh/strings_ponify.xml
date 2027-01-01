@@ -321,6 +321,9 @@
     <string name="ponify_proxy_mode_auto">自动</string>
     <string name="ponify_proxy_mode_always">始终</string>
     <string name="ponify_proxy_mode_direct">仅直连</string>
+    <string name="ponify_proxy_mirrors_title">备用代理镜像</string>
+    <string name="ponify_proxy_mirrors_desc">以逗号或换行符分隔的 HTTPS 镜像 URL（最多 10 个）。</string>
+    <string name="ponify_proxy_mirrors_placeholder">https://mirror1.example.com, https://mirror2.example.com</string>
     <string name="ponify_retry_failed">重试失败项</string>
     <string name="ponify_download_err_torrent_no_peers">未找到 Torrent 节点</string>
     <string name="ponify_download_err_torrent_metadata_timeout">Torrent 元数据超时</string>

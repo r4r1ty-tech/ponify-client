@@ -112,7 +112,7 @@ class SpotikDownloadEngineFailoverTest {
     }
 
     @Test
-    fun engineSwitchesToNextRecipeImmediatelyOnRetryError() = runBlocking {
+    fun enginePrefersHttpBeforeTorrentAndSwitchesImmediatelyOnRetryError() = runBlocking {
         val store = TestSpotikStore()
         val track = Track(
             id = "trk_multi",
@@ -144,21 +144,7 @@ class SpotikDownloadEngineFailoverTest {
             )
         )
         val calls = mutableListOf<String>()
-        val torrentFail = object : SpotikDownloadExecutor {
-            override val type: String = "torrent"
-            override suspend fun download(
-                jobId: String,
-                recipe: RecipeDto,
-                pinned: PinnedRecipe?,
-                targetDir: File,
-                onProgress: (Long, Long?) -> Unit,
-            ): DownloadOutcome {
-                calls += "torrent"
-                return DownloadOutcome.Retry("timeout", 30_000L)
-            }
-            override fun cancel(jobId: String) = Unit
-        }
-        val httpOk = object : SpotikDownloadExecutor {
+        val httpFail = object : SpotikDownloadExecutor {
             override val type: String = "http"
             override suspend fun download(
                 jobId: String,
@@ -168,6 +154,20 @@ class SpotikDownloadEngineFailoverTest {
                 onProgress: (Long, Long?) -> Unit,
             ): DownloadOutcome {
                 calls += "http"
+                return DownloadOutcome.Retry("timeout", 30_000L)
+            }
+            override fun cancel(jobId: String) = Unit
+        }
+        val torrentOk = object : SpotikDownloadExecutor {
+            override val type: String = "torrent"
+            override suspend fun download(
+                jobId: String,
+                recipe: RecipeDto,
+                pinned: PinnedRecipe?,
+                targetDir: File,
+                onProgress: (Long, Long?) -> Unit,
+            ): DownloadOutcome {
+                calls += "torrent"
                 targetDir.mkdirs()
                 val f = File(targetDir, "audio.flac")
                 f.writeBytes(byteArrayOf(0x66, 0x4C, 0x61, 0x43, 0, 0, 0, 34))
@@ -192,7 +192,7 @@ class SpotikDownloadEngineFailoverTest {
             val engine = SpotikDownloadEngine(
                 store = store,
                 resolver = SpotikSourceResolver(),
-                executors = SpotikDownloadExecutorRegistry(mapOf("torrent" to torrentFail, "http" to httpOk)),
+                executors = SpotikDownloadExecutorRegistry(mapOf("torrent" to torrentOk, "http" to httpFail)),
                 verifier = fakeVerifier(),
                 writer = fakeWriter(File(baseDir, "out")),
                 tagWriter = fakeTagWriter(),
@@ -202,7 +202,112 @@ class SpotikDownloadEngineFailoverTest {
             }
             val result = engine.processTrack(track.id)
             assertEquals(SpotikDownloadRunAction.SUCCESS, result.action)
-            assertEquals(listOf("torrent", "http"), calls)
+            assertEquals(listOf("http", "torrent"), calls)
+        } finally {
+            baseDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun autoModeFallsBackToProxyMirrorImmediatelyWhenPrimaryReturns502() = runBlocking {
+        val store = TestSpotikStore()
+        val track = Track(
+            id = "trk_mirror",
+            title = "Mirror Track",
+            artists = listOf("Artist"),
+            format = "flac",
+            source = buildJsonObject {
+                put("type", "http")
+                put("url", "https://example.com/fail.flac")
+                put("quality", "flac")
+            },
+        )
+        store.replaceState(listOf(track), emptyList(), 1L, true)
+        store.replaceWanted(
+            listOf(
+                WantedRow(
+                    trackId = track.id,
+                    relPath = "Artist/Mirror.flac",
+                    state = SpotikWantedStates.PENDING,
+                    recipeJson = """{"type":"http","url":"https://example.com/fail.flac"}""",
+                    attempts = 0,
+                )
+            )
+        )
+        val events = mutableListOf<String>()
+        val retryingDirect = object : SpotikDownloadExecutor {
+            override val type: String = "http"
+            override suspend fun download(
+                jobId: String,
+                recipe: RecipeDto,
+                pinned: PinnedRecipe?,
+                targetDir: File,
+                onProgress: (Long, Long?) -> Unit,
+            ): DownloadOutcome {
+                events += "direct"
+                return DownloadOutcome.Retry("timeout", 30_000L)
+            }
+            override fun cancel(jobId: String) = Unit
+        }
+        val interceptClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val host = req.url.host
+                events += "proxy:$host:${req.url.encodedPath}"
+                if (host == "primary.example.com") {
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(502)
+                        .message("Bad Gateway")
+                        .body("".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                } else {
+                    val payload = byteArrayOf(0x66, 0x4C, 0x61, 0x43, 0, 0, 0, 34)
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header(ChunkedDownloadClient.HEADER_PROXY_SOURCE, "soulseek")
+                        .body(payload.toResponseBody("audio/flac".toMediaType()))
+                        .build()
+                }
+            }
+            .build()
+        val baseDir = File(System.getProperty("java.io.tmpdir"), "ponify-mirror-${System.nanoTime()}")
+        try {
+            val engine = SpotikDownloadEngine(
+                store = store,
+                resolver = SpotikSourceResolver(),
+                executors = SpotikDownloadExecutorRegistry(mapOf("http" to retryingDirect)),
+                verifier = fakeVerifier(),
+                writer = fakeWriter(File(baseDir, "out")),
+                tagWriter = fakeTagWriter(),
+                coverDownloader = fakeCoverDownloader(),
+                proxyModeProvider = { PonifyProxyMode.AUTO },
+                proxyConfigProvider = {
+                    PonifyProxyConfig(
+                        serverUrl = "https://primary.example.com",
+                        token = "tok",
+                        mirrorUrls = listOf("https://mirror.example.com"),
+                    )
+                },
+                proxyClient = interceptClient,
+                proxyChunkedClient = ChunkedDownloadClient(client = interceptClient, delayFn = {}),
+            ).apply {
+                stagingRoot = File(baseDir, "staging")
+            }
+            val result = engine.processTrack(track.id)
+            assertEquals(SpotikDownloadRunAction.SUCCESS, result.action)
+            assertEquals(
+                listOf(
+                    "direct",
+                    "proxy:primary.example.com:/v1/proxy/download",
+                    "proxy:mirror.example.com:/v1/proxy/download",
+                ),
+                events,
+            )
         } finally {
             baseDir.deleteRecursively()
         }

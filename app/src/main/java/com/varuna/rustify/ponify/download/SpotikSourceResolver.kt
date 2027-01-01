@@ -50,7 +50,9 @@ class SpotikSourceResolver(
             return SpotikRecipeResolution(result, null)
         }
         val effective = quality.resolveEffective()
-        val (lossless, lossy) = result.partition { SpotikDownloadPolicy.isRecipeLossless(track, it) }
+        val (losslessRaw, lossyRaw) = result.partition { SpotikDownloadPolicy.isRecipeLossless(track, it) }
+        val lossless = sortByTransport(losslessRaw)
+        val lossy = sortByTransport(lossyRaw)
         return when (effective) {
             PonifyDownloadQuality.LOSSLESS_ONLY -> {
                 if (lossless.isEmpty()) {
@@ -63,6 +65,16 @@ class SpotikSourceResolver(
             PonifyDownloadQuality.BEST_AVAILABLE,
             PonifyDownloadQuality.ASK_EVERY_TIME -> SpotikRecipeResolution(lossless + lossy, null)
         }
+    }
+
+    private fun sortByTransport(recipes: List<RecipeDto>): List<RecipeDto> =
+        recipes.sortedBy { transportPriority(it.type) }
+
+    private fun transportPriority(type: String): Int = when (type.trim().lowercase()) {
+        "http" -> 0
+        "torrent" -> 1
+        "youtube" -> 2
+        else -> 3
     }
 
     fun validateForDownload(

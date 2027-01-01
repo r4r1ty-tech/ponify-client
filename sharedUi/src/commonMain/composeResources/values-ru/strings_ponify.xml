@@ -345,6 +345,9 @@
     <string name="ponify_proxy_mode_auto">Авто</string>
     <string name="ponify_proxy_mode_always">Всегда</string>
     <string name="ponify_proxy_mode_direct">Только напрямую</string>
+    <string name="ponify_proxy_mirrors_title">Резервные зеркала прокси</string>
+    <string name="ponify_proxy_mirrors_desc">HTTPS-адреса зеркал через запятую или с новой строки (до 10).</string>
+    <string name="ponify_proxy_mirrors_placeholder">https://mirror1.example.com, https://mirror2.example.com</string>
     <string name="ponify_retry_failed">Повторить упавшие</string>
     <string name="ponify_download_err_torrent_no_peers">Нет сидов/пиров для торрента</string>
     <string name="ponify_download_err_torrent_metadata_timeout">Таймаут метаданных торрента</string>
