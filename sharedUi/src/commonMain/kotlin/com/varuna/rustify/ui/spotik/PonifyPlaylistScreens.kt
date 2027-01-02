@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -78,9 +77,6 @@ import com.varuna.rustify.ui.resources.ponify_delete_playlist_body
 import com.varuna.rustify.ui.resources.ponify_delete_playlist_title
 import com.varuna.rustify.ui.resources.ponify_download
 import com.varuna.rustify.ui.resources.ponify_download_missing_fmt
-import com.varuna.rustify.ui.resources.ponify_import_playlist_placeholder_body
-import com.varuna.rustify.ui.resources.ponify_import_playlist_placeholder_title
-import com.varuna.rustify.ui.resources.ponify_import_playlist_title
 import com.varuna.rustify.ui.resources.ponify_playlist_action_failed
 import com.varuna.rustify.ui.resources.ponify_playlist_deleted
 import com.varuna.rustify.ui.resources.ponify_playlist_delete
@@ -859,34 +855,5 @@ internal fun PonifyPlaylistDetailScreen(
                 }
             },
         )
-    }
-}
-
-/** Temporary M3E placeholder screen for [PonifyRoute.ImportPlaylist] (replaced by WS-4). */
-@Composable
-internal fun PonifyImportPlaylistPlaceholderScreen(
-    onBack: () -> Unit,
-) {
-    Column(Modifier.fillMaxSize()) {
-        PonifyTopBar(
-            title = stringResource(Res.string.ponify_import_playlist_title),
-            onBack = onBack,
-        )
-        Box(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            PonifyEmptyState(
-                icon = Icons.Rounded.CloudDownload,
-                title = stringResource(Res.string.ponify_import_playlist_placeholder_title),
-                body = stringResource(Res.string.ponify_import_playlist_placeholder_body),
-                action = {
-                    Spacer(Modifier.height(4.dp))
-                    FilledTonalButton(onClick = onBack, shapes = ButtonDefaults.shapes()) {
-                        Text(stringResource(Res.string.ponify_back))
-                    }
-                },
-            )
-        }
     }
 }

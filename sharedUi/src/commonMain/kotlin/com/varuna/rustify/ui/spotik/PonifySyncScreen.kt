@@ -111,6 +111,8 @@ import com.varuna.rustify.ui.resources.ponify_nothing_playing_title
 import com.varuna.rustify.ui.resources.ponify_now_playing
 import com.varuna.rustify.ui.resources.ponify_on_device
 import com.varuna.rustify.ui.resources.ponify_onboarding_body
+import com.varuna.rustify.ui.resources.ponify_onboarding_rerun_desc
+import com.varuna.rustify.ui.resources.ponify_onboarding_rerun_title
 import com.varuna.rustify.ui.resources.ponify_pause
 import com.varuna.rustify.ui.resources.ponify_phase
 import com.varuna.rustify.ui.resources.ponify_play
@@ -293,6 +295,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
@@ -391,6 +394,7 @@ internal fun PonifySyncScreen(
     onReload: () -> Unit,
     onDownloadMissing: () -> Unit,
     onOpenConnect: (() -> Unit)? = null,
+    onOpenOnboarding: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val isAndroid = platform.kind == com.varuna.rustify.ui.AppPlatform.Kind.ANDROID
@@ -824,6 +828,64 @@ internal fun PonifySyncScreen(
                         hasToken = status.hasToken,
                         modifier = Modifier.widthIn(max = 980.dp),
                     )
+                }
+
+                if (onOpenOnboarding != null) {
+                    item {
+                        val wizardInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .widthIn(max = 980.dp)
+                                .fillMaxWidth()
+                                .ponifyPressScale(wizardInteraction)
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable(
+                                    interactionSource = wizardInteraction,
+                                    indication = androidx.compose.material3.ripple(),
+                                    onClick = onOpenOnboarding,
+                                ),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RestartAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(Res.string.ponify_onboarding_rerun_title),
+                                        style = MaterialTheme.typography.titleSmallEmphasized,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(Res.string.ponify_onboarding_rerun_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 item {

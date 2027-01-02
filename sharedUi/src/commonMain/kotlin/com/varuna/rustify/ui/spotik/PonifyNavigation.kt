@@ -544,6 +544,22 @@ fun PonifyShell(
     var showConnectSheet by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var onboardingDismissed by remember { mutableStateOf(false) }
+    var onboardingCompleted by remember {
+        mutableStateOf(platform.prefs().getBoolean(PONIFY_ONBOARDING_COMPLETED_KEY, false))
+    }
+    var initialOnboardingCheckDone by remember { mutableStateOf(false) }
+    var showOnboardingOverride by remember { mutableStateOf(false) }
+    LaunchedEffect(statusLoaded) {
+        if (statusLoaded && !initialOnboardingCheckDone) {
+            initialOnboardingCheckDone = true
+            if (!onboardingCompleted && status.configured && status.hasToken) {
+                platform.prefs().putBoolean(PONIFY_ONBOARDING_COMPLETED_KEY, true)
+                onboardingCompleted = true
+            }
+        }
+    }
+    val shouldShowOnboarding = showOnboardingOverride ||
+        (initialOnboardingCheckDone && !onboardingCompleted && !onboardingDismissed)
     // Keep Connect alive across Android Activity recreation (do NOT stop in DisposableEffect.onDispose).
     // Wait until statusLoaded is true so the initial default empty PonifySyncStatus doesn't stop an active session.
     LaunchedEffect(bridge, player, statusLoaded, status.configured, status.hasToken, status.serverUrl, status.deviceId) {
@@ -688,13 +704,15 @@ fun PonifyShell(
         val writeM3uNow: () -> Boolean = { platform.prefs().getBoolean("ponify_write_m3u", true) }
         var pendingQualitySources by remember { mutableStateOf<List<PonifyTrackSource>>(emptyList()) }
         var pendingQualityAction by remember { mutableStateOf<((PonifyDownloadQuality) -> Unit)?>(null) }
-        val canHandleBack = showDownloadDetails ||
-            showConnectSheet ||
-            showCreatePlaylistDialog ||
-            pendingQualityAction != null ||
-            missingPrompt != null ||
-            backStack.isNotEmpty() ||
-            ponifyParentRoute(route) != null
+        val canHandleBack = !shouldShowOnboarding && (
+            showDownloadDetails ||
+                showConnectSheet ||
+                showCreatePlaylistDialog ||
+                pendingQualityAction != null ||
+                missingPrompt != null ||
+                backStack.isNotEmpty() ||
+                ponifyParentRoute(route) != null
+            )
         PlatformBackHandler(enabled = canHandleBack) {
             when {
                 showDownloadDetails -> showDownloadDetails = false
@@ -808,8 +826,13 @@ fun PonifyShell(
                     onDownloadPlaylist = { pid -> requestDownload { q -> bridge.downloadPlaylist(pid, writeM3uNow(), q) } },
                     onNotice = { msg -> actionNotice = msg },
                 )
-                PonifyRoute.ImportPlaylist -> PonifyImportPlaylistPlaceholderScreen(
+                PonifyRoute.ImportPlaylist -> PonifyImportPlaylistScreen(
+                    bridge = bridge,
                     onBack = { navigateBack() },
+                    onImported = { playlist ->
+                        scope.launch { reload() }
+                        navigateTo(PonifyRoute.PlaylistDetail(playlist.id))
+                    },
                 )
                 PonifyRoute.Liked -> PonifyLikedScreen(
                     status = status,
@@ -851,6 +874,7 @@ fun PonifyShell(
                     onReload = { scope.launch { reload() } },
                     onDownloadMissing = { requestDownload { q -> bridge.downloadMissing(writeM3uNow(), q) } },
                     onOpenConnect = { showConnectSheet = true },
+                    onOpenOnboarding = { showOnboardingOverride = true },
                 )
                 PonifyRoute.Settings -> PonifySettingsScreen(
                     status = status,
@@ -980,15 +1004,39 @@ fun PonifyShell(
             }
         }
         com.varuna.rustify.ui.screens.AppOverlays(shell, host)
-        // Clean slot for WS-4 onboarding overlay
-        if (onboardingContent != null && statusLoaded && !status.configured && !onboardingDismissed) {
-            onboardingContent(
-                { onboardingDismissed = true },
-                {
-                    onboardingDismissed = true
-                    scope.launch { reload() }
-                },
-            )
+        // Full-screen onboarding wizard (or caller-provided slot)
+        val finishOnboarding: (reloadAfter: Boolean) -> Unit = { reloadAfter ->
+            val wasOverride = showOnboardingOverride
+            platform.prefs().putBoolean(PONIFY_ONBOARDING_COMPLETED_KEY, true)
+            onboardingCompleted = true
+            onboardingDismissed = true
+            showOnboardingOverride = false
+            if (reloadAfter) scope.launch { reload() }
+            if (!wasOverride) {
+                navigateTo(PonifyRoute.Home)
+            }
+        }
+        AnimatedVisibility(
+            visible = shouldShowOnboarding,
+            enter = fadeIn(motionScheme.defaultEffectsSpec()),
+            exit = fadeOut(motionScheme.fastEffectsSpec()),
+        ) {
+            if (onboardingContent != null) {
+                onboardingContent(
+                    { finishOnboarding(false) },
+                    { finishOnboarding(true) },
+                )
+            } else {
+                PonifyOnboardingScreen(
+                    status = status,
+                    bridge = bridge,
+                    platform = platform,
+                    onSkip = { finishOnboarding(false) },
+                    onCompleted = { finishOnboarding(true) },
+                    onAuthSuccess = { scope.launch { reload() } },
+                    onPlaylistImported = { scope.launch { reload() } },
+                )
+            }
         }
         if (showConnectSheet) {
             PonifyConnectSheet(
@@ -1082,6 +1130,8 @@ fun PonifyShell(
         }
     }
 }
+
+internal const val PONIFY_ONBOARDING_COMPLETED_KEY = "ponify_onboarding_completed"
 
 internal const val PONIFY_BACK_STACK_LIMIT = 32
 
