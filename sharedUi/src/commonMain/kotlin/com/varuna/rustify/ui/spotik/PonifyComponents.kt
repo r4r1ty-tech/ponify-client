@@ -25,6 +25,7 @@ import com.varuna.rustify.ui.resources.ponify_close
 import com.varuna.rustify.ui.resources.ponify_collapse
 import com.varuna.rustify.ui.resources.ponify_colors_theme
 import com.varuna.rustify.ui.resources.ponify_complete
+import com.varuna.rustify.ui.resources.ponify_connect_playing_on_fmt
 import com.varuna.rustify.ui.resources.ponify_connect_ponify
 import com.varuna.rustify.ui.resources.ponify_connect_server_token
 import com.varuna.rustify.ui.resources.ponify_connected
@@ -217,8 +218,10 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -636,28 +639,70 @@ fun PonifyMiniPlayer(
     modifier: Modifier = Modifier,
     fallbackCoverUrl: String? = null,
     connectButton: (@Composable () -> Unit)? = null,
+    remoteSession: PonifyRemoteSession? = null,
+    bridge: PonifyBridge = EmptyPonifyBridge,
+    manifestTracks: List<PonifyTrackInfo> = emptyList(),
 ) {
+    val scope = rememberCoroutineScope()
     val state = playerStateHolder.value
-    val track = state.currentTrack ?: return
-    val cover = ponifyCoverUrl(track.effectiveCoverUrl(), fallbackCoverUrl)
-    val hasProgress = state.durationMs > 0
+    val isRemote = remoteSession != null
+    val localTrack = state.currentTrack
+    if (!isRemote && localTrack == null) return
+
+    val remoteManifest = remember(remoteSession?.state?.trackId, remoteSession?.state?.title, manifestTracks) {
+        remoteSession?.let { resolveRemoteManifestTrack(it.state, manifestTracks) }
+    }
+    val remotePositionMs = if (isRemote) rememberInterpolatedRemotePositionMs(remoteSession) else 0L
+
+    val displayTitle = if (isRemote) {
+        remoteSession!!.state.title?.takeIf { it.isNotBlank() }
+            ?: remoteManifest?.title?.takeIf { it.isNotBlank() }
+            ?: ""
+    } else {
+        localTrack!!.name
+    }
+    val displayArtist = if (isRemote) {
+        remoteSession!!.state.artists.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            ?: remoteManifest?.artists?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            ?: ""
+    } else {
+        localTrack!!.artists.joinToString(", ") { it.name }
+    }
+    val cover = if (isRemote) {
+        resolveRemoteCoverUrl(remoteSession!!.state, manifestTracks)
+    } else {
+        ponifyCoverUrl(localTrack!!.effectiveCoverUrl(), fallbackCoverUrl)
+    }
+    val displayIsPlaying = if (isRemote) remoteSession!!.state.isPlaying else state.isPlaying
+    val displayDurationMs = if (isRemote) {
+        (remoteSession!!.state.durationMs ?: remoteManifest?.durationMs ?: 0L).coerceAtLeast(0L)
+    } else {
+        state.durationMs
+    }
+    val displayPositionMs = if (isRemote) remotePositionMs else state.positionMs
+    val hasProgress = displayDurationMs > 0
     val playCorner by animateDpAsState(
-        targetValue = if (state.isPlaying) 12.dp else 20.dp,
+        targetValue = if (displayIsPlaying) 12.dp else 20.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "miniPlayCorner",
     )
     val waveAmplitude by animateFloatAsState(
-        targetValue = if (state.isPlaying) 1f else 0f,
+        targetValue = if (displayIsPlaying) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "miniWaveAmplitude",
     )
     val colors = MaterialTheme.colorScheme
+    val activeGreen = ponifyConnectActiveGreen()
     val pillShape = RoundedCornerShape(28.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.18f), pillShape),
+            .border(
+                1.dp,
+                if (isRemote) activeGreen.copy(alpha = 0.32f) else colors.outlineVariant.copy(alpha = 0.18f),
+                pillShape,
+            ),
         shape = pillShape,
         color = colors.primaryContainer.copy(alpha = 0.94f),
         contentColor = colors.onPrimaryContainer,
@@ -687,42 +732,84 @@ fun PonifyMiniPlayer(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        track.name,
+                        displayTitle,
                         style = MaterialTheme.typography.titleSmallEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        track.artists.joinToString(", ") { it.name },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onPrimaryContainer.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (isRemote) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(activeGreen),
+                            )
+                            Text(
+                                text = stringResource(Res.string.ponify_connect_playing_on_fmt, remoteSession!!.targetDeviceName),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeGreen,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Text(
+                            displayArtist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onPrimaryContainer.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 connectButton?.invoke()
-                IconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(36.dp)) {
+                IconButton(
+                    onClick = {
+                        if (isRemote) scope.launch { bridge.sendRemoteCommand(remoteSession!!.targetDeviceId, "prev") }
+                        else player.skipToPrevious()
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
                     Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(24.dp))
                 }
                 FilledIconButton(
-                    onClick = { player.togglePlayPause() },
+                    onClick = {
+                        if (isRemote) scope.launch { bridge.sendRemoteCommand(remoteSession!!.targetDeviceId, "toggle") }
+                        else player.togglePlayPause()
+                    },
                     modifier = Modifier.size(40.dp),
                     shape = RoundedCornerShape(playCorner),
                 ) {
-                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(24.dp))
+                    Icon(
+                        if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (displayIsPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
-                IconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(36.dp)) {
+                IconButton(
+                    onClick = {
+                        if (isRemote) scope.launch { bridge.sendRemoteCommand(remoteSession!!.targetDeviceId, "next") }
+                        else player.skipToNext()
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
                     Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(24.dp))
                 }
             }
             if (hasProgress) {
+                val indicatorColor = if (isRemote) activeGreen else colors.primary
                 LinearWavyProgressIndicator(
-                    progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
+                    progress = { (displayPositionMs.toFloat() / displayDurationMs.toFloat()).coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
-                    color = colors.primary,
-                    trackColor = colors.primary.copy(alpha = 0.16f),
+                    color = indicatorColor,
+                    trackColor = indicatorColor.copy(alpha = 0.16f),
                     amplitude = { waveAmplitude },
                     wavelength = 24.dp,
                 )

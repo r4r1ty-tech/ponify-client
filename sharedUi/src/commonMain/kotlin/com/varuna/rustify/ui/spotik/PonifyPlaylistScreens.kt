@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -534,6 +535,8 @@ internal fun PonifyPlaylistDetailScreen(
     onNotice: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val remoteSession by bridge.remoteSession.collectAsState()
+    val isRemote = remoteSession != null
     val colors = MaterialTheme.colorScheme
     val unknownArtist = stringResource(Res.string.ponify_unknown_artist)
     val untitled = stringResource(Res.string.ponify_untitled)
@@ -676,9 +679,23 @@ internal fun PonifyPlaylistDetailScreen(
                                         }
                                     }
                                     PonifyPlayShuffleButtons(
-                                        onPlay = { if (playableList.isNotEmpty()) player.loadPlaylist(playableList, 0) },
-                                        onShuffle = { if (playableList.isNotEmpty()) player.shufflePlay(playableList) },
-                                        enabled = playableList.isNotEmpty(),
+                                        onPlay = {
+                                            if (isRemote && playlist.manifestPlaylist != null) {
+                                                val mTracks = entries.mapNotNull { it.manifestTrack }
+                                                bridge.playTrackSmart(mTracks, 0, status.tracks, player)
+                                            } else if (playableList.isNotEmpty()) {
+                                                ponifyPlayLocalTracksSmart(bridge, scope, playableList, 0, status.tracks, player)
+                                            }
+                                        },
+                                        onShuffle = {
+                                            if (isRemote && playlist.manifestPlaylist != null) {
+                                                val mTracks = entries.mapNotNull { it.manifestTrack }.shuffled()
+                                                bridge.playTrackSmart(mTracks, 0, status.tracks, player)
+                                            } else if (playableList.isNotEmpty()) {
+                                                ponifyShuffleLocalTracksSmart(bridge, scope, playableList, status.tracks, player)
+                                            }
+                                        },
+                                        enabled = if (isRemote) entries.any { it.manifestTrack != null } || playableList.isNotEmpty() else playableList.isNotEmpty(),
                                         height = 48.dp,
                                         modifier = Modifier.widthIn(max = 360.dp),
                                     )
@@ -725,10 +742,16 @@ internal fun PonifyPlaylistDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(shape)
-                                    .clickable(enabled = isLocal) {
-                                        val playable = entry.playable ?: return@clickable
-                                        val idx = playableList.indexOf(playable).coerceAtLeast(0)
-                                        if (playableList.isNotEmpty()) player.loadPlaylist(playableList, idx)
+                                    .clickable(enabled = isLocal || (isRemote && entry.manifestTrack != null)) {
+                                        if (isRemote && entry.manifestTrack != null) {
+                                            val mTracks = entries.mapNotNull { it.manifestTrack }
+                                            val mIdx = mTracks.indexOfFirst { it.id == entry.manifestTrack.id }.coerceAtLeast(0)
+                                            bridge.playTrackSmart(mTracks, mIdx, status.tracks, player)
+                                        } else {
+                                            val playable = entry.playable ?: return@clickable
+                                            val idx = playableList.indexOf(playable).coerceAtLeast(0)
+                                            if (playableList.isNotEmpty()) ponifyPlayLocalTracksSmart(bridge, scope, playableList, idx, status.tracks, player)
+                                        }
                                     }
                                     .alpha(if (isLocal) 1f else 0.72f),
                             ) {

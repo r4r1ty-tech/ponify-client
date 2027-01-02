@@ -396,6 +396,10 @@
     <string name="ponify_connect_open_devices">Устройства Connect</string>
     <string name="ponify_connect_role_fmt">Роль: %1$s</string>
     <string name="ponify_connect_id_fmt">ID: %1$s</string>
+    <string name="ponify_connect_playing_on_fmt">Играет на %1$s</string>
+    <string name="ponify_connect_transfer_here">Перенести сюда</string>
+    <string name="ponify_connect_volume">Громкость</string>
+    <string name="ponify_connect_add_to_queue_fmt">Добавить в очередь (%1$s)</string>
     <string name="ponify_import_provider_spotify">Spotify</string>
     <string name="ponify_import_provider_deezer">Deezer</string>
     <string name="ponify_import_provider_yandex">Яндекс.Музыка</string>

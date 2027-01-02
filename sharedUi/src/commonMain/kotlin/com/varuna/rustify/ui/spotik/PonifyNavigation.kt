@@ -632,6 +632,7 @@ fun PonifyShell(
         }
     }
     val currentTrack by remember(playerStateHolder) { derivedStateOf { playerStateHolder.value.currentTrack } }
+    val remoteSession by bridge.remoteSession.collectAsState()
     PonifyPlaybackStatsHost(playerStateHolder = playerStateHolder, manifestTracks = status.tracks, bridge = bridge)
     val currentCoverUrl = remember(currentTrack?.id, currentTrack?.name, currentTrack?.artists, status.tracks) {
         currentTrack?.let { track ->
@@ -921,7 +922,7 @@ fun PonifyShell(
             }
         }
 
-        val showMiniPlayer = currentTrack != null &&
+        val showMiniPlayer = (currentTrack != null || remoteSession != null) &&
             route != PonifyRoute.NowPlaying &&
             route != PonifyRoute.LogViewer &&
             route !is PonifyRoute.LegacySettings
@@ -945,12 +946,15 @@ fun PonifyShell(
                     }
                     AnimatedVisibility(visible = showMiniPlayer, enter = miniPlayerEnter, exit = miniPlayerExit) {
                         val track = currentTrack
-                        if (track != null) {
+                        if (track != null || remoteSession != null) {
                             PonifyMiniPlayer(
                                 playerStateHolder = playerStateHolder,
                                 player = player,
-                                fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
+                                fallbackCoverUrl = track?.let { ponifyArtworkForLocalTrack(it.name, it.artists.map { a -> a.name }, status.tracks) },
                                 onClick = { navigateTo(PonifyRoute.NowPlaying) },
+                                remoteSession = remoteSession,
+                                bridge = bridge,
+                                manifestTracks = status.tracks,
                                 connectButton = {
                                     PonifyConnectIconButton(
                                         bridge = bridge,
@@ -976,12 +980,15 @@ fun PonifyShell(
                 }
                 AnimatedVisibility(visible = showMiniPlayer && route != PonifyRoute.NowPlaying, enter = miniPlayerEnter, exit = miniPlayerExit) {
                     val track = currentTrack
-                    if (track != null) {
+                    if (track != null || remoteSession != null) {
                         PonifyMiniPlayer(
                             playerStateHolder = playerStateHolder,
                             player = player,
-                            fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
+                            fallbackCoverUrl = track?.let { ponifyArtworkForLocalTrack(it.name, it.artists.map { a -> a.name }, status.tracks) },
                             onClick = { navigateTo(PonifyRoute.NowPlaying) },
+                            remoteSession = remoteSession,
+                            bridge = bridge,
+                            manifestTracks = status.tracks,
                             connectButton = {
                                 PonifyConnectIconButton(
                                     bridge = bridge,

@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -388,6 +389,7 @@ internal fun PonifyHomeScreen(
     onOpenCreatePlaylist: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     val unknownArtist = stringResource(Res.string.ponify_unknown_artist)
     val albums = remember(localTracks, status.tracks, unknownArtist) {
         localAlbums(localTracks, unknownArtist, status.tracks)
@@ -498,8 +500,8 @@ internal fun PonifyHomeScreen(
                             },
                             coverUrls = heroCovers,
                             isWide = isWide,
-                            onPlay = { player.loadPlaylist(localTracks, 0) },
-                            onShuffle = { player.shufflePlay(localTracks) },
+                            onPlay = { ponifyPlayLocalTracksSmart(bridge, scope, localTracks, 0, status.tracks, player) },
+                            onShuffle = { ponifyShuffleLocalTracksSmart(bridge, scope, localTracks, status.tracks, player) },
                             modifier = contentWidthModifier,
                         )
                     }
@@ -693,7 +695,7 @@ internal fun PonifyHomeScreen(
                             recent.forEachIndexed { index, track ->
                                 PonifyTrackRow(
                                     track = track,
-                                    onClick = { player.loadPlaylist(localTracks, localTracks.indexOf(track)) },
+                                    onClick = { ponifyPlayLocalTracksSmart(bridge, scope, localTracks, localTracks.indexOf(track).coerceAtLeast(0), status.tracks, player) },
                                     shape = ponifyGroupedRowShape(index, recent.size),
                                     trailing = {
                                         Text(

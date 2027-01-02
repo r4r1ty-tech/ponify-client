@@ -436,4 +436,138 @@ class PonifyConnectControllerTest {
         assertEquals(15_000L, computeInterpolatedRemotePositionMs(seeking, nowElapsedMs = 2_000L))
         assertEquals(12_000L, computeInterpolatedRemotePositionMs(seeking, nowElapsedMs = 3_000L))
     }
+
+    @Test
+    fun remoteSessionReducersRespectLocalEpochOfflineAndOptimisticSeek() {
+        val remoteState = PonifyConnectPlaybackState(
+            trackId = "t1",
+            title = "Track 1",
+            positionMs = 12_000L,
+            durationMs = 60_000L,
+            isPlaying = true,
+            volume = 0.7,
+            canVolume = true,
+        )
+        val pc = PonifyConnectDevice(
+            deviceId = "pc-1",
+            deviceName = "Linux PC",
+            platform = "linux",
+            status = "online",
+            isActive = true,
+            playbackState = remoteState,
+        )
+        // Active remote online device creates a remote session
+        val session1 = reduceRemoteSessionFromDevices(
+            current = null,
+            devices = listOf(pc),
+            activeDeviceId = "pc-1",
+            localDeviceId = "phone-1",
+            activeEpoch = 5L,
+            nowElapsedMs = 1_000L,
+        )
+        assertNotNull(session1)
+        assertEquals("pc-1", session1.targetDeviceId)
+        assertEquals(5L, session1.activeEpoch)
+
+        // Older epoch must not roll back
+        val ignored = reduceRemoteSessionFromDevices(
+            current = session1,
+            devices = emptyList(),
+            activeDeviceId = "phone-1",
+            localDeviceId = "phone-1",
+            activeEpoch = 4L,
+            nowElapsedMs = 1_100L,
+        )
+        assertEquals(session1, ignored)
+
+        // Optimistic seek is preserved across StateUpdated during the window
+        val seeking = session1.withOptimisticSeek(40_000L, nowElapsedMs = 1_200L, windowMs = 1_500L)
+        val updated = reduceRemoteSessionFromState(
+            current = seeking,
+            devices = listOf(pc),
+            eventDeviceId = "pc-1",
+            eventIsActive = true,
+            eventActiveDeviceId = "pc-1",
+            state = remoteState.copy(positionMs = 13_000L),
+            localDeviceId = "phone-1",
+            activeEpoch = 5L,
+            nowElapsedMs = 2_000L,
+        )
+        assertNotNull(updated)
+        assertEquals(40_000L, updated.optimisticSeekMs)
+
+        // Remote device going offline clears session
+        val clearedOffline = reduceRemoteSessionFromDevices(
+            current = updated,
+            devices = listOf(pc.copy(status = "offline")),
+            activeDeviceId = "pc-1",
+            localDeviceId = "phone-1",
+            activeEpoch = 6L,
+            nowElapsedMs = 3_000L,
+        )
+        assertNull(clearedOffline)
+
+        // Active becoming local clears session
+        val clearedLocal = reduceRemoteSessionFromDevices(
+            current = session1,
+            devices = listOf(pc.copy(isActive = false)),
+            activeDeviceId = "phone-1",
+            localDeviceId = "phone-1",
+            activeEpoch = 6L,
+            nowElapsedMs = 3_000L,
+        )
+        assertNull(clearedLocal)
+    }
+
+    @Test
+    fun statePushTrackerAndPlayTrackPayloadBehaveCorrectly() = runBlocking {
+        val tracker = PonifyStatePushTracker()
+        val base = AudioPlayerState(isPlaying = true, positionMs = 10_000L, volume = 0.8f, repeatMode = RepeatMode.OFF)
+        assertTrue(tracker.shouldPush("t1", base, queueSignature = 1, nowElapsedMs = 1_000L))
+        // Small tick and tiny volume delta (< 0.02f) must not push
+        assertFalse(tracker.shouldPush("t1", base.copy(positionMs = 12_000L, volume = 0.81f), queueSignature = 1, nowElapsedMs = 3_000L))
+        // Volume change >= 0.02f pushes
+        assertTrue(tracker.shouldPush("t1", base.copy(positionMs = 12_000L, volume = 0.83f), queueSignature = 1, nowElapsedMs = 3_000L))
+        // Seek jump > 1500ms pushes
+        assertTrue(tracker.shouldPush("t1", base.copy(positionMs = 15_000L), queueSignature = 1, nowElapsedMs = 2_000L))
+        // Pause pushes
+        assertTrue(tracker.shouldPush("t1", base.copy(isPlaying = false, positionMs = 11_000L), queueSignature = 1, nowElapsedMs = 2_000L))
+
+        // play_track command honors queue_track_ids and queue_index, preempted pause skips onStateMutated
+        val local = listOf(fullTrack("t1", "Song 1"), fullTrack("t2", "Song 2"), fullTrack("t3", "Song 3"))
+        val manifest = local.map { manifestTrack(it.id!!, it.name, onDevice = true) }
+        var mutated = 0
+        val player = FakePlayerController(emptyList())
+        val controller = PonifyConnectController(
+            localDeviceName = { "PC" },
+            localDeviceId = { "pc-1" },
+            manifestTracksProvider = { manifest },
+            localTracksProvider = { local },
+            onReportTrackMissing = { _, _, _ -> },
+            onMissingPrompt = {},
+            onStateMutated = { mutated++ },
+        )
+        val payload = buildPlayTrackCommandPayload("t2", listOf("t1", "t2", "t3"), queueIndex = 1)
+        controller.handleCommand(PonifyConnectCommandPayload("play_track", payloadJson = payload), player)
+        assertEquals(listOf("t1", "t2", "t3"), player.lastLoadedIds)
+        assertEquals(1, player.lastLoadedIndex)
+        val mutatedAfterPlay = mutated
+        controller.handleCommand(PonifyConnectCommandPayload("pause", payloadJson = """{"reason":"preempted"}"""), player)
+        assertTrue("pause:true" in player.calls)
+        assertEquals(mutatedAfterPlay, mutated)
+    }
+
+    @Test
+    fun defaultPlayTrackSmartPreservesTargetIndexAcrossMissingTracks() {
+        val tracks = listOf(
+            manifestTrack("t_missing_1", "Missing 1", onDevice = false),
+            manifestTrack("t_local_1", "Local 1", onDevice = true),
+            manifestTrack("t_missing_2", "Missing 2", onDevice = false),
+            manifestTrack("t_local_2", "Local 2", onDevice = true),
+        )
+        val player = FakePlayerController()
+        EmptyPonifyBridge.playTrackSmart(tracks, startIndex = 3, manifestTracks = tracks, player = player)
+        assertEquals(1, player.lastLoadedIndex)
+        assertEquals(listOf("local:file:///music/t_local_1.flac", "local:file:///music/t_local_2.flac"), player.lastLoadedIds)
+    }
 }

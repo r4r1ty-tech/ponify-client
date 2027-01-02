@@ -105,6 +105,9 @@ fun PonifyLyricsOverlay(
     player: PlayerController,
     manifestTracks: List<PonifyTrackInfo>,
     onDismiss: () -> Unit,
+    remoteSession: PonifyRemoteSession? = null,
+    remoteTrackId: String? = null,
+    onSeekOverride: ((Long) -> Unit)? = null,
 ) {
     val motionScheme = MaterialTheme.motionScheme
     PlatformBackHandler(enabled = visible) { onDismiss() }
@@ -117,35 +120,40 @@ fun PonifyLyricsOverlay(
         val colors = MaterialTheme.colorScheme
         val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
 
-        val localLyrics = remember(track.id, visible) {
-            track.id?.let { LocalFileLyrics.read(it) } ?: player.preloadedLyrics.value
+        val localLyrics = remember(track.id, visible, remoteSession != null) {
+            if (remoteSession != null) null
+            else track.id?.let { LocalFileLyrics.read(it) } ?: player.preloadedLyrics.value
         }
-        val manifestTrack = remember(track.name, track.artists, manifestTracks) {
-            ponifyManifestTrackForLocal(track.name, track.artists.map { it.name }, manifestTracks)
+        val manifestTrack = remember(remoteTrackId, track.name, track.artists, manifestTracks) {
+            remoteTrackId?.takeIf { it.isNotBlank() }?.let { tid ->
+                manifestTracks.firstOrNull { it.id == tid }
+            } ?: ponifyManifestTrackForLocal(track.name, track.artists.map { it.name }, manifestTracks)
         }
         var dbLyrics by remember(track.id, manifestTrack?.id, visible) { mutableStateOf(PonifyLyrics()) }
+        val remotePosMs = if (remoteSession != null) rememberInterpolatedRemotePositionMs(remoteSession) else 0L
         var lyricsPositionMs by remember(track.id) { mutableStateOf(player.state.value.positionMs) }
 
-        LaunchedEffect(visible, track.id, manifestTrack?.id) {
+        LaunchedEffect(visible, track.id, manifestTrack?.id, remoteSession != null) {
             if (!visible) {
                 dbLyrics = PonifyLyrics()
                 return@LaunchedEffect
             }
-            val path = track.id?.let { TrackRef.localUriOf(it) }?.let { appFileOfUri(it)?.fullPath }
-            dbLyrics = runCatching { bridge.lyricsForTrack(manifestTrack?.id, path) }
+            val path = if (remoteSession != null) null else track.id?.let { TrackRef.localUriOf(it) }?.let { appFileOfUri(it)?.fullPath }
+            dbLyrics = runCatching { bridge.lyricsForTrack(manifestTrack?.id ?: remoteTrackId, path) }
                 .getOrElse { PonifyLyrics() }
         }
 
-        LaunchedEffect(visible, track.id) {
-            if (!visible) return@LaunchedEffect
+        LaunchedEffect(visible, track.id, remoteSession != null) {
+            if (!visible || remoteSession != null) return@LaunchedEffect
             while (true) {
                 lyricsPositionMs = player.state.value.positionMs
                 delay(200)
             }
         }
 
+        val effectivePositionMs = if (remoteSession != null) remotePosMs else lyricsPositionMs
         val display = remember(localLyrics, dbLyrics) { ponifyLyricsFor(localLyrics, dbLyrics) }
-        val currentIndex = ponifyCurrentLrcLine(display.synced, lyricsPositionMs)
+        val currentIndex = ponifyCurrentLrcLine(display.synced, effectivePositionMs)
         val coverUrl = remember(track.id, track.name, track.artists, manifestTracks) {
             ponifyCoverUrl(
                 track.effectiveCoverUrl(),
@@ -190,7 +198,7 @@ fun PonifyLyricsOverlay(
                     LyricsStage(
                         display = display,
                         currentIndex = currentIndex,
-                        onSeek = { player.seekTo(it) },
+                        onSeek = { pos -> onSeekOverride?.invoke(pos) ?: player.seekTo(pos) },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
 

@@ -392,6 +392,10 @@
     <string name="ponify_connect_open_devices">Connect devices</string>
     <string name="ponify_connect_role_fmt">Role: %1$s</string>
     <string name="ponify_connect_id_fmt">ID: %1$s</string>
+    <string name="ponify_connect_playing_on_fmt">Playing on %1$s</string>
+    <string name="ponify_connect_transfer_here">Transfer here</string>
+    <string name="ponify_connect_volume">Volume</string>
+    <string name="ponify_connect_add_to_queue_fmt">Add to queue (%1$s)</string>
     <string name="ponify_import_provider_spotify">Spotify</string>
     <string name="ponify_import_provider_deezer">Deezer</string>
     <string name="ponify_import_provider_yandex">Yandex Music</string>

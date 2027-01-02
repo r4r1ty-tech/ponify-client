@@ -4,6 +4,7 @@ import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.player.RepeatMode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -311,9 +312,11 @@ class PonifyConnectController(
                 onStateMutated()
             }
             "pause" -> {
-                val immediate = payloadObj.boolOrNull("immediate") == true
+                val reason = payloadObj.stringOrNull("reason")?.trim()?.lowercase()
+                val preempted = reason == "preempted" || reason == "transferred"
+                val immediate = preempted || payloadObj.boolOrNull("immediate") == true
                 player.pause(immediate = immediate)
-                onStateMutated()
+                if (!preempted) onStateMutated()
             }
             "toggle", "toggle_play_pause" -> {
                 player.togglePlayPause()
@@ -399,14 +402,24 @@ class PonifyConnectController(
             "play_track" -> {
                 val trackId = payloadObj.stringOrNull("track_id")?.trim().orEmpty()
                 val posMs = payloadObj.longOrNull("position_ms") ?: 0L
-                val queueIds = player.state.value.queue.mapNotNull { it.id }
+                val payloadQueueIds = payloadObj.stringListOrNull("queue_track_ids")
+                val payloadQueueIndex = payloadObj.intOrNull("queue_index")
+                val queueIds = if (!payloadQueueIds.isNullOrEmpty()) {
+                    payloadQueueIds
+                } else {
+                    val currentQueueIds = player.state.value.queue.mapNotNull { it.id }
+                    if (trackId in currentQueueIds) currentQueueIds else listOf(trackId) + currentQueueIds
+                }
+                val resolvedIdx = payloadQueueIndex?.coerceIn(0, (queueIds.size - 1).coerceAtLeast(0))
+                    ?: queueIds.indexOfFirst { it == trackId }.coerceAtLeast(0)
                 if (trackId.isNotEmpty()) {
                     handleTransfer(
                         PonifyConnectTransferPayload(
                             trackId = trackId,
                             positionMs = posMs,
                             isPlaying = true,
-                            queueTrackIds = if (trackId in queueIds) queueIds else listOf(trackId) + queueIds,
+                            queueTrackIds = queueIds,
+                            queueIndex = resolvedIdx,
                         ),
                         player = player,
                     )
@@ -430,6 +443,13 @@ class PonifyConnectController(
 
     private fun JsonObject?.doubleOrNull(key: String): Double? =
         runCatching { this?.get(key)?.jsonPrimitive?.doubleOrNull }.getOrNull()
+
+    private fun JsonObject?.stringListOrNull(key: String): List<String>? =
+        runCatching {
+            (this?.get(key) as? JsonArray)?.mapNotNull { el ->
+                el.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
+            }
+        }.getOrNull()
 
     /** Raises a prompt when another device reports a missing track over SSE. */
     fun handleRemoteTrackMissing(

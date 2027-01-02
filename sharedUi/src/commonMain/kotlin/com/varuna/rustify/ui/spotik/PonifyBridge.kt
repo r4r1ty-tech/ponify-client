@@ -294,11 +294,14 @@ data class PonifyConnectPlaybackState(
     val durationMs: Long? = null,
     val isPlaying: Boolean = false,
     val volume: Double? = null,
+    val canVolume: Boolean? = null,
     val shuffle: Boolean? = null,
     val repeatMode: String? = null,
     val queueTrackIds: List<String> = emptyList(),
     val queueIndex: Int? = null,
     val updatedAt: String? = null,
+    val timestampMs: Long = 0L,
+    val stateSeq: Long = 0L,
 )
 
 data class PonifyConnectDevice(
@@ -478,6 +481,9 @@ interface PonifyBridge {
     val remotePlaybackState: StateFlow<PonifyConnectPlaybackState?>
         get() = EmptyPonifyBridge.remotePlaybackState
 
+    val remoteSession: StateFlow<PonifyRemoteSession?>
+        get() = EmptyPonifyBridge.remoteSession
+
     val missingTrackPrompt: StateFlow<PonifyMissingTrackPrompt?>
         get() = EmptyPonifyBridge.missingTrackPrompt
 
@@ -496,6 +502,40 @@ interface PonifyBridge {
 
     suspend fun transferPlaybackTo(targetDeviceId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("connect unavailable"))
+
+    fun currentLocalDeviceId(): String = ""
+
+    suspend fun transferToHere(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("connect unavailable"))
+
+    suspend fun sendRemoteSeek(positionMs: Long): Result<Unit> =
+        Result.failure(UnsupportedOperationException("connect unavailable"))
+
+    suspend fun sendRemoteVolume(volume: Float): Result<Unit> =
+        Result.failure(UnsupportedOperationException("connect unavailable"))
+
+    /**
+     * Plays [tracks] starting at [startIndex]:
+     * - When a remote device is active ([remoteSession] != null), sends `play_track` with
+     *   `track_id`, `queue_track_ids`, and `queue_index` to that remote device without taking
+     *   over local audio.
+     * - Otherwise starts local playback via [player].
+     */
+    fun playTrackSmart(
+        tracks: List<PonifyTrackInfo>,
+        startIndex: Int,
+        manifestTracks: List<PonifyTrackInfo>,
+        player: PlayerController,
+    ) {
+        if (tracks.isEmpty() || remoteSession.value != null) return
+        val idx = startIndex.coerceIn(0, tracks.lastIndex)
+        val playableEntries = tracks.mapNotNull { t -> t.toLocalFallbackFullTrack()?.let { t.id to it } }
+        val targetId = tracks[idx].id
+        val startPlayable = playableEntries.indexOfFirst { it.first == targetId }.coerceAtLeast(0)
+        if (playableEntries.isNotEmpty()) {
+            player.loadPlaylist(playableEntries.map { it.second }, startPlayable)
+        }
+    }
 
     suspend fun sendRemoteCommand(
         targetDeviceId: String,
@@ -587,6 +627,8 @@ object EmptyPonifyBridge : PonifyBridge {
     override val activeConnectDeviceId: StateFlow<String?> =
         MutableStateFlow(null)
     override val remotePlaybackState: StateFlow<PonifyConnectPlaybackState?> =
+        MutableStateFlow(null)
+    override val remoteSession: StateFlow<PonifyRemoteSession?> =
         MutableStateFlow(null)
     override val missingTrackPrompt: StateFlow<PonifyMissingTrackPrompt?> =
         MutableStateFlow(null)

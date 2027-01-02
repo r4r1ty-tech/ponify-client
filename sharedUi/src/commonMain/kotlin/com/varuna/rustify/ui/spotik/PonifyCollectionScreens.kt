@@ -391,6 +391,10 @@ internal fun PonifySearchScreen(
     onOpenManifestAlbum: (String) -> Unit,
     onDownloadTrack: (String) -> Unit,
 ) {
+    val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
+    val remoteSession by bridge.remoteSession.collectAsState()
+    val isRemote = remoteSession != null
+    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(PonifyFilter.ALL) }
     com.varuna.rustify.ui.PlatformBackHandler(enabled = query.isNotEmpty()) { query = "" }
@@ -458,7 +462,7 @@ internal fun PonifySearchScreen(
                     itemsIndexed(localHits, key = { i, t -> t.id ?: "l$i" }) { i, t ->
                         PonifyTrackRow(
                             track = t,
-                            onClick = { player.loadPlaylist(localHits, i) },
+                            onClick = { ponifyPlayLocalTracksSmart(bridge, scope, localHits, i, status.tracks, player) },
                             shape = ponifyGroupedRowShape(i, localHits.size),
                             trailing = {
                                 Text(
@@ -485,11 +489,15 @@ internal fun PonifySearchScreen(
                         Surface(
                             shape = ponifyGroupedRowShape(i, manifestHits.size),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth().clickable(enabled = playable != null) {
-                                playable?.let { track ->
-                                    val list = manifestHits.mapNotNull { ponifyPlayableTrack(it, localTracks) }
-                                    val idx = list.indexOf(track).coerceAtLeast(0)
-                                    if (list.isNotEmpty()) player.loadPlaylist(list, idx)
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = playable != null || isRemote) {
+                                if (isRemote) {
+                                    bridge.playTrackSmart(manifestHits, i, status.tracks, player)
+                                } else {
+                                    playable?.let { track ->
+                                        val list = manifestHits.mapNotNull { ponifyPlayableTrack(it, localTracks) }
+                                        val idx = list.indexOf(track).coerceAtLeast(0)
+                                        if (list.isNotEmpty()) player.loadPlaylist(list, idx)
+                                    }
                                 }
                             },
                         ) {
@@ -574,7 +582,7 @@ internal fun PonifySearchScreen(
                         Surface(
                             shape = ponifyGroupedRowShape(i, localArtistHits.size),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth().clickable { if (artistTracks.isNotEmpty()) player.loadPlaylist(artistTracks, 0) },
+                            modifier = Modifier.fillMaxWidth().clickable { if (artistTracks.isNotEmpty()) ponifyPlayLocalTracksSmart(bridge, scope, artistTracks, 0, status.tracks, player) },
                         ) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
@@ -607,6 +615,8 @@ internal fun PonifyLibraryScreen(
     onImportPlaylist: () -> Unit = {},
     onCreatePlaylist: () -> Unit = {},
 ) {
+    val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
+    val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(PonifyFilter.TRACKS) }
     var query by remember { mutableStateOf("") }
     val tabs = listOf(PonifyFilter.TRACKS, PonifyFilter.ALBUMS, PonifyFilter.ARTISTS, PonifyFilter.PLAYLISTS, PonifyFilter.FAVORITES)
@@ -675,7 +685,7 @@ internal fun PonifyLibraryScreen(
                             track = track,
                             isCurrent = isCur,
                             shape = ponifyGroupedRowShape(index, filtered.size, isCur),
-                            onClick = { player.loadPlaylist(filtered, index) },
+                            onClick = { ponifyPlayLocalTracksSmart(bridge, scope, filtered, index, status.tracks, player) },
                             fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -720,7 +730,7 @@ internal fun PonifyLibraryScreen(
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(artists, key = { _, it -> it.first }) { index, (name, tracks) ->
-                        Surface(shape = ponifyGroupedRowShape(index, artists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { player.loadPlaylist(tracks, 0) }) {
+                        Surface(shape = ponifyGroupedRowShape(index, artists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { ponifyPlayLocalTracksSmart(bridge, scope, tracks, 0, status.tracks, player) }) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                                     Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -815,7 +825,7 @@ internal fun PonifyLibraryScreen(
                         val isCur = t.id == currentTrackId
                         PonifyTrackRow(
                             t,
-                            onClick = { player.loadPlaylist(favorites, i) },
+                            onClick = { ponifyPlayLocalTracksSmart(bridge, scope, favorites, i, status.tracks, player) },
                             isCurrent = isCur,
                             shape = ponifyGroupedRowShape(i, favorites.size, isCur),
                             trailing = {
@@ -845,6 +855,10 @@ internal fun PonifyLikedScreen(
     onBack: () -> Unit,
     onDownload: (String) -> Unit,
 ) {
+    val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
+    val remoteSession by bridge.remoteSession.collectAsState()
+    val isRemote = remoteSession != null
+    val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val motionScheme = MaterialTheme.motionScheme
     var query by remember { mutableStateOf("") }
@@ -908,9 +922,22 @@ internal fun PonifyLikedScreen(
                     )
                 }
                 PonifyPlayShuffleButtons(
-                    onPlay = { playable.firstOrNull()?.let { (_, local) -> player.loadPlaylist(playable.map { it.second }, playable.indexOfFirst { it.second == local }) } },
-                    onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable.map { it.second }) },
-                    enabled = playable.isNotEmpty(),
+                    onPlay = {
+                        if (isRemote) {
+                            bridge.playTrackSmart(items, 0, status.tracks, player)
+                        } else {
+                            playable.firstOrNull()?.let { (_, local) -> player.loadPlaylist(playable.map { it.second }, playable.indexOfFirst { it.second == local }) }
+                        }
+                    },
+                    onShuffle = {
+                        if (isRemote) {
+                            val shuffled = items.shuffled()
+                            bridge.playTrackSmart(shuffled, 0, status.tracks, player)
+                        } else if (playable.isNotEmpty()) {
+                            player.shufflePlay(playable.map { it.second })
+                        }
+                    },
+                    enabled = if (isRemote) items.isNotEmpty() else playable.isNotEmpty(),
                     modifier = Modifier.widthIn(max = 360.dp),
                 )
             }
@@ -987,11 +1014,15 @@ internal fun PonifyLikedScreen(
                                         placementSpec = motionScheme.defaultSpatialSpec(),
                                         fadeOutSpec = motionScheme.fastEffectsSpec(),
                                     )
-                                    .clickable(enabled = playableTrack != null) {
-                                        playableTrack?.let { l ->
-                                            val list = items.mapNotNull { ponifyPlayableTrack(it, localTracks) }
-                                            val idx = list.indexOf(l).coerceAtLeast(0)
-                                            if (list.isNotEmpty()) player.loadPlaylist(list, idx)
+                                    .clickable(enabled = playableTrack != null || isRemote) {
+                                        if (isRemote) {
+                                            bridge.playTrackSmart(items, index, status.tracks, player)
+                                        } else {
+                                            playableTrack?.let { l ->
+                                                val list = items.mapNotNull { ponifyPlayableTrack(it, localTracks) }
+                                                val idx = list.indexOf(l).coerceAtLeast(0)
+                                                if (list.isNotEmpty()) player.loadPlaylist(list, idx)
+                                            }
                                         }
                                     },
                             ) {
@@ -1362,6 +1393,9 @@ internal fun PonifyAlbumDetailScreen(
     onDownloadAlbum: (String) -> Unit,
     onDownloadTrack: (String) -> Unit,
 ) {
+    val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
+    val remoteSession by bridge.remoteSession.collectAsState()
+    val isRemote = remoteSession != null
     val album = status.albums.firstOrNull { it.key == albumKey }
     val tracks = status.tracks.filter { it.albumKey == albumKey }
     val playable = tracks.mapNotNull { ponifyPlayableTrack(it, localTracks) }
@@ -1426,9 +1460,15 @@ internal fun PonifyAlbumDetailScreen(
                                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                                 ) {
                                                     PonifyPlayShuffleButtons(
-                                                        onPlay = { if (playable.isNotEmpty()) player.loadPlaylist(playable, 0) },
-                                                        onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable) },
-                                                        enabled = playable.isNotEmpty(),
+                                                        onPlay = {
+                                                            if (isRemote) bridge.playTrackSmart(tracks, 0, status.tracks, player)
+                                                            else if (playable.isNotEmpty()) player.loadPlaylist(playable, 0)
+                                                        },
+                                                        onShuffle = {
+                                                            if (isRemote) bridge.playTrackSmart(tracks.shuffled(), 0, status.tracks, player)
+                                                            else if (playable.isNotEmpty()) player.shufflePlay(playable)
+                                                        },
+                                                        enabled = if (isRemote) tracks.isNotEmpty() else playable.isNotEmpty(),
                                                         modifier = Modifier.widthIn(max = 360.dp),
                                                     )
                                                     FilledTonalButton(
@@ -1478,9 +1518,15 @@ internal fun PonifyAlbumDetailScreen(
                                                 )
                                             }
                                             PonifyPlayShuffleButtons(
-                                                onPlay = { if (playable.isNotEmpty()) player.loadPlaylist(playable, 0) },
-                                                onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable) },
-                                                enabled = playable.isNotEmpty(),
+                                                onPlay = {
+                                                    if (isRemote) bridge.playTrackSmart(tracks, 0, status.tracks, player)
+                                                    else if (playable.isNotEmpty()) player.loadPlaylist(playable, 0)
+                                                },
+                                                onShuffle = {
+                                                    if (isRemote) bridge.playTrackSmart(tracks.shuffled(), 0, status.tracks, player)
+                                                    else if (playable.isNotEmpty()) player.shufflePlay(playable)
+                                                },
+                                                enabled = if (isRemote) tracks.isNotEmpty() else playable.isNotEmpty(),
                                                 modifier = Modifier.widthIn(max = 360.dp),
                                             )
                                             FilledTonalButton(
@@ -1510,8 +1556,10 @@ internal fun PonifyAlbumDetailScreen(
                                 trackItem?.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
                             )
                         val errorRaw = wanted?.lastError ?: trackItem?.error
-                        Surface(shape = ponifyGroupedRowShape(index, tracks.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null) {
-                            if (local != null) {
+                        Surface(shape = ponifyGroupedRowShape(index, tracks.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = local != null || isRemote) {
+                            if (isRemote) {
+                                bridge.playTrackSmart(tracks, index, status.tracks, player)
+                            } else if (local != null) {
                                 val list = tracks.mapNotNull { ponifyPlayableTrack(it, localTracks) }
                                 player.loadPlaylist(list, list.indexOf(local).coerceAtLeast(0))
                             }
@@ -1700,6 +1748,8 @@ private fun PonifyTrackInlineDownloadStatus(
 
 @Composable
 internal fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController, manifestTracks: List<PonifyTrackInfo> = emptyList(), onBack: () -> Unit) {
+    val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
+    val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
             PonifyTopBar(title = album?.name ?: stringResource(Res.string.ponify_album), onBack = onBack)
@@ -1730,8 +1780,8 @@ internal fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController
                                                     Text(pluralStringResource(Res.plurals.ponify_tracks_plural, album.tracks.size, album.tracks.size), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 PonifyPlayShuffleButtons(
-                                                    onPlay = { player.loadPlaylist(album.tracks, 0) },
-                                                    onShuffle = { player.shufflePlay(album.tracks) },
+                                                    onPlay = { ponifyPlayLocalTracksSmart(bridge, scope, album.tracks, 0, manifestTracks, player) },
+                                                    onShuffle = { ponifyShuffleLocalTracksSmart(bridge, scope, album.tracks, manifestTracks, player) },
                                                     enabled = album.tracks.isNotEmpty(),
                                                     modifier = Modifier.widthIn(max = 360.dp),
                                                 )
@@ -1748,8 +1798,8 @@ internal fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController
                                                 }
                                             }
                                             PonifyPlayShuffleButtons(
-                                                onPlay = { player.loadPlaylist(album.tracks, 0) },
-                                                onShuffle = { player.shufflePlay(album.tracks) },
+                                                onPlay = { ponifyPlayLocalTracksSmart(bridge, scope, album.tracks, 0, manifestTracks, player) },
+                                                onShuffle = { ponifyShuffleLocalTracksSmart(bridge, scope, album.tracks, manifestTracks, player) },
                                                 enabled = album.tracks.isNotEmpty(),
                                                 modifier = Modifier.widthIn(max = 360.dp),
                                             )
@@ -1763,7 +1813,7 @@ internal fun PonifyLocalAlbumScreen(album: LocalAlbum?, player: PlayerController
                     itemsIndexed(album.tracks, key = { i, t -> t.id ?: "track$i" }) { i, t ->
                         PonifyTrackRow(
                             t,
-                            onClick = { player.loadPlaylist(album.tracks, i) },
+                            onClick = { ponifyPlayLocalTracksSmart(bridge, scope, album.tracks, i, manifestTracks, player) },
                             shape = ponifyGroupedRowShape(i, album.tracks.size),
                             trailing = {
                                 Text(

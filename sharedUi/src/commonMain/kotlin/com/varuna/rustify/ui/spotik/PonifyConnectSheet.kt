@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,7 +42,10 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,12 +53,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,6 +82,7 @@ import com.varuna.rustify.ui.resources.ponify_connect_missing_download
 import com.varuna.rustify.ui.resources.ponify_connect_missing_later
 import com.varuna.rustify.ui.resources.ponify_connect_missing_title
 import com.varuna.rustify.ui.resources.ponify_connect_no_devices
+import com.varuna.rustify.ui.resources.ponify_connect_playing_on_fmt
 import com.varuna.rustify.ui.resources.ponify_connect_push_error
 import com.varuna.rustify.ui.resources.ponify_connect_push_idle
 import com.varuna.rustify.ui.resources.ponify_connect_push_registered
@@ -81,32 +91,34 @@ import com.varuna.rustify.ui.resources.ponify_connect_status_offline
 import com.varuna.rustify.ui.resources.ponify_connect_status_online
 import com.varuna.rustify.ui.resources.ponify_connect_status_sleeping
 import com.varuna.rustify.ui.resources.ponify_connect_transfer
+import com.varuna.rustify.ui.resources.ponify_connect_transfer_here
+import com.varuna.rustify.ui.resources.ponify_connect_volume
 import com.varuna.rustify.ui.resources.ponify_next
 import com.varuna.rustify.ui.resources.ponify_pause
 import com.varuna.rustify.ui.resources.ponify_play
 import com.varuna.rustify.ui.resources.ponify_previous
+import com.varuna.rustify.ui.resources.ponify_unknown_artist
+import com.varuna.rustify.ui.resources.ponify_untitled
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private val ConnectOnlineColor = Color(0xFF2ECC71)
+private val ConnectOnlineColorDark = Color(0xFF2ECC71)
+private val ConnectOnlineColorLight = Color(0xFF15803D)
 private val ConnectSleepingColor = Color(0xFFF39C12)
+
+@Composable
+internal fun ponifyConnectActiveGreen(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) ConnectOnlineColorDark else ConnectOnlineColorLight
 
 internal fun ponifyConnectDotColor(
     devices: List<PonifyConnectDevice>,
     activeId: String?,
     outlineColor: Color,
-): Color {
-    val activeDevice = devices.firstOrNull { it.deviceId == activeId } ?: devices.firstOrNull { it.isActive }
-    val hasOnline = devices.any { it.status.equals("online", ignoreCase = true) }
-    val hasSleeping = devices.any { it.status.equals("sleeping", ignoreCase = true) }
-    return when {
-        activeDevice?.status.equals("online", ignoreCase = true) || hasOnline -> ConnectOnlineColor
-        activeDevice?.status.equals("sleeping", ignoreCase = true) || hasSleeping -> ConnectSleepingColor
-        else -> outlineColor
-    }
-}
+    isRemoteActive: Boolean = false,
+    activeGreen: Color = ConnectOnlineColorDark,
+): Color = if (isRemoteActive) activeGreen else outlineColor
 
-/** Non-clickable Connect device icon with online/sleeping/offline status dot (for clickable parent rows). */
+/** Non-clickable Connect device icon with remote-active indicator (for clickable parent rows). */
 @Composable
 internal fun PonifyConnectIconGlyph(
     bridge: PonifyBridge,
@@ -114,37 +126,41 @@ internal fun PonifyConnectIconGlyph(
     buttonSize: Dp = 36.dp,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
-    val devices by bridge.connectDevices.collectAsState()
-    val activeId by bridge.activeConnectDeviceId.collectAsState()
+    val remoteSession by bridge.remoteSession.collectAsState()
     val colors = MaterialTheme.colorScheme
-    val dotColor = ponifyConnectDotColor(devices, activeId, colors.outline)
+    val isRemoteActive = remoteSession != null
+    val activeGreen = ponifyConnectActiveGreen()
+    val effectiveContainer = if (isRemoteActive) activeGreen.copy(alpha = 0.16f) else containerColor
+    val iconTint = if (isRemoteActive) activeGreen else colors.onSurface
     Box(modifier = modifier.size(buttonSize)) {
         Box(
             modifier = Modifier
                 .size(buttonSize)
                 .clip(CircleShape)
-                .background(containerColor),
+                .background(effectiveContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Devices,
                 contentDescription = null,
-                tint = colors.onSurface,
+                tint = iconTint,
                 modifier = Modifier.size(if (buttonSize <= 36.dp) 18.dp else 20.dp),
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 5.dp, end = 5.dp)
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
+        if (isRemoteActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(activeGreen),
+            )
+        }
     }
 }
 
-/** Compact tonal icon button for **Ponify Connect** with an online/sleeping/offline status dot. */
+/** Compact tonal icon button for **Ponify Connect**; green accent strictly when a remote device is active. */
 @Composable
 internal fun PonifyConnectIconButton(
     bridge: PonifyBridge,
@@ -153,17 +169,19 @@ internal fun PonifyConnectIconButton(
     buttonSize: Dp = 40.dp,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
-    val devices by bridge.connectDevices.collectAsState()
-    val activeId by bridge.activeConnectDeviceId.collectAsState()
+    val remoteSession by bridge.remoteSession.collectAsState()
     val colors = MaterialTheme.colorScheme
-    val dotColor = ponifyConnectDotColor(devices, activeId, colors.outline)
+    val isRemoteActive = remoteSession != null
+    val activeGreen = ponifyConnectActiveGreen()
+    val effectiveContainer = if (isRemoteActive) activeGreen.copy(alpha = 0.16f) else containerColor
+    val effectiveContent = if (isRemoteActive) activeGreen else colors.onSurface
     Box(modifier = modifier.size(buttonSize)) {
         FilledTonalIconButton(
             onClick = onClick,
             modifier = Modifier.size(buttonSize),
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = containerColor,
-                contentColor = colors.onSurface,
+                containerColor = effectiveContainer,
+                contentColor = effectiveContent,
             ),
         ) {
             Icon(
@@ -172,45 +190,55 @@ internal fun PonifyConnectIconButton(
                 modifier = Modifier.size(if (buttonSize <= 36.dp) 18.dp else 20.dp),
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 5.dp, end = 5.dp)
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
+        if (isRemoteActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(activeGreen),
+            )
+        }
     }
 }
 
-/** Compact player button displaying **Ponify Connect** and active device status indicator. */
+/** Compact player button displaying **Ponify Connect**; green accent strictly when a remote device is active. */
 @Composable
 internal fun PonifyConnectButton(
     bridge: PonifyBridge,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val devices by bridge.connectDevices.collectAsState()
-    val activeId by bridge.activeConnectDeviceId.collectAsState()
-    val activeDevice = devices.firstOrNull { it.deviceId == activeId } ?: devices.firstOrNull { it.isActive }
-    val dotColor = ponifyConnectDotColor(devices, activeId, MaterialTheme.colorScheme.outline)
+    val remoteSession by bridge.remoteSession.collectAsState()
+    val colors = MaterialTheme.colorScheme
+    val isRemoteActive = remoteSession != null
+    val activeGreen = ponifyConnectActiveGreen()
+    val containerColor = if (isRemoteActive) activeGreen.copy(alpha = 0.16f) else colors.secondaryContainer
+    val contentColor = if (isRemoteActive) activeGreen else colors.onSecondaryContainer
     FilledTonalButton(
         onClick = onClick,
         modifier = modifier.height(40.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ),
         shapes = ButtonDefaults.shapes(),
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
-        Spacer(Modifier.width(8.dp))
+        if (isRemoteActive) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(activeGreen),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Icon(Icons.Rounded.Devices, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(
-            text = activeDevice?.deviceName?.takeIf { it.isNotBlank() && !activeDevice.current }
+            text = remoteSession?.targetDeviceName?.takeIf { it.isNotBlank() }
                 ?: stringResource(Res.string.ponify_connect_brand),
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
@@ -231,10 +259,11 @@ internal fun PonifyConnectSheet(
     val scope = rememberCoroutineScope()
     val devices by bridge.connectDevices.collectAsState()
     val activeId by bridge.activeConnectDeviceId.collectAsState()
-    val remoteState by bridge.remotePlaybackState.collectAsState()
+    val remoteSession by bridge.remoteSession.collectAsState()
     val pushStatus by bridge.unifiedPushStatus.collectAsState()
     val connectAuthError by bridge.connectAuthError.collectAsState()
     val colors = MaterialTheme.colorScheme
+    val activeGreen = ponifyConnectActiveGreen()
 
     LaunchedEffect(Unit) {
         bridge.refreshConnectDevices()
@@ -365,8 +394,8 @@ internal fun PonifyConnectSheet(
                 when (pushStatus) {
                     PonifyPushStatus.REGISTERED -> PonifyPill(
                         text = stringResource(Res.string.ponify_connect_push_registered),
-                        containerColor = ConnectOnlineColor.copy(alpha = 0.16f),
-                        contentColor = ConnectOnlineColor,
+                        containerColor = activeGreen.copy(alpha = 0.16f),
+                        contentColor = activeGreen,
                     )
                     PonifyPushStatus.IDLE -> PonifyPill(
                         text = stringResource(Res.string.ponify_connect_push_idle),
@@ -413,7 +442,7 @@ internal fun PonifyConnectSheet(
                                 else -> stringResource(Res.string.ponify_connect_status_offline)
                             }
                             val statusColor = when {
-                                isOnline -> ConnectOnlineColor
+                                isOnline -> activeGreen
                                 isSleeping -> ConnectSleepingColor
                                 else -> colors.outline
                             }
@@ -480,46 +509,152 @@ internal fun PonifyConnectSheet(
                     }
                 }
 
-                // Remote playback control strip for a selected remote active device.
-                val remoteTarget = devices.firstOrNull { !it.current && (it.isActive || it.deviceId == activeId) }
-                if (remoteTarget != null) {
-                    val isRemotePlaying = remoteState?.isPlaying ?: remoteTarget.playbackState?.isPlaying ?: false
-                    val remoteTitle = remoteState?.title ?: remoteTarget.playbackState?.title
+                // Rich remote playback card for the active remote Connect device.
+                val session = remoteSession
+                if (session != null) {
+                    val remotePosMs = rememberInterpolatedRemotePositionMs(session)
+                    val manifestMatch = remember(session.state.trackId, session.state.title, status.tracks) {
+                        resolveRemoteManifestTrack(session.state, status.tracks)
+                    }
+                    val coverUrl = remember(session.state.artworkUrl, session.state.trackId, status.tracks) {
+                        resolveRemoteCoverUrl(session.state, status.tracks)
+                    }
+                    val displayTitle = session.state.title?.takeIf { it.isNotBlank() }
+                        ?: manifestMatch?.title?.takeIf { it.isNotBlank() }
+                        ?: stringResource(Res.string.ponify_untitled)
+                    val displayArtist = session.state.artists.takeIf { it.isNotEmpty() }?.joinToString(", ")
+                        ?: manifestMatch?.artists?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+                        ?: stringResource(Res.string.ponify_unknown_artist)
+                    val durationMs = (session.state.durationMs ?: manifestMatch?.durationMs ?: 0L).coerceAtLeast(0L)
+                    val isRemotePlaying = session.state.isPlaying
+                    val canVolume = session.state.canVolume != false
+                    var sliderDragging by remember(session.targetDeviceId) { mutableStateOf(false) }
+                    var localVolume by remember(session.targetDeviceId) {
+                        mutableFloatStateOf((session.state.volume?.toFloat() ?: 1f).coerceIn(0f, 1f))
+                    }
+                    LaunchedEffect(session.state.volume, sliderDragging) {
+                        if (!sliderDragging) {
+                            session.state.volume?.let { localVolume = it.toFloat().coerceIn(0f, 1f) }
+                        }
+                    }
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.primaryContainer.copy(alpha = 0.72f),
-                        contentColor = colors.onPrimaryContainer,
+                        shape = RoundedCornerShape(22.dp),
+                        color = activeGreen.copy(alpha = 0.12f),
+                        contentColor = colors.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!remoteTitle.isNullOrBlank()) {
-                                Text(
-                                    text = remoteTitle,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                PonifyCover(coverUrl, size = 52.dp, corner = 14.dp)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(Res.string.ponify_connect_playing_on_fmt, session.targetDeviceName),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = activeGreen,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = displayTitle,
+                                        style = MaterialTheme.typography.titleSmallEmphasized,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = displayArtist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (durationMs > 0L) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    LinearProgressIndicator(
+                                        progress = { (remotePosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                                        color = activeGreen,
+                                        trackColor = activeGreen.copy(alpha = 0.2f),
+                                    )
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(
+                                            text = formatPonifyDuration(remotePosMs),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = formatPonifyDuration(durationMs),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                IconButton(onClick = { scope.launch { bridge.sendRemoteCommand(remoteTarget.deviceId, "prev") } }) {
+                                IconButton(onClick = { scope.launch { bridge.sendRemoteCommand(session.targetDeviceId, "prev") } }) {
                                     Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous))
                                 }
                                 FilledIconButton(
-                                    onClick = { scope.launch { bridge.sendRemoteCommand(remoteTarget.deviceId, "toggle") } },
-                                    modifier = Modifier.size(44.dp),
+                                    onClick = { scope.launch { bridge.sendRemoteCommand(session.targetDeviceId, "toggle") } },
+                                    modifier = Modifier.size(48.dp),
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = activeGreen,
+                                        contentColor = colors.surface,
+                                    ),
                                 ) {
                                     Icon(
                                         if (isRemotePlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         if (isRemotePlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play),
                                     )
                                 }
-                                IconButton(onClick = { scope.launch { bridge.sendRemoteCommand(remoteTarget.deviceId, "next") } }) {
+                                IconButton(onClick = { scope.launch { bridge.sendRemoteCommand(session.targetDeviceId, "next") } }) {
                                     Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next))
                                 }
+                            }
+                            if (canVolume) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.VolumeUp,
+                                        contentDescription = stringResource(Res.string.ponify_connect_volume),
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Slider(
+                                        value = localVolume,
+                                        onValueChange = { v ->
+                                            sliderDragging = true
+                                            localVolume = v
+                                            scope.launch { bridge.sendRemoteVolume(v) }
+                                        },
+                                        onValueChangeFinished = { sliderDragging = false },
+                                        modifier = Modifier.weight(1f),
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = activeGreen,
+                                            activeTrackColor = activeGreen,
+                                        ),
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = { scope.launch { bridge.transferToHere() } },
+                                modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text(stringResource(Res.string.ponify_connect_transfer_here))
                             }
                         }
                     }

@@ -27,6 +27,7 @@ import com.varuna.rustify.ui.resources.ponify_close
 import com.varuna.rustify.ui.resources.ponify_collapse
 import com.varuna.rustify.ui.resources.ponify_colors_theme
 import com.varuna.rustify.ui.resources.ponify_complete
+import com.varuna.rustify.ui.resources.ponify_connect_playing_on_fmt
 import com.varuna.rustify.ui.resources.ponify_connect_ponify
 import com.varuna.rustify.ui.resources.ponify_connect_server_token
 import com.varuna.rustify.ui.resources.ponify_connected
@@ -450,7 +451,7 @@ internal fun localFor(track: PonifyTrackInfo, local: List<FullTrack>): FullTrack
         ?: track.relPath?.let { rel -> local.firstOrNull { it.externalUri.endsWith(rel) } }
 }
 
-internal fun ponifyPlayableTrack(track: PonifyTrackInfo, localTracks: List<FullTrack>): FullTrack? {
+fun ponifyPlayableTrack(track: PonifyTrackInfo, localTracks: List<FullTrack>): FullTrack? {
     localFor(track, localTracks)?.let { return it }
     if (!track.onDevice) return null
     val uri = track.playbackUri?.takeIf { it.isNotBlank() }
@@ -731,14 +732,19 @@ internal fun PonifyNowPlayingScreen(
     status: PonifySyncStatus = PonifySyncStatus(),
     onOpenSync: (() -> Unit)? = null,
 ) {
+    val scope = rememberCoroutineScope()
     val state = playerStateHolder.value
-    val track = state.currentTrack
+    val remoteSession by bridge.remoteSession.collectAsState()
+    val remote = remoteSession
+    val isRemote = remote != null
+    val localTrack = state.currentTrack
     val colors = MaterialTheme.colorScheme
+    val activeGreen = ponifyConnectActiveGreen()
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showConnect by remember { mutableStateOf(false) }
     val insetMod = if (compactModal) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier
-    if (track == null) {
+    if (localTrack == null && remote == null) {
         Surface(modifier = Modifier.fillMaxSize(), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
             Column(Modifier.fillMaxSize().then(insetMod).padding(20.dp)) {
                 FilledIconButton(onClick = onBack, colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.surfaceContainerHigh, contentColor = colors.onSurface)) {
@@ -749,12 +755,56 @@ internal fun PonifyNowPlayingScreen(
         }
         return
     }
+    val remoteManifest = remember(remote?.state?.trackId, remote?.state?.title, manifestTracks) {
+        remote?.let { resolveRemoteManifestTrack(it.state, manifestTracks) }
+    }
+    val remotePositionMs = if (isRemote) rememberInterpolatedRemotePositionMs(remote) else 0L
+    val remoteDisplayTrack = remember(remote?.state, remoteManifest) {
+        if (remote == null) null
+        else {
+            val coverImages = resolveRemoteCoverUrl(remote.state, manifestTracks)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { listOf(com.varuna.rustify.bridge.SpotifyImage(it)) }
+                .orEmpty()
+            val albumName = remote.state.album?.takeIf { it.isNotBlank() } ?: remoteManifest?.album.orEmpty()
+            FullTrack(
+                id = remote.state.trackId ?: remoteManifest?.id,
+                name = remote.state.title?.takeIf { it.isNotBlank() }
+                    ?: remoteManifest?.title?.takeIf { it.isNotBlank() }
+                    ?: "",
+                artists = remote.state.artists.takeIf { it.isNotEmpty() }
+                    ?.map { com.varuna.rustify.bridge.SimpleArtist(name = it) }
+                    ?: remoteManifest?.artists?.map { com.varuna.rustify.bridge.SimpleArtist(name = it) }.orEmpty(),
+                album = if (albumName.isNotEmpty() || coverImages.isNotEmpty()) {
+                    com.varuna.rustify.bridge.SimpleAlbum(name = albumName, images = coverImages)
+                } else null,
+                durationMs = (remote.state.durationMs ?: remoteManifest?.durationMs ?: 0L)
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                externalUri = resolveRemoteCoverUrl(remote.state, manifestTracks).orEmpty(),
+            )
+        }
+    }
+    val displayTrack = if (isRemote) remoteDisplayTrack!! else localTrack!!
+    val displayTitle = displayTrack.name.ifBlank { stringResource(Res.string.ponify_untitled) }
+    val displayArtists = displayTrack.artists.joinToString(", ") { it.name }.ifBlank { stringResource(Res.string.ponify_unknown_artist) }
+    val displayAlbum = displayTrack.album?.name?.takeIf { it.isNotBlank() }
+    val displayIsPlaying = if (isRemote) remote!!.state.isPlaying else state.isPlaying
+    val displayShuffle = if (isRemote) remote!!.state.shuffle == true else state.isShuffle
+    val displayRepeatMode = if (isRemote) RepeatMode.fromWire(remote!!.state.repeatMode) else state.repeatMode
+    val favoriteTargetTrack = remember(isRemote, localTrack, remoteManifest, spotifyRepo.localTracks) {
+        if (isRemote) remoteManifest?.let { ponifyPlayableTrack(it, spotifyRepo.localTracks) } else localTrack
+    }
     Box(Modifier.fillMaxSize()) {
     Surface(modifier = Modifier.fillMaxSize(), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-        val duration = if (state.durationMs > 0) state.durationMs else (track.durationMs.toLong().coerceAtLeast(1))
-        val position = state.positionMs.coerceIn(0L, duration)
-        val isFav = track.id?.let { spotifyRepo.isLocalFavorite(it) } == true
-        val isLocal = track.id?.let { id -> spotifyRepo.localTracks.any { it.id == id } } == true
+        val rawDuration = if (isRemote) {
+            (remote!!.state.durationMs ?: remoteManifest?.durationMs ?: 0L)
+        } else {
+            if (state.durationMs > 0) state.durationMs else localTrack!!.durationMs.toLong()
+        }
+        val duration = rawDuration.coerceAtLeast(1L)
+        val position = (if (isRemote) remotePositionMs else state.positionMs).coerceIn(0L, duration)
+        val isFav = favoriteTargetTrack?.id?.let { spotifyRepo.isLocalFavorite(it) } == true
+        val isLocal = favoriteTargetTrack?.id?.let { id -> spotifyRepo.localTracks.any { it.id == id } } == true
         BoxWithConstraints(Modifier.fillMaxSize().then(insetMod).padding(horizontal = 24.dp, vertical = 16.dp)) {
             val density = LocalDensity.current
             val widthDp = with(density) { constraints.maxWidth.toDp().value }
@@ -762,47 +812,59 @@ internal fun PonifyNowPlayingScreen(
             val wide = ponifyNowPlayingWide(widthDp, heightDp)
             val cover: @Composable (Modifier) -> Unit = { mod ->
                 Surface(modifier = mod, shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh) {
-                    val url = ponifyCoverUrl(
-                        track.effectiveCoverUrl(),
-                        ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, manifestTracks),
-                    )
+                    val url = if (isRemote) {
+                        resolveRemoteCoverUrl(remote!!.state, manifestTracks)
+                    } else {
+                        ponifyCoverUrl(
+                            localTrack!!.effectiveCoverUrl(),
+                            ponifyArtworkForLocalTrack(localTrack.name, localTrack.artists.map { it.name }, manifestTracks),
+                        )
+                    }
                     if (!url.isNullOrBlank()) AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, modifier = Modifier.size(96.dp), tint = colors.onSurfaceVariant) }
                 }
             }
             val info: @Composable () -> Unit = {
                 val playCorner by animateDpAsState(
-                    targetValue = if (state.isPlaying) 28.dp else 44.dp,
+                    targetValue = if (displayIsPlaying) 28.dp else 44.dp,
                     animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                     label = "nowPlayingPlayCorner",
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(track.name, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(track.artists.joinToString(", ") { it.name }.ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        track.album?.name?.takeIf { it.isNotBlank() }?.let {
+                        Text(displayTitle, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(displayArtists, style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        displayAlbum?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    var draggingMs by remember(track.id) { mutableStateOf<Long?>(null) }
+                    var draggingMs by remember(displayTrack.id, isRemote) { mutableStateOf<Long?>(null) }
                     val shownPosition = (draggingMs ?: position).coerceIn(0L, duration)
                     val waveAmp by animateFloatAsState(
-                        targetValue = if (state.isPlaying && draggingMs == null) 1f else 0f,
+                        targetValue = if (displayIsPlaying && draggingMs == null) 1f else 0f,
                         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                         label = "nowPlayingWaveAmp",
                     )
+                    val performSeek: (Long) -> Unit = { posMs ->
+                        val clamped = posMs.coerceIn(0L, duration)
+                        if (isRemote) {
+                            scope.launch { bridge.sendRemoteSeek(clamped) }
+                        } else {
+                            player.seekTo(clamped)
+                        }
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(28.dp)
-                                .pointerInput(track.id, duration) {
+                                .pointerInput(displayTrack.id, duration, isRemote) {
                                     detectTapGestures { offset ->
                                         val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                        player.seekTo((frac * duration).toLong())
+                                        performSeek((frac * duration).toLong())
                                     }
                                 }
-                                .pointerInput(track.id, duration) {
+                                .pointerInput(displayTrack.id, duration, isRemote) {
                                     detectHorizontalDragGestures(
                                         onDragStart = { offset ->
                                             val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -814,7 +876,7 @@ internal fun PonifyNowPlayingScreen(
                                             draggingMs = (frac * duration).toLong()
                                         },
                                         onDragEnd = {
-                                            draggingMs?.let { player.seekTo(it) }
+                                            draggingMs?.let(performSeek)
                                             draggingMs = null
                                         },
                                         onDragCancel = { draggingMs = null },
@@ -825,8 +887,8 @@ internal fun PonifyNowPlayingScreen(
                             LinearWavyProgressIndicator(
                                 progress = { (shownPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = colors.primary,
-                                trackColor = colors.primary.copy(alpha = 0.18f),
+                                color = if (isRemote) activeGreen else colors.primary,
+                                trackColor = (if (isRemote) activeGreen else colors.primary).copy(alpha = 0.18f),
                                 amplitude = { waveAmp },
                                 wavelength = 28.dp,
                             )
@@ -837,7 +899,7 @@ internal fun PonifyNowPlayingScreen(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                        val shuffleActive = state.isShuffle
+                        val shuffleActive = displayShuffle
                         val shuffleBg by animateColorAsState(
                             targetValue = if (shuffleActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
                             animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -849,7 +911,15 @@ internal fun PonifyNowPlayingScreen(
                             label = "shuffleTint",
                         )
                         IconButton(
-                            onClick = { player.toggleShuffle() },
+                            onClick = {
+                                if (isRemote) {
+                                    scope.launch {
+                                        bridge.sendRemoteCommand(remote!!.targetDeviceId, "set_shuffle", """{"enabled":${!shuffleActive}}""")
+                                    }
+                                } else {
+                                    player.toggleShuffle()
+                                }
+                            },
                             modifier = Modifier.background(shuffleBg, CircleShape),
                         ) {
                             Icon(
@@ -858,20 +928,37 @@ internal fun PonifyNowPlayingScreen(
                                 tint = shuffleTint,
                             )
                         }
-                        FilledIconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(56.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)) {
+                        FilledIconButton(
+                            onClick = {
+                                if (isRemote) scope.launch { bridge.sendRemoteCommand(remote!!.targetDeviceId, "prev") }
+                                else player.skipToPrevious()
+                            },
+                            modifier = Modifier.size(56.dp),
+                            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer),
+                        ) {
                             Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(30.dp))
                         }
                         FilledIconButton(
-                            onClick = { player.togglePlayPause() },
+                            onClick = {
+                                if (isRemote) scope.launch { bridge.sendRemoteCommand(remote!!.targetDeviceId, "toggle") }
+                                else player.togglePlayPause()
+                            },
                             modifier = Modifier.size(88.dp),
                             shape = RoundedCornerShape(playCorner),
                         ) {
-                            Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(44.dp))
+                            Icon(if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (displayIsPlaying) stringResource(Res.string.ponify_pause) else stringResource(Res.string.ponify_play), modifier = Modifier.size(44.dp))
                         }
-                        FilledIconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(56.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)) {
+                        FilledIconButton(
+                            onClick = {
+                                if (isRemote) scope.launch { bridge.sendRemoteCommand(remote!!.targetDeviceId, "next") }
+                                else player.skipToNext()
+                            },
+                            modifier = Modifier.size(56.dp),
+                            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer),
+                        ) {
                             Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(30.dp))
                         }
-                        val repeatMode = state.repeatMode
+                        val repeatMode = displayRepeatMode
                         val repeatActive = repeatMode != RepeatMode.OFF
                         val repeatBg by animateColorAsState(
                             targetValue = if (repeatActive) colors.primary.copy(alpha = 0.18f) else Color.Transparent,
@@ -884,7 +971,15 @@ internal fun PonifyNowPlayingScreen(
                             label = "repeatTint",
                         )
                         IconButton(
-                            onClick = { player.cycleRepeatMode() },
+                            onClick = {
+                                if (isRemote) {
+                                    scope.launch {
+                                        bridge.sendRemoteCommand(remote!!.targetDeviceId, "set_repeat", """{"mode":"${repeatMode.next().wire()}"}""")
+                                    }
+                                } else {
+                                    player.cycleRepeatMode()
+                                }
+                            },
                             modifier = Modifier.background(repeatBg, CircleShape),
                         ) {
                             Icon(
@@ -900,7 +995,7 @@ internal fun PonifyNowPlayingScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val actionPadding = PaddingValues(horizontal = 8.dp)
                         FilledTonalButton(
-                            onClick = { if (isLocal) track.id?.let { spotifyRepo.toggleLocalFavorite(it) } },
+                            onClick = { if (isLocal) favoriteTargetTrack?.id?.let { spotifyRepo.toggleLocalFavorite(it) } },
                             enabled = isLocal,
                             modifier = Modifier.weight(1f).height(44.dp),
                             contentPadding = actionPadding,
@@ -953,6 +1048,37 @@ internal fun PonifyNowPlayingScreen(
                         Icon(Icons.Rounded.QueueMusic, stringResource(Res.string.ponify_queue), tint = colors.onPrimaryContainer)
                     }
                 }
+                if (isRemote) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Surface(
+                            onClick = { showConnect = true },
+                            shape = CircleShape,
+                            color = activeGreen.copy(alpha = 0.16f),
+                            contentColor = activeGreen,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(activeGreen),
+                                )
+                                Text(
+                                    text = stringResource(Res.string.ponify_connect_playing_on_fmt, remote!!.targetDeviceName),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (wide) {
@@ -980,7 +1106,51 @@ internal fun PonifyNowPlayingScreen(
                         Text(stringResource(Res.string.ponify_queue), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         IconButton(onClick = { showQueue = false }) { Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close)) }
                     }
-                    if (state.queue.isEmpty()) {
+                    if (isRemote) {
+                        val remoteQueueIds = remote!!.state.queueTrackIds
+                        val manifestById = remember(manifestTracks) { manifestTracks.associateBy { it.id } }
+                        if (remoteQueueIds.isEmpty()) {
+                            Text(stringResource(Res.string.ponify_queue_empty), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        } else {
+                            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                itemsIndexed(remoteQueueIds, key = { i, id -> "$id-$i" }) { i, tid ->
+                                    val mt = manifestById[tid]
+                                    val isCurrentItem = i == remote.state.queueIndex || tid == remote.state.trackId
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                                            scope.launch {
+                                                bridge.sendRemoteCommand(
+                                                    remote.targetDeviceId,
+                                                    "skip_to_index",
+                                                    """{"index":$i}""",
+                                                )
+                                            }
+                                            showQueue = false
+                                        }.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        PonifyCover(mt?.artworkUrl, 40.dp, 10.dp)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                mt?.title?.ifBlank { tid } ?: tid,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isCurrentItem) FontWeight.Bold else FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            mt?.artists?.takeIf { it.isNotEmpty() }?.let { arts ->
+                                                Text(arts.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        mt?.durationMs?.takeIf { it > 0L }?.let { dur ->
+                                            Text(formatPonifyDuration(dur), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (state.queue.isEmpty()) {
                         Text(stringResource(Res.string.ponify_queue_empty), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     } else {
                         LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1002,7 +1172,7 @@ internal fun PonifyNowPlayingScreen(
                                         10.dp,
                                     )
                                     Column(Modifier.weight(1f)) {
-                                        Text(t.name, style = MaterialTheme.typography.bodyMedium, fontWeight = if (t.id == track.id) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(t.name, style = MaterialTheme.typography.bodyMedium, fontWeight = if (t.id == displayTrack.id) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(t.artists.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Text(formatPonifyDuration(t.durationMs.toLong()), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant)
@@ -1017,11 +1187,14 @@ internal fun PonifyNowPlayingScreen(
     PlatformBackHandler(enabled = showLyrics) { showLyrics = false }
     PonifyLyricsOverlay(
         visible = showLyrics,
-        track = track,
+        track = displayTrack,
         state = state,
         player = player,
         manifestTracks = manifestTracks,
         onDismiss = { showLyrics = false },
+        remoteSession = remote,
+        remoteTrackId = remote?.state?.trackId ?: remoteManifest?.id,
+        onSeekOverride = if (isRemote) { pos -> scope.launch { bridge.sendRemoteSeek(pos) } } else null,
     )
     if (showConnect) {
         PonifyConnectSheet(

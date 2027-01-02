@@ -64,17 +64,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.awt.Desktop
 import java.io.File
 import java.net.URI
@@ -133,6 +143,9 @@ class DesktopPonifyBridge(
     private val _remotePlaybackState = MutableStateFlow<PonifyConnectPlaybackState?>(null)
     override val remotePlaybackState: StateFlow<PonifyConnectPlaybackState?> get() = _remotePlaybackState
 
+    private val _remoteSession = MutableStateFlow<PonifyRemoteSession?>(null)
+    override val remoteSession: StateFlow<PonifyRemoteSession?> get() = _remoteSession
+
     private val _missingTrackPrompt = MutableStateFlow<PonifyMissingTrackPrompt?>(null)
     override val missingTrackPrompt: StateFlow<PonifyMissingTrackPrompt?> get() = _missingTrackPrompt
 
@@ -155,8 +168,19 @@ class DesktopPonifyBridge(
     @Volatile
     private var activePlayerController: PlayerController? = null
     private val statsEventSeq = AtomicLong(0L)
+    private val connectStateSeq = AtomicLong(0L)
+    @Volatile
+    private var suppressPushUntilElapsedMs: Long = 0L
+    private val pushNowSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val volumeThrottleLock = Any()
+    private var volumeThrottleJob: Job? = null
+    @Volatile
+    private var pendingVolumeTarget: String? = null
+    @Volatile
+    private var pendingVolumeLevel: Float = 1f
     private var connectStreamJob: Job? = null
     private var connectStatePushJob: Job? = null
+    private var connectHeartbeatJob: Job? = null
     private var activeSessionKey: String? = null
     private val connectLock = Any()
 
@@ -235,11 +259,14 @@ class DesktopPonifyBridge(
         durationMs = durationMs,
         isPlaying = isPlaying,
         volume = volume,
+        canVolume = canVolume,
         shuffle = shuffle,
         repeatMode = repeatMode,
         queueTrackIds = queueTrackIds.orEmpty(),
         queueIndex = queueIndex,
         updatedAt = updatedAt,
+        timestampMs = timestampMs,
+        stateSeq = stateSeq,
     )
 
     private fun sha256Prefix(value: String): String {
@@ -247,7 +274,7 @@ class DesktopPonifyBridge(
         return digest.take(6).joinToString("") { b -> (b.toInt() and 0xff).toString(16).padStart(2, '0') }
     }
 
-    private fun currentLocalDeviceId(): String =
+    override fun currentLocalDeviceId(): String =
         loadedConfig()?.deviceId?.trim()?.takeIf { it.isNotEmpty() }
             ?: runCatching { SpotikConfigLoader.readFile(configPath)?.deviceId?.trim() }.getOrNull()
                 ?.takeIf { it.isNotEmpty() }
@@ -263,6 +290,10 @@ class DesktopPonifyBridge(
         lastSeenAt = lastSeenAt,
         playbackState = playbackState?.toUi(),
     )
+
+    private fun triggerPushStateNow() {
+        pushNowSignal.tryEmit(Unit)
+    }
 
     private fun makeConnectController(): PonifyConnectController = PonifyConnectController(
         localDeviceName = { PonifyDeviceIdentity.defaultDeviceName() },
@@ -283,6 +314,8 @@ class DesktopPonifyBridge(
             }
         },
         onMissingPrompt = { prompt -> _missingTrackPrompt.value = prompt },
+        onDownloadTrack = { trackId -> downloadScope.launch { downloadTrack(trackId) } },
+        onStateMutated = { triggerPushStateNow() },
     )
 
     private companion object {
@@ -590,6 +623,7 @@ class DesktopPonifyBridge(
         _connectDevices.value = emptyList()
         _activeConnectDeviceId.value = null
         _remotePlaybackState.value = null
+        _remoteSession.value = null
         _connectAuthError.value = null
         runCatching { Files.deleteIfExists(tokenPath) }
         if (Files.isRegularFile(dbPath)) {
@@ -1188,6 +1222,56 @@ class DesktopPonifyBridge(
 
     // --- Ponify Connect ---
 
+    private fun isPreemptOrTransferPause(command: PonifyConnectCommandPayload): Boolean {
+        if (!command.type.equals("pause", ignoreCase = true)) return false
+        val raw = command.payloadJson?.takeIf { it.isNotBlank() } ?: return false
+        val obj = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return false
+        val reason = runCatching { obj["reason"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase() }.getOrNull()
+        return reason == "preempted" || reason == "transferred"
+    }
+
+    private suspend fun pushCurrentPlaybackState(
+        connectClient: PonifyConnectClient,
+        url: String,
+        token: String,
+        playerController: PlayerController,
+        tracker: PonifyStatePushTracker,
+    ) {
+        val nowElapsed = ponifyMonotonicNowMs()
+        val st = playerController.state.value
+        val track = st.currentTrack ?: return
+        if (nowElapsed < suppressPushUntilElapsedMs && st.isPlaying) {
+            return
+        }
+        val manifestSnapshot = lastLoadedTracks
+        val resolvedTrackId = PonifyConnectController.resolveManifestTrackId(track, manifestSnapshot)
+        val artworkUrl = manifestSnapshot.firstOrNull { it.id == resolvedTrackId }?.artworkUrl
+        val queueIds = st.queue.mapNotNull { PonifyConnectController.resolveManifestTrackId(it, manifestSnapshot) }
+        val qIdx = if (resolvedTrackId != null) {
+            queueIds.indexOfFirst { it == resolvedTrackId }.coerceAtLeast(0)
+        } else 0
+        val payload = ConnectPlaybackState(
+            trackId = resolvedTrackId,
+            title = track.name,
+            artists = track.artists.map { it.name },
+            album = track.album?.name,
+            artworkUrl = artworkUrl,
+            positionMs = st.positionMs.coerceAtLeast(0L),
+            durationMs = st.durationMs.takeIf { it > 0L },
+            isPlaying = st.isPlaying,
+            volume = st.volume.coerceIn(0f, 1f).toDouble(),
+            canVolume = playerController.canControlVolume,
+            shuffle = st.isShuffle,
+            repeatMode = st.repeatMode.wire(),
+            queueTrackIds = queueIds,
+            queueIndex = qIdx,
+            timestampMs = System.currentTimeMillis(),
+            stateSeq = connectStateSeq.incrementAndGet(),
+        )
+        tracker.record(resolvedTrackId, st, queueIds.hashCode(), nowElapsed)
+        runCatching { connectClient.pushState(url, token, payload) }
+    }
+
     override fun startConnectSession(playerController: PlayerController) {
         synchronized(connectLock) {
             activePlayerController = playerController
@@ -1198,6 +1282,7 @@ class DesktopPonifyBridge(
             if (connectStreamJob?.isActive == true && activeSessionKey == newKey) return
             connectStreamJob?.cancel()
             connectStatePushJob?.cancel()
+            connectHeartbeatJob?.cancel()
             _connectAuthError.value = null
             activeSessionKey = newKey
             val controller = makeConnectController()
@@ -1207,22 +1292,60 @@ class DesktopPonifyBridge(
                 try {
                     runCatching {
                         val initial = connectClient.fetchDevices(url, token).map { it.toUi(localDeviceId) }
+                        if (synchronized(connectLock) { activeSessionKey != newKey }) return@runCatching
+                        val activeId = initial.firstOrNull { it.isActive }?.deviceId
                         _connectDevices.value = initial
-                        _activeConnectDeviceId.value = initial.firstOrNull { it.isActive }?.deviceId
+                        _activeConnectDeviceId.value = activeId
+                        _remoteSession.value = reduceRemoteSessionFromDevices(
+                            current = _remoteSession.value,
+                            devices = initial,
+                            activeDeviceId = activeId,
+                            localDeviceId = localDeviceId,
+                            activeEpoch = 0L,
+                            nowElapsedMs = ponifyMonotonicNowMs(),
+                        )
                     }
                     connectClient.streamEvents(url, token).collect { event ->
+                        if (synchronized(connectLock) { activeSessionKey != newKey }) return@collect
                         when (event) {
                             is ConnectEvent.DevicesUpdated -> {
                                 val uiList = event.devices.map { it.toUi(localDeviceId) }
+                                val activeId = event.activeDeviceId?.takeIf { it.isNotBlank() }
+                                    ?: uiList.firstOrNull { it.isActive }?.deviceId
                                 _connectDevices.value = uiList
-                                _activeConnectDeviceId.value = uiList.firstOrNull { it.isActive }?.deviceId
+                                _activeConnectDeviceId.value = activeId
+                                _remoteSession.value = reduceRemoteSessionFromDevices(
+                                    current = _remoteSession.value,
+                                    devices = uiList,
+                                    activeDeviceId = activeId,
+                                    localDeviceId = localDeviceId,
+                                    activeEpoch = event.activeEpoch,
+                                    nowElapsedMs = ponifyMonotonicNowMs(),
+                                )
                             }
                             is ConnectEvent.StateUpdated -> {
-                                if (event.isActive) _activeConnectDeviceId.value = event.deviceId
-                                _remotePlaybackState.value = event.state.toUi()
+                                val uiState = event.state.toUi()
+                                if (event.isActive) {
+                                    _activeConnectDeviceId.value = event.deviceId
+                                } else if (!event.activeDeviceId.isNullOrBlank()) {
+                                    _activeConnectDeviceId.value = event.activeDeviceId
+                                }
+                                _remotePlaybackState.value = uiState
+                                _remoteSession.value = reduceRemoteSessionFromState(
+                                    current = _remoteSession.value,
+                                    devices = _connectDevices.value,
+                                    eventDeviceId = event.deviceId,
+                                    eventIsActive = event.isActive,
+                                    eventActiveDeviceId = event.activeDeviceId,
+                                    state = uiState,
+                                    localDeviceId = localDeviceId,
+                                    activeEpoch = event.activeEpoch,
+                                    nowElapsedMs = ponifyMonotonicNowMs(),
+                                )
                             }
                             is ConnectEvent.TransferReceived -> {
                                 val t = event.transfer
+                                _remoteSession.value = null
                                 controller.handleTransfer(
                                     PonifyConnectTransferPayload(
                                         trackId = t.trackId,
@@ -1238,14 +1361,15 @@ class DesktopPonifyBridge(
                             }
                             is ConnectEvent.CommandReceived -> {
                                 val c = event.command
-                                controller.handleCommand(
-                                    PonifyConnectCommandPayload(
-                                        type = c.type,
-                                        fromDeviceId = c.fromDeviceId,
-                                        payloadJson = c.payload?.toString(),
-                                    ),
-                                    playerController,
+                                val cmdPayload = PonifyConnectCommandPayload(
+                                    type = c.type,
+                                    fromDeviceId = c.fromDeviceId,
+                                    payloadJson = c.payload?.toString(),
                                 )
+                                if (isPreemptOrTransferPause(cmdPayload)) {
+                                    suppressPushUntilElapsedMs = ponifyMonotonicNowMs() + 2_000L
+                                }
+                                controller.handleCommand(cmdPayload, playerController)
                             }
                             is ConnectEvent.TrackMissing -> {
                                 val devName = _connectDevices.value.firstOrNull { it.deviceId == event.fromDeviceId }?.deviceName
@@ -1264,11 +1388,14 @@ class DesktopPonifyBridge(
                                         if (activeSessionKey != newKey) return@synchronized
                                         connectStatePushJob?.cancel()
                                         connectStatePushJob = null
+                                        connectHeartbeatJob?.cancel()
+                                        connectHeartbeatJob = null
                                         activeSessionKey = null
                                         _connectAuthError.value = event.reason ?: "unauthorized"
                                         _connectDevices.value = emptyList()
                                         _activeConnectDeviceId.value = null
                                         _remotePlaybackState.value = null
+                                        _remoteSession.value = null
                                     }
                                 }
                             }
@@ -1278,51 +1405,116 @@ class DesktopPonifyBridge(
                     runCatching { client.close() }
                 }
             }
+            val tracker = PonifyStatePushTracker()
+            val pushMutex = Mutex()
+            val pushClient = newSpotikHttpClient()
+            val pushConnectClient = PonifyConnectClient(pushClient, allowInsecureHttp = allowInsecureFor(url))
             connectStatePushJob = downloadScope.launch {
-                val client = newSpotikHttpClient()
-                val connectClient = PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
                 try {
-                    while (true) {
-                        delay(5_000L)
-                        val st = playerController.state.value
-                        val track = st.currentTrack ?: continue
-                        val manifestSnapshot = lastLoadedTracks
-                        val resolvedTrackId = PonifyConnectController.resolveManifestTrackId(track, manifestSnapshot)
-                        val artworkUrl = manifestSnapshot.firstOrNull { it.id == resolvedTrackId }?.artworkUrl
-                        val queueIds = st.queue.mapNotNull { PonifyConnectController.resolveManifestTrackId(it, manifestSnapshot) }
-                        val qIdx = if (resolvedTrackId != null) {
-                            queueIds.indexOfFirst { it == resolvedTrackId }.coerceAtLeast(0)
-                        } else 0
-                        val payload = ConnectPlaybackState(
-                            trackId = resolvedTrackId,
-                            title = track.name,
-                            artists = track.artists.map { it.name },
-                            album = track.album?.name,
-                            artworkUrl = artworkUrl,
-                            positionMs = st.positionMs.coerceAtLeast(0L),
-                            durationMs = st.durationMs.takeIf { it > 0L },
-                            isPlaying = st.isPlaying,
-                            shuffle = st.isShuffle,
-                            repeatMode = st.repeatMode.wire(),
-                            queueTrackIds = queueIds,
-                            queueIndex = qIdx,
-                        )
-                        runCatching { connectClient.pushState(url, token, payload) }
+                    var debounceJob: Job? = null
+                    val immediateJob = launch {
+                        pushNowSignal.collect {
+                            debounceJob?.cancel()
+                            pushMutex.withLock {
+                                if (synchronized(connectLock) { activeSessionKey != newKey }) return@withLock
+                                pushCurrentPlaybackState(pushConnectClient, url, token, playerController, tracker)
+                            }
+                        }
+                    }
+                    try {
+                        playerController.state.collect { st ->
+                            val track = st.currentTrack ?: return@collect
+                            val manifestSnapshot = lastLoadedTracks
+                            val resolvedTrackId = PonifyConnectController.resolveManifestTrackId(track, manifestSnapshot)
+                            val queueSig = st.queue.mapNotNull {
+                                PonifyConnectController.resolveManifestTrackId(it, manifestSnapshot)
+                            }.hashCode()
+                            val now = ponifyMonotonicNowMs()
+                            val shouldSchedule = pushMutex.withLock {
+                                tracker.shouldPush(resolvedTrackId, st, queueSig, now)
+                            }
+                            if (shouldSchedule) {
+                                if (now < suppressPushUntilElapsedMs && st.isPlaying) return@collect
+                                if (_remoteSession.value != null && !st.isPlaying) return@collect
+                                debounceJob?.cancel()
+                                debounceJob = launch {
+                                    delay(120L)
+                                    pushMutex.withLock {
+                                        if (synchronized(connectLock) { activeSessionKey != newKey }) return@withLock
+                                        pushCurrentPlaybackState(pushConnectClient, url, token, playerController, tracker)
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        debounceJob?.cancel()
+                        immediateJob.cancel()
                     }
                 } finally {
-                    runCatching { client.close() }
+                    runCatching { pushClient.close() }
+                }
+            }
+            connectHeartbeatJob = downloadScope.launch {
+                val hbClient = newSpotikHttpClient()
+                val hbConnectClient = PonifyConnectClient(hbClient, allowInsecureHttp = allowInsecureFor(url))
+                try {
+                    while (isActive) {
+                        playerController.state.first { it.isPlaying }
+                        delay(15_000L)
+                        pushMutex.withLock {
+                            if (synchronized(connectLock) { activeSessionKey != newKey }) return@withLock
+                            val st = playerController.state.value
+                            if (st.isPlaying && st.currentTrack != null && ponifyMonotonicNowMs() >= suppressPushUntilElapsedMs) {
+                                pushCurrentPlaybackState(hbConnectClient, url, token, playerController, tracker)
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { hbClient.close() }
                 }
             }
         }
     }
 
     override fun stopConnectSession() {
+        val oldStreamJob: Job?
+        val oldPushJob: Job?
+        val oldHbJob: Job?
+        val url: String?
+        val token: String?
         synchronized(connectLock) {
-            connectStreamJob?.cancel()
+            oldStreamJob = connectStreamJob
+            oldPushJob = connectStatePushJob
+            oldHbJob = connectHeartbeatJob
             connectStreamJob = null
-            connectStatePushJob?.cancel()
             connectStatePushJob = null
+            connectHeartbeatJob = null
             activeSessionKey = null
+            url = resolveServerUrl()
+            token = readTokenOrNull()
+        }
+        _remoteSession.value = null
+        oldPushJob?.cancel()
+        oldHbJob?.cancel()
+        synchronized(volumeThrottleLock) {
+            volumeThrottleJob?.cancel()
+            volumeThrottleJob = null
+        }
+        if (oldStreamJob != null && url != null && token != null) {
+            downloadScope.launch {
+                val client = newSpotikHttpClient()
+                try {
+                    withTimeoutOrNull(1_500L) {
+                        PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                            .goOffline(url, token)
+                    }
+                } finally {
+                    runCatching { client.close() }
+                    oldStreamJob.cancel()
+                }
+            }
+        } else {
+            oldStreamJob?.cancel()
         }
     }
 
@@ -1336,9 +1528,52 @@ class DesktopPonifyBridge(
                 val list = PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
                     .fetchDevices(url, token)
                     .map { it.toUi(localDeviceId) }
+                val activeId = list.firstOrNull { it.isActive }?.deviceId
                 _connectDevices.value = list
-                _activeConnectDeviceId.value = list.firstOrNull { it.isActive }?.deviceId
+                _activeConnectDeviceId.value = activeId
+                _remoteSession.value = reduceRemoteSessionFromDevices(
+                    current = _remoteSession.value,
+                    devices = list,
+                    activeDeviceId = activeId,
+                    localDeviceId = localDeviceId,
+                    activeEpoch = 0L,
+                    nowElapsedMs = ponifyMonotonicNowMs(),
+                )
                 list
+            } finally {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    override suspend fun transferToHere(): Result<Unit> = withContext(Dispatchers.IO) {
+        val remote = _remoteSession.value
+            ?: return@withContext transferPlaybackTo(currentLocalDeviceId())
+        val url = resolveServerUrl()
+            ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
+        val token = readTokenOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
+        val localId = currentLocalDeviceId()
+        val interpolatedPosMs = computeInterpolatedRemotePositionMs(remote, ponifyMonotonicNowMs())
+        val queueIds = remote.state.queueTrackIds.takeIf { it.isNotEmpty() }
+        val req = ConnectTransferRequest(
+            targetDeviceId = localId,
+            sourceDeviceId = remote.targetDeviceId,
+            trackId = remote.state.trackId.orEmpty(),
+            positionMs = interpolatedPosMs,
+            isPlaying = remote.state.isPlaying,
+            queueTrackIds = queueIds,
+            queueIndex = (remote.state.queueIndex ?: 0).coerceAtLeast(0),
+            shuffle = remote.state.shuffle == true,
+            repeatMode = remote.state.repeatMode,
+        )
+        runCatching {
+            val client = newSpotikHttpClient()
+            try {
+                PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
+                    .transferPlayback(url, token, req)
+                _remoteSession.value = null
+                Unit
             } finally {
                 runCatching { client.close() }
             }
@@ -1348,7 +1583,13 @@ class DesktopPonifyBridge(
     override suspend fun transferPlaybackTo(targetDeviceId: String): Result<Unit> = withContext(Dispatchers.IO) {
         val url = resolveServerUrl() ?: return@withContext Result.failure(IllegalStateException("server URL is not configured"))
         val token = readTokenOrNull() ?: return@withContext Result.failure(IllegalStateException("token is not saved"))
-        val st = activePlayerController?.state?.value
+        val localId = currentLocalDeviceId()
+        val player = activePlayerController
+        val st = player?.state?.value
+        if (targetDeviceId != localId && player != null && st?.isPlaying == true) {
+            suppressPushUntilElapsedMs = ponifyMonotonicNowMs() + 2_000L
+            player.pause(immediate = true)
+        }
         val track = st?.currentTrack
         val manifestSnapshot = lastLoadedTracks
         val queueIds = st?.queue?.mapNotNull { PonifyConnectController.resolveManifestTrackId(it, manifestSnapshot) }.orEmpty()
@@ -1371,12 +1612,95 @@ class DesktopPonifyBridge(
                             queueIndex = queueIdx,
                             shuffle = st?.isShuffle ?: false,
                             repeatMode = st?.repeatMode?.wire(),
+                            sourceDeviceId = if (targetDeviceId == localId) _remoteSession.value?.targetDeviceId else localId,
                         ),
                     )
+                if (targetDeviceId == localId) {
+                    _remoteSession.value = null
+                }
                 Unit
             } finally {
                 runCatching { client.close() }
             }
+        }
+    }
+
+    override suspend fun sendRemoteSeek(positionMs: Long): Result<Unit> {
+        val current = _remoteSession.value
+            ?: return Result.failure(IllegalStateException("no active remote session"))
+        val safePos = positionMs.coerceAtLeast(0L)
+        _remoteSession.value = current.withOptimisticSeek(safePos, ponifyMonotonicNowMs())
+        val payload = buildJsonObject { put("position_ms", safePos) }.toString()
+        return sendRemoteCommand(current.targetDeviceId, "seek", payload)
+    }
+
+    override suspend fun sendRemoteVolume(volume: Float): Result<Unit> {
+        val current = _remoteSession.value
+            ?: return Result.failure(IllegalStateException("no active remote session"))
+        val clamped = volume.coerceIn(0f, 1f)
+        _remoteSession.value = current.withOptimisticVolume(clamped)
+        synchronized(volumeThrottleLock) {
+            pendingVolumeTarget = current.targetDeviceId
+            pendingVolumeLevel = clamped
+            if (volumeThrottleJob?.isActive == true) {
+                return Result.success(Unit)
+            }
+            volumeThrottleJob = downloadScope.launch {
+                while (true) {
+                    val target: String
+                    val level: Float
+                    synchronized(volumeThrottleLock) {
+                        target = pendingVolumeTarget ?: run {
+                            volumeThrottleJob = null
+                            return@launch
+                        }
+                        level = pendingVolumeLevel
+                        pendingVolumeTarget = null
+                    }
+                    val payload = buildJsonObject { put("level", level.toDouble()) }.toString()
+                    sendRemoteCommand(target, "volume", payload)
+                    delay(120L)
+                    synchronized(volumeThrottleLock) {
+                        if (pendingVolumeTarget == null) {
+                            volumeThrottleJob = null
+                            return@launch
+                        }
+                    }
+                }
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override fun playTrackSmart(
+        tracks: List<PonifyTrackInfo>,
+        startIndex: Int,
+        manifestTracks: List<PonifyTrackInfo>,
+        player: PlayerController,
+    ) {
+        if (tracks.isEmpty()) return
+        val idx = startIndex.coerceIn(0, tracks.lastIndex)
+        val remote = _remoteSession.value
+        if (remote != null) {
+            val target = tracks[idx]
+            val payload = buildPlayTrackCommandPayload(
+                trackId = target.id,
+                queueTrackIds = tracks.map { it.id },
+                queueIndex = idx,
+            )
+            downloadScope.launch {
+                sendRemoteCommand(remote.targetDeviceId, "play_track", payload)
+            }
+            return
+        }
+        val locals = resolveAllLocalTracks()
+        val playable = tracks.mapNotNull { mt ->
+            ponifyPlayableTrack(mt, locals) ?: ponifyTrackToFullTrack(mt)
+        }
+        val targetFull = ponifyPlayableTrack(tracks[idx], locals) ?: ponifyTrackToFullTrack(tracks[idx])
+        val startPlayable = targetFull?.let { tf -> playable.indexOfFirst { it.id == tf.id } }?.coerceAtLeast(0) ?: 0
+        if (playable.isNotEmpty()) {
+            player.loadPlaylist(playable, startPlayable)
         }
     }
 
