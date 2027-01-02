@@ -30,7 +30,12 @@ import com.varuna.rustify.ui.resources.ponify_close
 import com.varuna.rustify.ui.resources.ponify_collapse
 import com.varuna.rustify.ui.resources.ponify_colors_theme
 import com.varuna.rustify.ui.resources.ponify_complete
+import com.varuna.rustify.ui.resources.ponify_connect_account_not_signed_in
+import com.varuna.rustify.ui.resources.ponify_connect_account_title
+import com.varuna.rustify.ui.resources.ponify_connect_id_fmt
+import com.varuna.rustify.ui.resources.ponify_connect_open_devices
 import com.varuna.rustify.ui.resources.ponify_connect_ponify
+import com.varuna.rustify.ui.resources.ponify_connect_role_fmt
 import com.varuna.rustify.ui.resources.ponify_connect_server_token
 import com.varuna.rustify.ui.resources.ponify_connected
 import com.varuna.rustify.ui.resources.ponify_cursor
@@ -274,6 +279,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -285,6 +291,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -383,16 +390,13 @@ internal fun PonifySyncScreen(
     onAlbums: () -> Unit,
     onReload: () -> Unit,
     onDownloadMissing: () -> Unit,
+    onOpenConnect: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val isAndroid = platform.kind == com.varuna.rustify.ui.AppPlatform.Kind.ANDROID
-    val defaultDeviceId = remember(platform.kind) {
-        when (platform.kind) {
-            com.varuna.rustify.ui.AppPlatform.Kind.ANDROID -> "ponify-android"
-            com.varuna.rustify.ui.AppPlatform.Kind.DESKTOP -> "linux-desktop"
-            com.varuna.rustify.ui.AppPlatform.Kind.IOS -> "ponify-ios"
-            com.varuna.rustify.ui.AppPlatform.Kind.WEB -> "ponify-web"
-        }
+    val prefs = platform.prefs()
+    val defaultDeviceId = remember(prefs) {
+        PonifyDeviceIdentity.defaultDeviceId(prefs)
     }
     var server by remember(status.serverUrl) { mutableStateOf(status.serverUrl.ifBlank { "https://player.r4r1ty.fun" }) }
     var deviceId by remember(status.deviceId, defaultDeviceId) { mutableStateOf(status.deviceId.ifBlank { defaultDeviceId }) }
@@ -401,7 +405,10 @@ internal fun PonifySyncScreen(
     var busy by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
-    val prefs = platform.prefs()
+    var showLocalConnectSheet by remember { mutableStateOf(false) }
+    val openConnectSheet: () -> Unit = {
+        if (onOpenConnect != null) onOpenConnect() else showLocalConnectSheet = true
+    }
     val provideTokenText = stringResource(Res.string.ponify_provide_token)
     val tokenClearedText = stringResource(Res.string.ponify_token_cleared)
     var autoSync by remember { mutableStateOf(prefs.getBoolean("ponify_auto_sync", false)) }
@@ -560,6 +567,14 @@ internal fun PonifySyncScreen(
                             }
                         }
                     }
+                }
+
+                item {
+                    PonifyAccountCard(
+                        status = status,
+                        onOpenConnect = openConnectSheet,
+                        modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth(),
+                    )
                 }
 
                 if (isWide) {
@@ -865,6 +880,92 @@ internal fun PonifySyncScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+    if (showLocalConnectSheet) {
+        PonifyConnectSheet(
+            bridge = bridge,
+            onDismiss = { showLocalConnectSheet = false },
+            status = status,
+        )
+    }
+}
+
+@Composable
+private fun PonifyAccountCard(
+    status: PonifySyncStatus,
+    onOpenConnect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shortId = status.accountUserId.trim().let { if (it.length > 16) it.take(16) else it }
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(colors.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = colors.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = status.accountDisplayName.ifBlank {
+                        if (status.hasToken) stringResource(Res.string.ponify_connect_account_title)
+                        else stringResource(Res.string.ponify_connect_account_not_signed_in)
+                    },
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (shortId.isNotBlank()) {
+                    Text(
+                        text = stringResource(Res.string.ponify_connect_id_fmt, shortId),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (status.accountRole.isNotBlank()) {
+                    Text(
+                        text = stringResource(Res.string.ponify_connect_role_fmt, status.accountRole),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onOpenConnect,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.Rounded.Devices, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(Res.string.ponify_connect_open_devices),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

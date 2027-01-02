@@ -455,6 +455,7 @@ fun PonifyPlayShuffleButtons(
     onShuffle: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    height: Dp = 56.dp,
 ) {
     val leadingShapes = ButtonGroupDefaults.connectedLeadingButtonShapes()
     val trailingShapes = ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -471,7 +472,7 @@ fun PonifyPlayShuffleButtons(
             Button(
                 onClick = onPlay,
                 enabled = enabled,
-                modifier = Modifier.weight(0.92f).height(56.dp),
+                modifier = Modifier.weight(0.92f).height(height),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                 shapes = ButtonDefaults.shapes(
                     shape = leadingShapes.shape,
@@ -492,7 +493,7 @@ fun PonifyPlayShuffleButtons(
             FilledTonalButton(
                 onClick = onShuffle,
                 enabled = enabled,
-                modifier = Modifier.weight(1.08f).height(56.dp),
+                modifier = Modifier.weight(1.08f).height(height),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                 shapes = ButtonDefaults.shapes(
                     shape = trailingShapes.shape,
@@ -634,6 +635,7 @@ fun PonifyMiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     fallbackCoverUrl: String? = null,
+    connectButton: (@Composable () -> Unit)? = null,
 ) {
     val state = playerStateHolder.value
     val track = state.currentTrack ?: return
@@ -698,6 +700,7 @@ fun PonifyMiniPlayer(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                connectButton?.invoke()
                 IconButton(onClick = { player.skipToPrevious() }, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(24.dp))
                 }

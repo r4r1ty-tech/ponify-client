@@ -383,6 +383,8 @@ internal sealed interface PonifyRoute {
     data object Albums : PonifyRoute
     data class AlbumDetail(val key: String) : PonifyRoute
     data class LocalAlbumDetail(val key: String) : PonifyRoute
+    data class PlaylistDetail(val playlistId: String) : PonifyRoute
+    data object ImportPlaylist : PonifyRoute
     data object Sync : PonifyRoute
     data object Settings : PonifyRoute
     data object Appearance : PonifyRoute
@@ -725,6 +727,8 @@ internal fun PonifyNowPlayingScreen(
     onBack: () -> Unit,
     bridge: PonifyBridge = EmptyPonifyBridge,
     compactModal: Boolean = false,
+    status: PonifySyncStatus = PonifySyncStatus(),
+    onOpenSync: (() -> Unit)? = null,
 ) {
     val state = playerStateHolder.value
     val track = state.currentTrack
@@ -1021,6 +1025,8 @@ internal fun PonifyNowPlayingScreen(
         PonifyConnectSheet(
             bridge = bridge,
             onDismiss = { showConnect = false },
+            status = status,
+            onOpenSync = onOpenSync,
         )
     }
     }

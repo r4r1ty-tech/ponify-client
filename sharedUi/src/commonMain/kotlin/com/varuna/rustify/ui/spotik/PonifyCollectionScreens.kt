@@ -187,6 +187,8 @@ import com.varuna.rustify.ui.resources.ponify_preset_graphite
 import com.varuna.rustify.ui.resources.ponify_pending_ops
 import com.varuna.rustify.ui.resources.ponify_wanted
 import com.varuna.rustify.ui.resources.ponify_quality_ask
+import com.varuna.rustify.ui.resources.ponify_create
+import com.varuna.rustify.ui.resources.ponify_import_action
 import com.varuna.rustify.ui.resources.ponify_quality_available_sources
 import com.varuna.rustify.ui.resources.ponify_quality_best
 import com.varuna.rustify.ui.resources.ponify_quality_best_desc
@@ -258,6 +260,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.window.Dialog
 import com.varuna.rustify.ui.screens.SettingsScreen
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
@@ -298,6 +302,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -593,6 +598,9 @@ internal fun PonifyLibraryScreen(
     currentTrackId: String?,
     onOpenLocalAlbum: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPlaylist: (String) -> Unit = {},
+    onImportPlaylist: () -> Unit = {},
+    onCreatePlaylist: () -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(PonifyFilter.TRACKS) }
     var query by remember { mutableStateOf("") }
@@ -611,7 +619,10 @@ internal fun PonifyLibraryScreen(
         filtered.flatMap { t -> t.artists.ifEmpty { listOf(com.varuna.rustify.bridge.SimpleArtist(name = unknownArtist)) }.map { it.name to t } }
             .groupBy({ it.first }, { it.second }).toList().sortedBy { it.first.lowercase() }
     }
-    val playlists = spotifyRepo.localPlaylists.toList()
+    val localPlaylists = spotifyRepo.localPlaylists.toList()
+    val mergedPlaylists = remember(status, localPlaylists, localTracks) {
+        mergePonifyPlaylists(status, localPlaylists, localTracks)
+    }
     val favorites = spotifyRepo.localFavoriteTracks()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
@@ -718,22 +729,74 @@ internal fun PonifyLibraryScreen(
                     }
                 }
             }
-            PonifyFilter.PLAYLISTS -> if (playlists.isEmpty()) {
-                PonifyEmptyState(Icons.Rounded.LibraryMusic, stringResource(Res.string.ponify_no_playlists_title), stringResource(Res.string.ponify_no_playlists_body), Modifier.fillMaxSize())
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    itemsIndexed(playlists, key = { _, it -> it.id }) { index, pl ->
-                        val tracks = remember(pl.id, localTracks.size) { spotifyRepo.localPlaylistTracks(pl.id) }
-                        Surface(shape = ponifyGroupedRowShape(index, playlists.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { if (tracks.isNotEmpty()) player.loadPlaylist(tracks, 0) }) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(pl.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text(pluralStringResource(Res.plurals.ponify_tracks_plural, pl.trackIds.size, pl.trackIds.size), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            PonifyFilter.PLAYLISTS -> {
+                val filteredPlaylists = remember(mergedPlaylists, q) {
+                    if (q.isBlank()) mergedPlaylists
+                    else mergedPlaylists.filter { it.name.lowercase().contains(q) }
+                }
+                val leadingShapes = ButtonGroupDefaults.connectedLeadingButtonShapes()
+                val trailingShapes = ButtonGroupDefaults.connectedTrailingButtonShapes()
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                    ) {
+                        Button(
+                            onClick = onImportPlaylist,
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shapes = ButtonDefaults.shapes(
+                                shape = leadingShapes.shape,
+                                pressedShape = leadingShapes.pressedShape,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.CloudDownload, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(Res.string.ponify_import_action),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onCreatePlaylist,
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shapes = ButtonDefaults.shapes(
+                                shape = trailingShapes.shape,
+                                pressedShape = trailingShapes.pressedShape,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(Res.string.ponify_create),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (filteredPlaylists.isEmpty()) {
+                        PonifyEmptyState(
+                            Icons.Rounded.QueueMusic,
+                            stringResource(Res.string.ponify_no_playlists_title),
+                            stringResource(Res.string.ponify_no_playlists_body),
+                            Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            itemsIndexed(filteredPlaylists, key = { _, it -> it.id }) { index, pl ->
+                                PonifyPlaylistRow(
+                                    playlist = pl,
+                                    shape = ponifyGroupedRowShape(index, filteredPlaylists.size),
+                                    onClick = { onOpenPlaylist(pl.id) },
+                                )
                             }
                         }
                     }
@@ -1316,7 +1379,7 @@ private val PONIFY_ACTIVE_DOWNLOAD_PHASES_NO_QUEUED = setOf(
     PonifyDownloadItemPhase.IMPORTING,
 )
 
-private fun activeDownloadPhases(running: Boolean): Set<PonifyDownloadItemPhase> =
+internal fun activeDownloadPhases(running: Boolean): Set<PonifyDownloadItemPhase> =
     if (running) PONIFY_ACTIVE_DOWNLOAD_PHASES else PONIFY_ACTIVE_DOWNLOAD_PHASES_NO_QUEUED
 
 @OptIn(ExperimentalLayoutApi::class)

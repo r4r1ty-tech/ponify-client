@@ -24,7 +24,9 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -35,13 +37,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,12 +57,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.varuna.rustify.ui.resources.Res
 import com.varuna.rustify.ui.resources.ponify_close
+import com.varuna.rustify.ui.resources.ponify_connect_account_not_signed_in
+import com.varuna.rustify.ui.resources.ponify_connect_account_title
 import com.varuna.rustify.ui.resources.ponify_connect_active
+import com.varuna.rustify.ui.resources.ponify_connect_auth_error_action
 import com.varuna.rustify.ui.resources.ponify_connect_brand
+import com.varuna.rustify.ui.resources.ponify_connect_id_fmt
 import com.varuna.rustify.ui.resources.ponify_connect_missing_body
 import com.varuna.rustify.ui.resources.ponify_connect_missing_download
 import com.varuna.rustify.ui.resources.ponify_connect_missing_later
@@ -81,6 +91,98 @@ import org.jetbrains.compose.resources.stringResource
 private val ConnectOnlineColor = Color(0xFF2ECC71)
 private val ConnectSleepingColor = Color(0xFFF39C12)
 
+internal fun ponifyConnectDotColor(
+    devices: List<PonifyConnectDevice>,
+    activeId: String?,
+    outlineColor: Color,
+): Color {
+    val activeDevice = devices.firstOrNull { it.deviceId == activeId } ?: devices.firstOrNull { it.isActive }
+    val hasOnline = devices.any { it.status.equals("online", ignoreCase = true) }
+    val hasSleeping = devices.any { it.status.equals("sleeping", ignoreCase = true) }
+    return when {
+        activeDevice?.status.equals("online", ignoreCase = true) || hasOnline -> ConnectOnlineColor
+        activeDevice?.status.equals("sleeping", ignoreCase = true) || hasSleeping -> ConnectSleepingColor
+        else -> outlineColor
+    }
+}
+
+/** Non-clickable Connect device icon with online/sleeping/offline status dot (for clickable parent rows). */
+@Composable
+internal fun PonifyConnectIconGlyph(
+    bridge: PonifyBridge,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 36.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+) {
+    val devices by bridge.connectDevices.collectAsState()
+    val activeId by bridge.activeConnectDeviceId.collectAsState()
+    val colors = MaterialTheme.colorScheme
+    val dotColor = ponifyConnectDotColor(devices, activeId, colors.outline)
+    Box(modifier = modifier.size(buttonSize)) {
+        Box(
+            modifier = Modifier
+                .size(buttonSize)
+                .clip(CircleShape)
+                .background(containerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Devices,
+                contentDescription = null,
+                tint = colors.onSurface,
+                modifier = Modifier.size(if (buttonSize <= 36.dp) 18.dp else 20.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 5.dp, end = 5.dp)
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+    }
+}
+
+/** Compact tonal icon button for **Ponify Connect** with an online/sleeping/offline status dot. */
+@Composable
+internal fun PonifyConnectIconButton(
+    bridge: PonifyBridge,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 40.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+) {
+    val devices by bridge.connectDevices.collectAsState()
+    val activeId by bridge.activeConnectDeviceId.collectAsState()
+    val colors = MaterialTheme.colorScheme
+    val dotColor = ponifyConnectDotColor(devices, activeId, colors.outline)
+    Box(modifier = modifier.size(buttonSize)) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(buttonSize),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = containerColor,
+                contentColor = colors.onSurface,
+            ),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Devices,
+                contentDescription = stringResource(Res.string.ponify_connect_brand),
+                modifier = Modifier.size(if (buttonSize <= 36.dp) 18.dp else 20.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 5.dp, end = 5.dp)
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+    }
+}
+
 /** Compact player button displaying **Ponify Connect** and active device status indicator. */
 @Composable
 internal fun PonifyConnectButton(
@@ -91,12 +193,7 @@ internal fun PonifyConnectButton(
     val devices by bridge.connectDevices.collectAsState()
     val activeId by bridge.activeConnectDeviceId.collectAsState()
     val activeDevice = devices.firstOrNull { it.deviceId == activeId } ?: devices.firstOrNull { it.isActive }
-    val hasOnline = devices.any { it.status.equals("online", ignoreCase = true) }
-    val dotColor = when {
-        activeDevice?.status.equals("online", ignoreCase = true) || hasOnline -> ConnectOnlineColor
-        activeDevice?.status.equals("sleeping", ignoreCase = true) -> ConnectSleepingColor
-        else -> MaterialTheme.colorScheme.outline
-    }
+    val dotColor = ponifyConnectDotColor(devices, activeId, MaterialTheme.colorScheme.outline)
     FilledTonalButton(
         onClick = onClick,
         modifier = modifier.height(40.dp),
@@ -128,13 +225,20 @@ internal fun PonifyConnectButton(
 internal fun PonifyConnectSheet(
     bridge: PonifyBridge,
     onDismiss: () -> Unit,
+    status: PonifySyncStatus = PonifySyncStatus(),
+    onOpenSync: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val devices by bridge.connectDevices.collectAsState()
     val activeId by bridge.activeConnectDeviceId.collectAsState()
     val remoteState by bridge.remotePlaybackState.collectAsState()
     val pushStatus by bridge.unifiedPushStatus.collectAsState()
+    val connectAuthError by bridge.connectAuthError.collectAsState()
     val colors = MaterialTheme.colorScheme
+
+    LaunchedEffect(Unit) {
+        bridge.refreshConnectDevices()
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -165,6 +269,96 @@ internal fun PonifyConnectSheet(
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, stringResource(Res.string.ponify_close))
+                    }
+                }
+
+                if (status.accountDisplayName.isNotBlank() || status.accountUserId.isNotBlank() || status.configured) {
+                    val shortId = status.accountUserId.trim().let { if (it.length > 12) it.take(12) else it }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.secondaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Person,
+                                    contentDescription = null,
+                                    tint = colors.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = status.accountDisplayName.ifBlank {
+                                        if (status.hasToken) stringResource(Res.string.ponify_connect_account_title)
+                                        else stringResource(Res.string.ponify_connect_account_not_signed_in)
+                                    },
+                                    style = MaterialTheme.typography.titleSmallEmphasized,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (shortId.isNotBlank()) {
+                                    Text(
+                                        text = stringResource(Res.string.ponify_connect_id_fmt, shortId),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                connectAuthError?.takeIf { it.isNotBlank() }?.let { err ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.errorContainer,
+                        contentColor = colors.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.ErrorOutline, null, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (onOpenSync != null) {
+                                Button(
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenSync()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.error,
+                                        contentColor = colors.onError,
+                                    ),
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Text(stringResource(Res.string.ponify_connect_auth_error_action))
+                                }
+                            }
+                        }
                     }
                 }
 

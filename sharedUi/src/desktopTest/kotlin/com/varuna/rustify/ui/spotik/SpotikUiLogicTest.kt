@@ -426,6 +426,8 @@ class SpotikUiLogicTest {
         assertEquals(1, ponifyRouteIndex(PonifyRoute.Search))
         assertEquals(2, ponifyRouteIndex(PonifyRoute.Library))
         assertEquals(2, ponifyRouteIndex(PonifyRoute.LocalAlbumDetail("alb")))
+        assertEquals(2, ponifyRouteIndex(PonifyRoute.PlaylistDetail("pl1")))
+        assertEquals(2, ponifyRouteIndex(PonifyRoute.ImportPlaylist))
         assertEquals(3, ponifyRouteIndex(PonifyRoute.Liked))
         assertEquals(4, ponifyRouteIndex(PonifyRoute.Albums))
         assertEquals(4, ponifyRouteIndex(PonifyRoute.AlbumDetail("alb")))
@@ -638,6 +640,8 @@ class SpotikUiLogicTest {
         assertEquals(null, ponifyParentRoute(PonifyRoute.Home))
         assertEquals(PonifyRoute.Albums, ponifyParentRoute(PonifyRoute.AlbumDetail("album-key")))
         assertEquals(PonifyRoute.Library, ponifyParentRoute(PonifyRoute.LocalAlbumDetail("local-key")))
+        assertEquals(PonifyRoute.Library, ponifyParentRoute(PonifyRoute.PlaylistDetail("pl-1")))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.ImportPlaylist))
         assertEquals(PonifyRoute.LegacySettings("ADVANCED"), ponifyParentRoute(PonifyRoute.LogViewer))
         assertEquals(PonifyRoute.Settings, ponifyParentRoute(PonifyRoute.LegacySettings("SOUND")))
         assertEquals(PonifyRoute.Settings, ponifyParentRoute(PonifyRoute.Appearance))
@@ -648,6 +652,35 @@ class SpotikUiLogicTest {
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Sync))
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Settings))
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.NowPlaying))
+    }
+
+    @Test
+    fun mergePonifyPlaylistsDeduplicatesByNameAndKeepsUniqueLocal() {
+        val status = PonifySyncStatus(
+            playlists = listOf(
+                PonifyPlaylistInfo(
+                    id = "pl_1",
+                    name = "Favorites",
+                    sourceType = "spotify",
+                    trackIds = listOf("t1", "t2"),
+                    trackCount = 2,
+                    presentCount = 1,
+                ),
+            ),
+        )
+        val localPlaylists = listOf(
+            com.varuna.rustify.bridge.LocalPlaylist(id = "lp_dup", name = " favorites ", trackIds = listOf("x1")),
+            com.varuna.rustify.bridge.LocalPlaylist(id = "lp_uni", name = "Road Trip", trackIds = listOf("x2", "x3")),
+        )
+        val merged = mergePonifyPlaylists(status, localPlaylists, emptyList())
+        assertEquals(2, merged.size)
+        assertEquals("pl_1", merged[0].id)
+        assertEquals("spotify", merged[0].sourceType)
+        assertEquals(false, merged[0].isLocalOnly)
+        assertEquals("local:lp_uni", merged[1].id)
+        assertEquals("Road Trip", merged[1].name)
+        assertEquals("local", merged[1].sourceType)
+        assertEquals(true, merged[1].isLocalOnly)
     }
 
     @Test

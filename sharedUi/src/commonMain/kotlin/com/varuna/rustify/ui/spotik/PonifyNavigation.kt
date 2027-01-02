@@ -132,6 +132,8 @@ import com.varuna.rustify.ui.resources.ponify_play
 import com.varuna.rustify.ui.resources.ponify_playback
 import com.varuna.rustify.ui.resources.ponify_playback_desc
 import com.varuna.rustify.ui.resources.ponify_playlists
+import com.varuna.rustify.ui.resources.ponify_connect_brand
+import com.varuna.rustify.ui.resources.ponify_playlist_created
 import com.varuna.rustify.ui.resources.ponify_ponify_manifest
 import com.varuna.rustify.ui.resources.ponify_ponify_server
 import com.varuna.rustify.ui.resources.ponify_ponify_token
@@ -470,6 +472,7 @@ fun PonifyShell(
     player: PlayerController,
     playerStateHolder: State<AudioPlayerState>,
     onLanguageChanged: (String) -> Unit,
+    onboardingContent: (@Composable (onSkip: () -> Unit, onCompleted: () -> Unit) -> Unit)? = null,
 ) {
     val platform = LocalAppPlatform.current
     val services = LocalAppServices.current
@@ -538,20 +541,29 @@ fun PonifyShell(
     }
     var status by remember { mutableStateOf(PonifySyncStatus()) }
     var statusLoaded by remember { mutableStateOf(false) }
-    DisposableEffect(bridge, player, status.configured, status.hasToken) {
+    var showConnectSheet by remember { mutableStateOf(false) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var onboardingDismissed by remember { mutableStateOf(false) }
+    // Keep Connect alive across Android Activity recreation (do NOT stop in DisposableEffect.onDispose).
+    // Wait until statusLoaded is true so the initial default empty PonifySyncStatus doesn't stop an active session.
+    LaunchedEffect(bridge, player, statusLoaded, status.configured, status.hasToken, status.serverUrl, status.deviceId) {
+        if (!statusLoaded) return@LaunchedEffect
         if (status.configured && status.hasToken) {
             bridge.startConnectSession(player)
         } else {
             bridge.stopConnectSession()
         }
-        onDispose { bridge.stopConnectSession() }
     }
     var actionNotice by remember { mutableStateOf<String?>(null) }
     val downloadErrorText = stringResource(Res.string.ponify_download_error)
+    val playlistCreatedText = stringResource(Res.string.ponify_playlist_created)
     val reload: suspend () -> Unit = {
-        status = runCatching { withContext(Dispatchers.IO) { bridge.load() } }
+        val loaded = runCatching { withContext(Dispatchers.IO) { bridge.load() } }
             .onFailure { com.varuna.rustify.platform.Log.w("PonifyUi", "bridge load failed: ${it.message}") }
-            .getOrElse { PonifySyncStatus() }
+            .getOrNull()
+        if (loaded != null) {
+            status = loaded
+        }
         statusLoaded = true
     }
     LaunchedEffect(bridge) {
@@ -677,6 +689,8 @@ fun PonifyShell(
         var pendingQualitySources by remember { mutableStateOf<List<PonifyTrackSource>>(emptyList()) }
         var pendingQualityAction by remember { mutableStateOf<((PonifyDownloadQuality) -> Unit)?>(null) }
         val canHandleBack = showDownloadDetails ||
+            showConnectSheet ||
+            showCreatePlaylistDialog ||
             pendingQualityAction != null ||
             missingPrompt != null ||
             backStack.isNotEmpty() ||
@@ -684,6 +698,8 @@ fun PonifyShell(
         PlatformBackHandler(enabled = canHandleBack) {
             when {
                 showDownloadDetails -> showDownloadDetails = false
+                showConnectSheet -> showConnectSheet = false
+                showCreatePlaylistDialog -> showCreatePlaylistDialog = false
                 pendingQualityAction != null -> pendingQualityAction = null
                 missingPrompt != null -> bridge.dismissMissingTrackPrompt()
                 else -> navigateBack()
@@ -753,6 +769,9 @@ fun PonifyShell(
                     onNavigate = { navigateTo(it) },
                     onOpenSettings = { navigateTo(PonifyRoute.Settings) },
                     showCompactShortcuts = compactPhone,
+                    bridge = bridge,
+                    onOpenConnect = { showConnectSheet = true },
+                    onOpenCreatePlaylist = { showCreatePlaylistDialog = true },
                 )
                 PonifyRoute.Search -> PonifySearchScreen(
                     status = status,
@@ -771,6 +790,26 @@ fun PonifyShell(
                     currentTrackId = currentTrack?.id,
                     onOpenLocalAlbum = { navigateTo(PonifyRoute.LocalAlbumDetail(it)) },
                     onOpenSettings = { navigateTo(PonifyRoute.Settings) },
+                    onOpenPlaylist = { navigateTo(PonifyRoute.PlaylistDetail(it)) },
+                    onImportPlaylist = { navigateTo(PonifyRoute.ImportPlaylist) },
+                    onCreatePlaylist = { showCreatePlaylistDialog = true },
+                )
+                is PonifyRoute.PlaylistDetail -> PonifyPlaylistDetailScreen(
+                    playlistId = r.playlistId,
+                    status = status,
+                    bridge = bridge,
+                    localTracks = localTracks,
+                    localPlaylists = spotifyRepo.localPlaylists.toList(),
+                    player = player,
+                    downloadProgress = downloadProgress,
+                    onBack = { navigateBack() },
+                    onReload = { scope.launch { reload() } },
+                    onDownloadTrack = { trackId -> requestDownload(trackSourcesFor(trackId)) { q -> bridge.downloadTrack(trackId, writeM3uNow(), q) } },
+                    onDownloadPlaylist = { pid -> requestDownload { q -> bridge.downloadPlaylist(pid, writeM3uNow(), q) } },
+                    onNotice = { msg -> actionNotice = msg },
+                )
+                PonifyRoute.ImportPlaylist -> PonifyImportPlaylistPlaceholderScreen(
+                    onBack = { navigateBack() },
                 )
                 PonifyRoute.Liked -> PonifyLikedScreen(
                     status = status,
@@ -811,6 +850,7 @@ fun PonifyShell(
                     onAlbums = { navigateTo(PonifyRoute.Albums) },
                     onReload = { scope.launch { reload() } },
                     onDownloadMissing = { requestDownload { q -> bridge.downloadMissing(writeM3uNow(), q) } },
+                    onOpenConnect = { showConnectSheet = true },
                 )
                 PonifyRoute.Settings -> PonifySettingsScreen(
                     status = status,
@@ -850,6 +890,8 @@ fun PonifyShell(
                     bridge = bridge,
                     compactModal = compactPhone,
                     onBack = { navigateBack() },
+                    status = status,
+                    onOpenSync = { navigateTo(PonifyRoute.Sync) },
                 )
                 }
             }
@@ -868,6 +910,8 @@ fun PonifyShell(
                     route = route,
                     onNavigate = { navigateTo(it) },
                     onSettings = { navigateTo(PonifyRoute.Settings) },
+                    bridge = bridge,
+                    onOpenConnect = { showConnectSheet = true },
                     modifier = Modifier.width(236.dp).fillMaxHeight(),
                 )
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -883,6 +927,14 @@ fun PonifyShell(
                                 player = player,
                                 fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                                 onClick = { navigateTo(PonifyRoute.NowPlaying) },
+                                connectButton = {
+                                    PonifyConnectIconButton(
+                                        bridge = bridge,
+                                        onClick = { showConnectSheet = true },
+                                        buttonSize = 36.dp,
+                                        containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
+                                    )
+                                },
                             )
                         }
                     }
@@ -906,6 +958,14 @@ fun PonifyShell(
                             player = player,
                             fallbackCoverUrl = ponifyArtworkForLocalTrack(track.name, track.artists.map { it.name }, status.tracks),
                             onClick = { navigateTo(PonifyRoute.NowPlaying) },
+                            connectButton = {
+                                PonifyConnectIconButton(
+                                    bridge = bridge,
+                                    onClick = { showConnectSheet = true },
+                                    buttonSize = 36.dp,
+                                    containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
+                                )
+                            },
                         )
                     }
                 }
@@ -920,6 +980,45 @@ fun PonifyShell(
             }
         }
         com.varuna.rustify.ui.screens.AppOverlays(shell, host)
+        // Clean slot for WS-4 onboarding overlay
+        if (onboardingContent != null && statusLoaded && !status.configured && !onboardingDismissed) {
+            onboardingContent(
+                { onboardingDismissed = true },
+                {
+                    onboardingDismissed = true
+                    scope.launch { reload() }
+                },
+            )
+        }
+        if (showConnectSheet) {
+            PonifyConnectSheet(
+                bridge = bridge,
+                onDismiss = { showConnectSheet = false },
+                status = status,
+                onOpenSync = { navigateTo(PonifyRoute.Sync) },
+            )
+        }
+        if (showCreatePlaylistDialog) {
+            PonifyCreatePlaylistDialog(
+                onDismiss = { showCreatePlaylistDialog = false },
+                onCreate = { name ->
+                    showCreatePlaylistDialog = false
+                    scope.launch {
+                        val res = bridge.createPlaylist(name, emptyList())
+                        res.fold(
+                            onSuccess = { created ->
+                                actionNotice = playlistCreatedText
+                                reload()
+                                navigateTo(PonifyRoute.PlaylistDetail(created.id))
+                            },
+                            onFailure = { err ->
+                                actionNotice = err.message ?: err.javaClass.simpleName
+                            },
+                        )
+                    }
+                },
+            )
+        }
         missingPrompt?.let { prompt ->
             PonifyMissingTrackDialog(
                 prompt = prompt,
@@ -990,6 +1089,8 @@ internal fun ponifyParentRoute(route: PonifyRoute): PonifyRoute? = when (route) 
     PonifyRoute.Home -> null
     is PonifyRoute.AlbumDetail -> PonifyRoute.Albums
     is PonifyRoute.LocalAlbumDetail -> PonifyRoute.Library
+    is PonifyRoute.PlaylistDetail -> PonifyRoute.Library
+    PonifyRoute.ImportPlaylist -> PonifyRoute.Home
     PonifyRoute.LogViewer -> PonifyRoute.LegacySettings("ADVANCED")
     is PonifyRoute.LegacySettings, PonifyRoute.Appearance -> PonifyRoute.Settings
     else -> PonifyRoute.Home
@@ -1017,7 +1118,7 @@ internal fun ponifyPushBackStack(
 internal fun ponifyRouteIndex(route: PonifyRoute): Int = when (route) {
     PonifyRoute.Home -> 0
     PonifyRoute.Search -> 1
-    PonifyRoute.Library, is PonifyRoute.LocalAlbumDetail -> 2
+    PonifyRoute.Library, is PonifyRoute.LocalAlbumDetail, is PonifyRoute.PlaylistDetail, PonifyRoute.ImportPlaylist -> 2
     PonifyRoute.Liked -> 3
     PonifyRoute.Albums, is PonifyRoute.AlbumDetail -> 4
     PonifyRoute.Sync -> 5
@@ -1028,7 +1129,14 @@ internal fun ponifyRouteIndex(route: PonifyRoute): Int = when (route) {
 }
 
 @Composable
-internal fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PonifyRail(
+    route: PonifyRoute,
+    onNavigate: (PonifyRoute) -> Unit,
+    onSettings: () -> Unit,
+    bridge: PonifyBridge = EmptyPonifyBridge,
+    onOpenConnect: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val railShape = RoundedCornerShape(24.dp)
     val settingsSelected = route == PonifyRoute.Settings ||
@@ -1146,6 +1254,29 @@ internal fun PonifyRail(route: PonifyRoute, onNavigate: (PonifyRoute) -> Unit, o
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(onClick = onOpenConnect)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PonifyConnectIconGlyph(
+                            bridge = bridge,
+                            buttonSize = 36.dp,
+                            containerColor = colors.surfaceContainerHigh,
+                        )
+                        Text(
+                            text = stringResource(Res.string.ponify_connect_brand),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     PonifyNavItem(
                         icon = Icons.Outlined.Settings,
                         label = stringResource(Res.string.ponify_settings),
