@@ -57,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -190,19 +189,10 @@ internal fun ponifyPlaylistSourceLabel(sourceType: String?): String = when (sour
 @Composable
 internal fun ponifyPlaylistSourceColors(sourceType: String?): Pair<Color, Color> {
     val colors = MaterialTheme.colorScheme
-    val isLight = colors.surface.luminance() > 0.5f
     return when (sourceType?.trim()?.lowercase()) {
-        "spotify" -> if (isLight) {
-            Color(0xFF1DB954).copy(alpha = 0.16f) to Color(0xFF0B5D27)
-        } else {
-            Color(0xFF1DB954).copy(alpha = 0.18f) to Color(0xFF5FE38E)
-        }
+        "spotify" -> colors.secondaryContainer to colors.onSecondaryContainer
         "deezer" -> colors.tertiaryContainer to colors.onTertiaryContainer
-        "yandex", "yandex_music", "ym" -> if (isLight) {
-            Color(0xFFFFCC00).copy(alpha = 0.24f) to Color(0xFF5F4600)
-        } else {
-            Color(0xFFFFCC00).copy(alpha = 0.18f) to Color(0xFFFFD84D)
-        }
+        "yandex", "yandex_music", "ym" -> colors.primaryContainer to colors.onPrimaryContainer
         "local" -> colors.surfaceContainerHighest to colors.onSurfaceVariant
         else -> colors.primaryContainer to colors.onPrimaryContainer
     }

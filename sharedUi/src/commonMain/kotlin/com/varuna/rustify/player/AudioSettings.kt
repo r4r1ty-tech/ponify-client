@@ -8,6 +8,8 @@ import com.varuna.rustify.engine.SongJoin
 import com.varuna.rustify.engine.StandardEqualizer
 import com.varuna.rustify.engine.StereoConfig
 import com.varuna.rustify.platform.KeyValueStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -66,6 +68,8 @@ open class AudioSettings(val prefs: KeyValueStore) {
 
     // ── Equaliser ───────────────────────────────────────────────────────────────────────────────
 
+    open val eqRevision: StateFlow<Int> get() = NO_REVISION
+
     open fun eqEnabled(): Boolean = prefs.getBoolean(EffectsConfig.KEY_EQ_ENABLED, false)
 
     open fun eqPreset(): Int = prefs.getInt(EffectsConfig.KEY_EQ_PRESET, 0)
@@ -85,14 +89,29 @@ open class AudioSettings(val prefs: KeyValueStore) {
 
     open fun setEqPreset(index: Int) = prefs.putInt(EffectsConfig.KEY_EQ_PRESET, index)
 
+    /** Live preview while dragging a band slider (no disk I/O by default). */
+    open fun previewEqBand(index: Int, levelMb: Int) = Unit
+
+    /** Persists the full custom band curve once after slider dragging finishes. */
+    open fun commitEqBands(levelsMb: List<Int>) {
+        if (levelsMb.isEmpty()) return
+        prefs.putString(EffectsConfig.KEY_EQ_BANDS, levelsMb.joinToString(","))
+        prefs.putInt(EffectsConfig.KEY_EQ_PRESET, -1)
+    }
+
+    /** Resets all bands to flat (0 mB) as a custom curve. */
+    open fun resetEqFlat() {
+        val count = eqBands().size.coerceAtLeast(5)
+        commitEqBands(List(count) { 0 })
+    }
+
     /** Moving a band switches to a custom curve, starting from the levels currently applied. */
     open fun setEqBand(index: Int, levelMb: Int) {
         val levels = eqBands().map { it.levelMb }.toMutableList()
         if (index !in levels.indices) return
         levels[index] = levelMb
         // The curve first: the preset's write is what the player reacts to.
-        prefs.putString(EffectsConfig.KEY_EQ_BANDS, levels.joinToString(","))
-        prefs.putInt(EffectsConfig.KEY_EQ_PRESET, -1)
+        commitEqBands(levels)
     }
 
     // ── AutoEq ──────────────────────────────────────────────────────────────────────────────────
@@ -158,5 +177,6 @@ open class AudioSettings(val prefs: KeyValueStore) {
     companion object {
         const val KEY_AUTOPLAY_RADIO = "settings_autoplay_radio"
         const val KEY_PREVIOUS_ALWAYS = "previous_always_goes_back"
+        private val NO_REVISION = MutableStateFlow(0)
     }
 }

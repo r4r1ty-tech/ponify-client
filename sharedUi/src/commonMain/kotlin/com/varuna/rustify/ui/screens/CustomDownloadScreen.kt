@@ -2,8 +2,6 @@ package com.varuna.rustify.ui.screens
 
 import androidx.compose.material3.MaterialTheme
 
-import com.varuna.rustify.ui.theme.SpotikPalette
-
 import com.varuna.rustify.audio.CustomDownloads
 import com.varuna.rustify.audio.CustomFormat
 import com.varuna.rustify.audio.CustomProbe
@@ -65,9 +63,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-private val GREENC get() = SpotikPalette.current.primary
-private val BGC get() = SpotikPalette.current.surface
-private val CARDC = SpotikPalette.current.surfaceContainer
+private val GREENC: Color @Composable get() = MaterialTheme.colorScheme.primary
+private val BGC: Color @Composable get() = MaterialTheme.colorScheme.surface
+private val CARDC: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,8 +129,8 @@ fun CustomDownloadScreen(downloads: CustomDownloads, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                title = { Text(stringResource(Res.string.cd_title), color = SpotikPalette.current.onSurface, fontWeight = FontWeight.Bold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = SpotikPalette.current.onSurface) } },
+                title = { Text(stringResource(Res.string.cd_title), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = MaterialTheme.colorScheme.onSurface) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BGC)
             )
         },
@@ -149,7 +147,7 @@ fun CustomDownloadScreen(downloads: CustomDownloads, onBack: () -> Unit) {
                     label = { Text(stringResource(Res.string.cd_url_hint)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = SpotikPalette.current.onSurface, unfocusedTextColor = SpotikPalette.current.onSurface,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         focusedBorderColor = GREENC, focusedLabelColor = GREENC
                     )
                 )
@@ -160,25 +158,25 @@ fun CustomDownloadScreen(downloads: CustomDownloads, onBack: () -> Unit) {
                         onClick = { analyze() }, enabled = !probing && url.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = GREENC),
                         modifier = Modifier.weight(1f)
-                    ) { Text(stringResource(Res.string.cd_analyze), color = SpotikPalette.current.onPrimary) }
+                    ) { Text(stringResource(Res.string.cd_analyze), color = MaterialTheme.colorScheme.onPrimary) }
                     OutlinedButton(onClick = { folderPicker() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Folder, null, tint = GREENC, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.cd_pick_folder), color = SpotikPalette.current.onSurface, fontSize = 12.sp, maxLines = 1)
+                        Text(stringResource(Res.string.cd_pick_folder), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, maxLines = 1)
                     }
                 }
             }
             item {
                 val folderLabel = if (folder.isBlank()) stringResource(Res.string.cd_no_folder)
                     else downloads.folderLabel(folder)
-                Text("📁 $folderLabel", color = SpotikPalette.current.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+                Text("📁 $folderLabel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
             }
 
             if (probing) {
                 item { Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GREENC) } }
             }
             if (status.isNotBlank()) {
-                item { Text(status, color = SpotikPalette.current.onSurface, fontSize = 13.sp) }
+                item { Text(status, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp) }
             }
 
             probe?.let { p ->
@@ -192,10 +190,10 @@ fun CustomDownloadScreen(downloads: CustomDownloads, onBack: () -> Unit) {
                             Spacer(Modifier.width(12.dp))
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(p.title, color = SpotikPalette.current.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                            Text(p.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                             if (p.durationSec > 0) {
                                 val m = p.durationSec / 60L; val s = p.durationSec % 60L
-                                Text(formatMinSec(m, s), color = SpotikPalette.current.onSurfaceVariant, fontSize = 11.sp)
+                                Text(formatMinSec(m, s), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             }
                         }
                     }
@@ -230,7 +228,7 @@ private fun FormatRow(f: CustomFormat, downloadingId: String?, progress: Int, on
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(f.label(), color = SpotikPalette.current.onSurface, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(f.label(), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
                 if (thisBusy) Text("$progress%", color = GREENC, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             if (thisBusy) {
@@ -238,7 +236,7 @@ private fun FormatRow(f: CustomFormat, downloadingId: String?, progress: Int, on
                 LinearProgressIndicator(
                     progress = { progress / 100f },
                     modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = GREENC, trackColor = SpotikPalette.current.surfaceContainerHigh
+                    color = GREENC, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             }
         }
@@ -258,12 +256,12 @@ fun CustomDownloadSection(downloads: CustomDownloads, onOpen: () -> Unit) {
     SettingsTitle(stringResource(Res.string.settings_custom_download))
     SettingsCard {
         val folderLabel = if (folder.isBlank()) stringResource(Res.string.cd_no_folder) else downloads.folderLabel(folder)
-        Text("📁 $folderLabel", color = SpotikPalette.current.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+        Text("📁 $folderLabel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
         Spacer(Modifier.height(8.dp))
         androidx.compose.material3.TextButton(onClick = picker) { Text(stringResource(Res.string.cd_pick_folder), color = GREENC) }
         Spacer(Modifier.height(4.dp))
         Button(onClick = onOpen, colors = ButtonDefaults.buttonColors(containerColor = GREENC), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-            Text(stringResource(Res.string.cd_title), color = SpotikPalette.current.onPrimary, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.cd_title), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
         }
     }
 }

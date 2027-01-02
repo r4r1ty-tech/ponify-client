@@ -77,6 +77,9 @@ object Look {
     /** Active seed colour: cover colour when dynamic cover theme is on and available, else [accent]. */
     val effectiveAccent: Color
         get() = if (dynamicCoverTheme) (dynamicCoverColor ?: accent) else accent
+    /** True only when AMOLED pure-black mode is active AND the resolved theme is dark. */
+    val effectiveAmoled: Boolean
+        get() = dark && black
 
     private fun resolveDark(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
         ThemeMode.SYSTEM -> systemDark

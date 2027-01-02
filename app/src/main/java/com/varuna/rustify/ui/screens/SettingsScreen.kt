@@ -3,7 +3,6 @@
 
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.Toast
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -176,7 +176,7 @@ fun AndroidSettingsActions() {
     }
     if (isCheckingUpdate) {
         CircularProgressIndicator(
-            color = AccentColor, strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp,
             modifier = Modifier.size(20.dp).padding(end = 4.dp)
         )
         Spacer(Modifier.width(8.dp))
@@ -194,7 +194,7 @@ fun AndroidSettingsActions() {
                 }
             }
         }) {
-            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.update_check), tint = Color.White)
+            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.update_check), tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -211,14 +211,15 @@ internal fun ExtractionEngineSection(context: Context) {
     SettingsTitle(stringResource(R.string.settings_extraction_engine))
 
     SettingsCard {
+        val colors = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("yt-dlp", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.settings_ytdlp_current_version, ytDlpVersion), color = Color.Gray, fontSize = 14.sp)
+                Text("yt-dlp", color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_ytdlp_current_version, ytDlpVersion), color = colors.onSurfaceVariant, fontSize = 14.sp)
             }
             IconButton(
                 onClick = {
@@ -242,11 +243,11 @@ internal fun ExtractionEngineSection(context: Context) {
                 if (isUpdatingYtDlp) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
-                        color = AccentColor,
+                        color = colors.primary,
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.update_check), tint = Color.White)
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.update_check), tint = colors.onSurface)
                 }
             }
         }
@@ -310,6 +311,7 @@ internal fun StorageSection(context: Context) {
             else -> "$bytes B"
         }
 
+        val colors = MaterialTheme.colorScheme
         // Storage breakdown rows
         @Composable
         fun StorageRow(label: String, bytes: Long, color: Color) {
@@ -320,9 +322,13 @@ internal fun StorageSection(context: Context) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(color))
                     Spacer(modifier = Modifier.padding(start = 8.dp).width(8.dp))
-                    Text(label, color = Color.LightGray, fontSize = 13.sp)
+                    Text(label, color = colors.onSurfaceVariant, fontSize = 13.sp)
                 }
-                Text(formatBytesLocal(bytes), color = Color.White, fontSize = 13.sp)
+                Text(
+                    formatBytesLocal(bytes),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                )
             }
         }
 
@@ -332,15 +338,15 @@ internal fun StorageSection(context: Context) {
         if (ffprobeBinaryBytes > 0) StorageRow("FFprobe Binary", ffprobeBinaryBytes, Color(0xFF673AB7))
         if (localMusicCacheBytes > 0) StorageRow("Local Music Cache", localMusicCacheBytes, Color(0xFF00BCD4))
         if (spotifyCacheBytes > 0) StorageRow("Spotify Cache", spotifyCacheBytes, Color(0xFF8BC34A))
-        StorageRow("Other User Data", userDataBytes, AccentColor)
+        StorageRow("Other User Data", userDataBytes, colors.primary)
         StorageRow("Audio Cache", audioCacheBytes, Color(0xFFFF9800))
         StorageRow("Image Cache", imageCacheBytes, Color(0xFF2196F3))
         Spacer(modifier = Modifier.height(4.dp))
-        StorageRow("Total", totalBytes, Color.White)
+        StorageRow("Total", totalBytes, colors.onSurface)
 
         Spacer(modifier = Modifier.height(16.dp))
         // Storage donut chart.
-        val chartColors = listOf(Color(0xFFE91E63), Color(0xFF9C27B0), Color(0xFF673AB7), Color(0xFF00BCD4), Color(0xFF8BC34A), Color(0xFF1DB954), Color(0xFFFF9800), Color(0xFF2196F3))
+        val chartColors = listOf(Color(0xFFE91E63), Color(0xFF9C27B0), Color(0xFF673AB7), Color(0xFF00BCD4), Color(0xFF8BC34A), colors.primary, Color(0xFFFF9800), Color(0xFF2196F3))
         val chartValues = listOf(ytdlpBinaryBytes.toFloat(), ffmpegBinaryBytes.toFloat(), ffprobeBinaryBytes.toFloat(), localMusicCacheBytes.toFloat(), spotifyCacheBytes.toFloat(), userDataBytes.toFloat(), audioCacheBytes.toFloat(), imageCacheBytes.toFloat())
         val totalForChart = chartValues.sum()
         if (totalForChart > 0) {
@@ -374,7 +380,12 @@ internal fun StorageSection(context: Context) {
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatBytesLocal(totalBytes), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        formatBytesLocal(totalBytes),
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                    )
                     Hint(stringResource(R.string.common_total))
                 }
             }

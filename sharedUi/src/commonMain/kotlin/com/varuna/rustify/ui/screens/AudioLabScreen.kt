@@ -1,7 +1,5 @@
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.SpotikPalette
-
 import androidx.compose.material3.MaterialTheme
 
 import androidx.compose.foundation.Canvas
@@ -9,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -88,11 +88,12 @@ private const val TONAL_FFT = 8192
  * Below it, the key of what is playing and a mel spectrogram, both out of one matrix product per 16
  * frames (filterbank × spectra) — the shape SME's outer products and BF16's BFMMLA are for.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AudioLabScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val green = SpotikPalette.current.primary
+    val colors = MaterialTheme.colorScheme
+    val green = colors.primary
 
     val info = remember {
         runCatching {
@@ -140,8 +141,10 @@ fun AudioLabScreen(onBack: () -> Unit) {
     var keyR by remember { mutableFloatStateOf(0f) }
     var chroma by remember { mutableStateOf(FloatArray(12)) }
     val audioLab = com.varuna.rustify.ui.LocalAppServices.current.audioLab
+    LaunchedEffect(audioLab) {
+        if (audioLab == null) onBack()
+    }
     if (audioLab == null) {
-        onBack()
         return
     }
 
@@ -214,18 +217,18 @@ fun AudioLabScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
-        containerColor = SpotikPalette.current.surface,
+        containerColor = colors.surface,
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0),
-                title = { Text(stringResource(Res.string.audio_lab_title), color = SpotikPalette.current.onSurface) },
+                title = { Text(stringResource(Res.string.audio_lab_title), color = colors.onSurface) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = SpotikPalette.current.onSurface)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.settings_back), tint = colors.onSurface)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = SpotikPalette.current.surface)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface)
             )
         }
     ) { padding ->
@@ -235,23 +238,23 @@ fun AudioLabScreen(onBack: () -> Unit) {
         ) {
             // Only the phone hands its audio to the chip (offload), which the lab has to stop to hear it.
             if (com.varuna.rustify.ui.LocalAppPlatform.current.kind == com.varuna.rustify.ui.AppPlatform.Kind.ANDROID) {
-                Text(stringResource(Res.string.audio_lab_offload_note), color = SpotikPalette.current.onSurfaceVariant, fontSize = 12.sp)
+                Text(stringResource(Res.string.audio_lab_offload_note), color = colors.onSurfaceVariant, fontSize = 12.sp)
             }
 
             // CPU and path.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SpotikPalette.current.surfaceContainer).padding(12.dp)) {
-                Text(stringResource(Res.string.audio_lab_cpu), color = SpotikPalette.current.onSurface, fontSize = 15.sp)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainer).padding(12.dp)) {
+                Text(stringResource(Res.string.audio_lab_cpu), color = colors.onSurface, fontSize = 15.sp)
                 Text(
                     if (features.isEmpty()) stringResource(Res.string.audio_lab_no_arm) else features.joinToString("  "),
-                    color = SpotikPalette.current.onSurfaceVariant, fontSize = 12.sp
+                    color = colors.onSurfaceVariant, fontSize = 12.sp
                 )
                 if (sveBits != null || smeBits != null) {
                     Text(
                         listOfNotNull(sveBits?.let { "SVE $it bits" }, smeBits?.let { "SME (streaming) $it bits" }).joinToString(" · "),
-                        color = SpotikPalette.current.onSurfaceVariant, fontSize = 12.sp
+                        color = colors.onSurfaceVariant, fontSize = 12.sp
                     )
                 }
-                Text(stringResource(Res.string.audio_lab_auto_measured), color = SpotikPalette.current.onSurfaceVariant, fontSize = 11.sp)
+                Text(stringResource(Res.string.audio_lab_auto_measured), color = colors.onSurfaceVariant, fontSize = 11.sp)
                 Spacer(Modifier.height(8.dp))
                 // On ARM show live kernel switcher chips. On x86 / single kernel, hide switching row.
                 if (kernels.size > 1) {
@@ -283,16 +286,16 @@ fun AudioLabScreen(onBack: () -> Unit) {
             }
 
             if (audioLab.sampleRate == 0) {
-                Text(stringResource(Res.string.audio_lab_play_something), color = SpotikPalette.current.onSurfaceVariant, fontSize = 13.sp)
+                Text(stringResource(Res.string.audio_lab_play_something), color = colors.onSurfaceVariant, fontSize = 13.sp)
             }
 
             // Waveform.
-            Text(stringResource(Res.string.audio_lab_waveform), color = SpotikPalette.current.onSurface, fontSize = 14.sp)
-            Canvas(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(8.dp)).background(SpotikPalette.current.surface)) {
+            Text(stringResource(Res.string.audio_lab_waveform), color = colors.onSurface, fontSize = 14.sp)
+            Canvas(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerLowest)) {
                 @Suppress("UNUSED_EXPRESSION") tick
                 val w = wave
                 val mid = size.height / 2
-                drawLine(SpotikPalette.current.surfaceContainerHighest, Offset(0f, mid), Offset(size.width, mid))
+                drawLine(colors.surfaceContainerHighest, Offset(0f, mid), Offset(size.width, mid))
                 if (w.size > 1) {
                     val path = Path()
                     w.forEachIndexed { i, s ->
@@ -305,12 +308,12 @@ fun AudioLabScreen(onBack: () -> Unit) {
             }
             Text(
                 com.varuna.rustify.ui.formatTemplate(stringResource(Res.string.audio_lab_peak), if (level > 0f) 20f * kotlin.math.log10(level) else FLOOR_DB),
-                color = SpotikPalette.current.onSurfaceVariant, fontSize = 12.sp
+                color = colors.onSurfaceVariant, fontSize = 12.sp
             )
 
             // Spectrum.
-            Text(stringResource(Res.string.audio_lab_spectrum), color = SpotikPalette.current.onSurface, fontSize = 14.sp)
-            Canvas(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(8.dp)).background(SpotikPalette.current.surface)) {
+            Text(stringResource(Res.string.audio_lab_spectrum), color = colors.onSurface, fontSize = 14.sp)
+            Canvas(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerLowest)) {
                 val b = bands
                 val ph = peakHold
                 val barW = size.width / BANDS
@@ -319,14 +322,24 @@ fun AudioLabScreen(onBack: () -> Unit) {
                     val h = f * size.height
                     drawRect(Color(heat(f)), topLeft = Offset(i * barW + 1f, size.height - h), size = Size(barW - 2f, h))
                     val p = ((ph[i] - FLOOR_DB) / -FLOOR_DB).coerceIn(0f, 1f) * size.height
-                    drawRect(SpotikPalette.current.onSurface, topLeft = Offset(i * barW + 1f, size.height - p - 2f), size = Size(barW - 2f, 2f))
+                    drawRect(colors.onSurface, topLeft = Offset(i * barW + 1f, size.height - p - 2f), size = Size(barW - 2f, 2f))
                 }
             }
-            Text(stringResource(Res.string.audio_lab_axis), color = SpotikPalette.current.onSurfaceVariant, fontSize = 11.sp)
+            Text(stringResource(Res.string.audio_lab_axis), color = colors.onSurfaceVariant, fontSize = 11.sp)
 
             // Spectrogram.
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(Res.string.audio_lab_spectrogram), color = SpotikPalette.current.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(Res.string.audio_lab_spectrogram),
+                    color = colors.onSurface,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
                 FilterChip(
                     selected = !melMode, onClick = { melMode = false }, label = { Text(stringResource(Res.string.audio_lab_spec_log)) }
                 )
@@ -334,7 +347,7 @@ fun AudioLabScreen(onBack: () -> Unit) {
                     selected = melMode, onClick = { melMode = true }, label = { Text(stringResource(Res.string.audio_lab_spec_mel)) }
                 )
             }
-            Canvas(Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(8.dp)).background(SpotikPalette.current.onPrimary)) {
+            Canvas(Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerHighest)) {
                 @Suppress("UNUSED_EXPRESSION") tick
                 drawImage(
                     (if (melMode) melgram else spectrogram).asImageBitmap(),
@@ -345,10 +358,10 @@ fun AudioLabScreen(onBack: () -> Unit) {
             }
 
             // Key, from the chroma of the last seconds.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SpotikPalette.current.surfaceContainer).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainer).padding(12.dp)) {
                 val notes = stringResource(Res.string.audio_lab_notes).split(' ')
                 val keyKernelName = matKernels.firstOrNull { it.first == matBest }?.second.orEmpty()
-                Text(stringResource(Res.string.audio_lab_key_title), color = SpotikPalette.current.onSurface, fontSize = 15.sp)
+                Text(stringResource(Res.string.audio_lab_key_title), color = colors.onSurface, fontSize = 15.sp)
                 val keyText = when {
                     keyIndex in 0..11 -> stringResource(Res.string.audio_lab_key_major, notes[keyIndex])
                     keyIndex in 12..23 -> stringResource(Res.string.audio_lab_key_minor, notes[keyIndex - 12])
@@ -356,21 +369,32 @@ fun AudioLabScreen(onBack: () -> Unit) {
                 } + if (keyIndex >= 0) "  ·  r = " + ((keyR * 100).toInt() / 100f) else ""
                 Text(keyText, color = green, fontSize = 20.sp)
                 Spacer(Modifier.height(8.dp))
+                val inactiveBarColor = colors.secondaryContainer
                 Canvas(Modifier.fillMaxWidth().height(70.dp)) {
                     val c = chroma
                     val barW = size.width / 12
                     for (i in 0 until 12) {
                         val h = c[i].coerceIn(0f, 1f) * size.height
                         val tonic = keyIndex >= 0 && i == keyIndex % 12
-                        drawRect(if (tonic) green else Color(0xFF3A6B4C), topLeft = Offset(i * barW + 2f, size.height - h), size = Size(barW - 4f, h))
+                        drawRect(if (tonic) green else inactiveBarColor, topLeft = Offset(i * barW + 2f, size.height - h), size = Size(barW - 4f, h))
                     }
                 }
                 Row(Modifier.fillMaxWidth()) {
-                    notes.forEach { Text(it, color = SpotikPalette.current.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    notes.forEach {
+                        Text(
+                            it,
+                            color = colors.onSurfaceVariant,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
                 Text(
                     stringResource(Res.string.audio_lab_key_note, keyKernelName),
-                    color = SpotikPalette.current.onSurfaceVariant, fontSize = 11.sp
+                    color = colors.onSurfaceVariant, fontSize = 11.sp
                 )
             }
 
@@ -407,10 +431,10 @@ fun AudioLabScreen(onBack: () -> Unit) {
                     }
                 },
                 enabled = !benching,
-                colors = ButtonDefaults.buttonColors(containerColor = SpotikPalette.current.surfaceContainer),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(stringResource(if (benching) Res.string.audio_lab_measuring else Res.string.audio_lab_measure), color = SpotikPalette.current.onSurface)
+                Text(stringResource(if (benching) Res.string.audio_lab_measuring else Res.string.audio_lab_measure), color = colors.onSurface)
             }
             if (benchRows.isNotEmpty()) {
                 val base = benchRows.first().third.coerceAtLeast(1)
@@ -420,7 +444,7 @@ fun AudioLabScreen(onBack: () -> Unit) {
                     } else {
                         com.varuna.rustify.ui.formatTemplate(stringResource(Res.string.audio_lab_bench_row_single), name, ns / 1000f)
                     }
-                    Text(text, color = SpotikPalette.current.onSurfaceVariant, fontSize = 13.sp)
+                    Text(text, color = colors.onSurfaceVariant, fontSize = 13.sp)
                 }
             }
             if (matRows.isNotEmpty()) {
@@ -431,7 +455,7 @@ fun AudioLabScreen(onBack: () -> Unit) {
                     } else {
                         com.varuna.rustify.ui.formatTemplate(stringResource(Res.string.audio_lab_mat_row_single), name, ns / 1000f)
                     }
-                    Text(text, color = SpotikPalette.current.onSurfaceVariant, fontSize = 13.sp)
+                    Text(text, color = colors.onSurfaceVariant, fontSize = 13.sp)
                 }
             }
             Spacer(Modifier.height(24.dp))

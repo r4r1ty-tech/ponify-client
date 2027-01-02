@@ -3,7 +3,6 @@
 
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.background
@@ -21,9 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -35,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,15 +63,19 @@ internal fun AndroidAutoPreviewSection(context: Context) {
     val ytmRepo = remember { YtMusicRepository(context.filesDir) }
     var path by remember { mutableStateOf(listOf("root")) }
 
+    val colors = MaterialTheme.colorScheme
     SettingsTitle(stringResource(R.string.settings_debug))
     SettingsCard {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                Text(stringResource(R.string.settings_auto_preview), color = Color.White, fontSize = 14.sp)
+                Text(stringResource(R.string.settings_auto_preview), color = colors.onSurface, fontSize = 14.sp)
                 Hint(stringResource(R.string.settings_auto_preview_hint))
             }
-            Switch(checked = enabled, onCheckedChange = { enabled = it; prefs.edit { putBoolean("debug_auto_preview", it) } },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentColor))
+            Switch(
+                checked = enabled,
+                onCheckedChange = { enabled = it; prefs.edit { putBoolean("debug_auto_preview", it) } },
+                colors = com.varuna.rustify.ui.theme.RustifySwitch.colors(),
+            )
         }
         if (enabled) {
             Spacer(Modifier.height(12.dp))
@@ -86,11 +88,11 @@ internal fun AndroidAutoPreviewSection(context: Context) {
                 loadingNodes = false
             }
             if (path.size > 1) {
-                Text("← " + stringResource(R.string.settings_back), color = AccentColor, fontSize = 13.sp,
+                Text("← " + stringResource(R.string.settings_back), color = colors.primary, fontSize = 13.sp,
                     modifier = Modifier.clickable { path = path.dropLast(1) }.padding(vertical = 6.dp))
             }
             if (loadingNodes && nodes.isEmpty()) {
-                CircularProgressIndicator(color = AccentColor, strokeWidth = 2.dp, modifier = Modifier.size(20.dp).padding(vertical = 4.dp))
+                CircularProgressIndicator(color = colors.primary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp).padding(vertical = 4.dp))
             } else if (nodes.isEmpty()) {
                 Hint(stringResource(R.string.settings_auto_preview_empty), Modifier.padding(vertical = 8.dp))
             } else nodes.take(60).forEach { node ->
@@ -103,7 +105,7 @@ internal fun AndroidAutoPreviewSection(context: Context) {
                 ) {
                     // Cover art (as it would appear in the car); falls back to a ▸/♪ icon.
                     Box(
-                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A2A2A)),
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHigh),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!art.isNullOrBlank()) {
@@ -112,15 +114,15 @@ internal fun AndroidAutoPreviewSection(context: Context) {
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
                             )
                         } else {
-                            Text(if (node.browsable) "▸" else "♪", color = Color.Gray, fontSize = 16.sp)
+                            Text(if (node.browsable) "▸" else "♪", color = colors.onSurfaceVariant, fontSize = 16.sp)
                         }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(node.title, color = Color.White, fontSize = 14.sp, maxLines = 1)
-                        if (node.subtitle.isNotBlank()) Text(node.subtitle, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+                        Text(node.title, color = colors.onSurface, fontSize = 14.sp, maxLines = 1)
+                        if (node.subtitle.isNotBlank()) Text(node.subtitle, color = colors.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
                     }
-                    if (node.browsable) Text("›", color = Color.Gray, fontSize = 18.sp)
+                    if (node.browsable) Text("›", color = colors.onSurfaceVariant, fontSize = 18.sp)
                 }
             }
         }
@@ -135,13 +137,14 @@ internal fun TravelMapSection(context: Context) {
             prefs.getString(com.varuna.rustify.travel.TravelSettings.KEY_MAPTILER_KEY) ?: ""
         )
     }
-    val green = AccentColor
+    val colors = MaterialTheme.colorScheme
+    val green = colors.primary
 
     SettingsTitle(stringResource(R.string.travel_title))
     SettingsCard {
         Text(
             stringResource(R.string.travel_maptiler_key),
-            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+            color = colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(4.dp))
         Hint(stringResource(R.string.travel_maptiler_key_desc))
@@ -153,11 +156,11 @@ internal fun TravelMapSection(context: Context) {
                 prefs.putString(com.varuna.rustify.travel.TravelSettings.KEY_MAPTILER_KEY, mapTilerKey)
             },
             singleLine = true,
-            placeholder = { Text("abcDEF123456", color = Color(0xFF555555), fontSize = 13.sp) },
+            placeholder = { Text("abcDEF123456", color = colors.onSurfaceVariant, fontSize = 13.sp) },
             modifier = Modifier.fillMaxWidth(),
             colors = TextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                focusedContainerColor = Color(0xFF2C2C2E), unfocusedContainerColor = Color(0xFF2C2C2E),
+                focusedTextColor = colors.onSurface, unfocusedTextColor = colors.onSurface,
+                focusedContainerColor = colors.surfaceContainerHigh, unfocusedContainerColor = colors.surfaceContainerHigh,
                 focusedIndicatorColor = green, focusedLabelColor = green, cursorColor = green
             )
         )
@@ -168,7 +171,7 @@ internal fun TravelMapSection(context: Context) {
     SettingsCard {
         Text(
             stringResource(R.string.travel_google_key),
-            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+            color = colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(4.dp))
         Hint(stringResource(R.string.travel_google_key_desc))
@@ -185,11 +188,11 @@ internal fun TravelMapSection(context: Context) {
                 prefs.putString(com.varuna.rustify.travel.TravelSettings.KEY_GEOCODING_API_KEY, googleKey)
             },
             singleLine = true,
-            placeholder = { Text("AIzaSy...", color = Color(0xFF555555), fontSize = 13.sp) },
+            placeholder = { Text("AIzaSy...", color = colors.onSurfaceVariant, fontSize = 13.sp) },
             modifier = Modifier.fillMaxWidth(),
             colors = TextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                focusedContainerColor = Color(0xFF2C2C2E), unfocusedContainerColor = Color(0xFF2C2C2E),
+                focusedTextColor = colors.onSurface, unfocusedTextColor = colors.onSurface,
+                focusedContainerColor = colors.surfaceContainerHigh, unfocusedContainerColor = colors.surfaceContainerHigh,
                 focusedIndicatorColor = green, focusedLabelColor = green, cursorColor = green
             )
         )

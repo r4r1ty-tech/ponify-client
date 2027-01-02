@@ -3,6 +3,7 @@ package com.varuna.rustify.player
 import android.content.Context
 import com.varuna.rustify.engine.StereoConfig
 import com.varuna.rustify.ui.AndroidAppPlatform
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Settings' audio sections over the phone's own effects: the system equaliser and AutoEq are bound to
@@ -16,12 +17,16 @@ class AndroidAudioSettings(context: Context) : AudioSettings(AndroidAppPlatform(
         AudioPlayerService.instance?.applyAudioOffload()
     }
 
+    override val eqRevision: StateFlow<Int> get() = EqualizerController.revision
     override fun eqEnabled() = EqualizerController.isEnabled(app)
     override fun eqPreset() = EqualizerController.presetIndex(app)
     override fun eqPresets() = EqualizerController.presets()
     override fun eqBands() = EqualizerController.bands().map { EqBand(it.index, it.centerHz, it.minMb, it.maxMb, it.levelMb) }
     override fun setEqEnabled(on: Boolean) = EqualizerController.setEnabled(app, on)
     override fun setEqPreset(index: Int) = EqualizerController.setPreset(app, index)
+    override fun previewEqBand(index: Int, levelMb: Int) = EqualizerController.previewBand(index, levelMb)
+    override fun commitEqBands(levelsMb: List<Int>) = EqualizerController.commitBands(app, levelsMb)
+    override fun resetEqFlat() = EqualizerController.resetFlat(app)
     override fun setEqBand(index: Int, levelMb: Int) = EqualizerController.setBand(app, index, levelMb)
 
     override fun currentOutput(): Output? =

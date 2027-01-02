@@ -14,6 +14,7 @@ import com.varuna.rustify.ui.resources.ponify_allow_external_sources_desc
 import com.varuna.rustify.ui.resources.ponify_all
 import com.varuna.rustify.ui.resources.ponify_amoled
 import com.varuna.rustify.ui.resources.ponify_amoled_desc
+import com.varuna.rustify.ui.resources.ponify_amoled_light_hint
 import com.varuna.rustify.ui.resources.ponify_appearance_and_language
 import com.varuna.rustify.ui.resources.ponify_appearance_desc
 import com.varuna.rustify.ui.resources.ponify_artists
@@ -289,6 +290,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -306,6 +308,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -317,6 +321,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
@@ -371,6 +376,7 @@ private fun PonifySettingRow(
     shape: RoundedCornerShape,
     iconContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {
         Icon(
@@ -386,6 +392,7 @@ private fun PonifySettingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(if (enabled) 1f else 0.52f)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -434,6 +441,7 @@ private fun PonifySettingRow(
     if (onClick != null) {
         Surface(
             onClick = onClick,
+            enabled = enabled,
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             interactionSource = interactionSource,
@@ -581,8 +589,8 @@ internal fun PonifySettingsScreen(
                     title = stringResource(Res.string.ponify_advanced),
                     subtitle = stringResource(Res.string.ponify_diagnostics_logs),
                     icon = Icons.Rounded.Build,
-                    iconTone = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    iconTone = MaterialTheme.colorScheme.tertiaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                     action = { onLegacy("ADVANCED") },
                 ),
             ),
@@ -783,7 +791,7 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
                         ) {
                             Text("Ponify", style = MaterialTheme.typography.titleLargeEmphasized)
                             Text(
-                                text = "Material 3 Expressive · " + if (Look.black) {
+                                text = "Material 3 Expressive · " + if (Look.effectiveAmoled) {
                                     "AMOLED"
                                 } else {
                                     stringResource(if (Look.dark) Res.string.ponify_theme_dark else Res.string.ponify_theme_light)
@@ -807,43 +815,80 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
             }
             item(key = "theme_spacer") { Spacer(Modifier.height(20.dp)) }
             item(key = "theme_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PonifySectionTitle(stringResource(Res.string.ponify_theme))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                val themeColors = MaterialTheme.colorScheme
+                val modes = Look.ThemeMode.entries
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = themeColors.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Look.ThemeMode.entries.forEach { m ->
-                            FilterChip(
-                                selected = Look.mode == m,
-                                onClick = { Look.setMode(prefs, m, systemDark) },
-                                label = {
+                        Text(
+                            text = stringResource(Res.string.ponify_theme),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = themeColors.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                        ) {
+                            modes.forEachIndexed { idx, m ->
+                                val shapes = when (idx) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                                ToggleButton(
+                                    checked = Look.mode == m,
+                                    onCheckedChange = { Look.setMode(prefs, m, systemDark) },
+                                    shapes = shapes,
+                                    colors = ToggleButtonDefaults.colors(
+                                        containerColor = themeColors.surfaceContainerHigh,
+                                        contentColor = themeColors.onSurfaceVariant,
+                                        checkedContainerColor = themeColors.primaryContainer,
+                                        checkedContentColor = themeColors.onPrimaryContainer,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f).height(44.dp),
+                                ) {
                                     Text(
-                                        when (m) {
+                                        text = when (m) {
                                             Look.ThemeMode.SYSTEM -> stringResource(Res.string.ponify_theme_system)
                                             Look.ThemeMode.LIGHT -> stringResource(Res.string.ponify_theme_light)
                                             Look.ThemeMode.DARK -> stringResource(Res.string.ponify_theme_dark)
                                         },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }
             }
             item(key = "amoled_spacer") { Spacer(Modifier.height(10.dp)) }
             item(key = "amoled") {
+                val amoledAvailable = Look.dark
                 PonifySettingRow(
                     title = stringResource(Res.string.ponify_amoled),
-                    subtitle = stringResource(Res.string.ponify_amoled_desc),
+                    subtitle = stringResource(
+                        if (amoledAvailable) Res.string.ponify_amoled_desc else Res.string.ponify_amoled_light_hint,
+                    ),
                     icon = Icons.Rounded.Contrast,
                     shape = ponifyGroupedRowShape(0, 2),
                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = { Look.setBlack(prefs, !Look.black) },
+                    enabled = amoledAvailable,
+                    onClick = if (amoledAvailable) ({ Look.setBlack(prefs, !Look.black) }) else null,
                     trailing = {
                         Switch(
-                            checked = Look.black,
+                            checked = Look.effectiveAmoled,
+                            enabled = amoledAvailable,
                             onCheckedChange = { Look.setBlack(prefs, it) },
                             colors = RustifySwitch.colors(),
                         )
@@ -943,13 +988,11 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
                                                 }
                                             }
                                         }
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(10.dp))
                                         Text(
-                                            text = Look.named(colour),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = contentColor.copy(alpha = 0.72f),
-                                            maxLines = 1,
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
@@ -961,47 +1004,149 @@ internal fun PonifyAppearanceScreen(onBack: () -> Unit, onLanguageChanged: (Stri
                 }
             }
             item(key = "dynamic_colors") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 8.dp),
+                val colors = MaterialTheme.colorScheme
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 ) {
-                    FilterChip(
-                        selected = Look.choice == Look.COVER,
-                        onClick = { Look.choose(prefs, Look.COVER, null, Look.matugen) },
-                        label = { Text(stringResource(Res.string.ponify_from_cover)) },
-                    )
-                    Look.matugen?.let { m ->
-                        FilterChip(
-                            selected = Look.choice == Look.MATUGEN,
-                            onClick = { Look.choose(prefs, Look.MATUGEN, null, m) },
-                            label = { Text("Matugen") },
-                            leadingIcon = { Box(Modifier.size(16.dp).clip(CircleShape).background(m)) },
+                    FlowRow(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val coverSelected = Look.choice == Look.COVER
+                        val coverBg by animateColorAsState(
+                            if (coverSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "dynCoverBg",
                         )
+                        val coverFg by animateColorAsState(
+                            if (coverSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "dynCoverFg",
+                        )
+                        Surface(
+                            onClick = { Look.choose(prefs, Look.COVER, null, Look.matugen) },
+                            shape = CircleShape,
+                            color = coverBg,
+                            contentColor = coverFg,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (coverSelected) {
+                                    Icon(Icons.Rounded.Check, null, Modifier.size(16.dp))
+                                }
+                                Text(
+                                    text = stringResource(Res.string.ponify_from_cover),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        Look.matugen?.let { m ->
+                            val matugenSelected = Look.choice == Look.MATUGEN
+                            val matBg by animateColorAsState(
+                                if (matugenSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                label = "dynMatBg",
+                            )
+                            val matFg by animateColorAsState(
+                                if (matugenSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                label = "dynMatFg",
+                            )
+                            Surface(
+                                onClick = { Look.choose(prefs, Look.MATUGEN, null, m) },
+                                shape = CircleShape,
+                                color = matBg,
+                                contentColor = matFg,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(Modifier.size(14.dp).clip(CircleShape).background(m))
+                                    Text(
+                                        text = "Matugen",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
             item(key = "lang_spacer") { Spacer(Modifier.height(20.dp)) }
             item(key = "language") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PonifySectionTitle(stringResource(Res.string.ponify_language))
-                    val currentLang = prefs.getString("app_language") ?: "system"
-                    val langs = listOf(
-                        "system" to stringResource(Res.string.ponify_system),
-                        "en" to "English", "es" to "Español", "pt" to "Português (Brasil)",
-                        "fr" to "Français", "de" to "Deutsch", "it" to "Italiano",
-                        "ru" to stringResource(Res.string.ponify_russian), "ja" to "日本語", "zh" to "简体中文",
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                val colors = MaterialTheme.colorScheme
+                val currentLang = prefs.getString("app_language") ?: "system"
+                val langs = listOf(
+                    "system" to stringResource(Res.string.ponify_system),
+                    "en" to "English", "es" to "Español", "pt" to "Português (Brasil)",
+                    "fr" to "Français", "de" to "Deutsch", "it" to "Italiano",
+                    "ru" to stringResource(Res.string.ponify_russian), "ja" to "日本語", "zh" to "简体中文",
+                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        langs.forEach { (code, label) ->
-                            FilterChip(
-                                selected = currentLang == code,
-                                onClick = { onLanguageChanged(code) },
-                                label = { Text(label) },
-                            )
+                        Text(
+                            text = stringResource(Res.string.ponify_language),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = colors.onSurface,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            langs.forEach { (code, label) ->
+                                val selected = currentLang == code
+                                val bg by animateColorAsState(
+                                    if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+                                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                    label = "langBg_$code",
+                                )
+                                val fg by animateColorAsState(
+                                    if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                    label = "langFg_$code",
+                                )
+                                Surface(
+                                    onClick = { onLanguageChanged(code) },
+                                    shape = CircleShape,
+                                    color = bg,
+                                    contentColor = fg,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (selected) {
+                                            Icon(Icons.Rounded.Check, null, Modifier.size(15.dp))
+                                        }
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

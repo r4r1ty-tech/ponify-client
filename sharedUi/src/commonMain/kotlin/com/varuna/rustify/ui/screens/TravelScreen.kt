@@ -2,7 +2,7 @@ package com.varuna.rustify.ui.screens
 
 import com.varuna.rustify.ui.components.AppMenuItem
 import com.varuna.rustify.ui.components.AppMenu
-import com.varuna.rustify.ui.theme.AccentColor
+import androidx.compose.material3.MaterialTheme
 import com.varuna.rustify.bridge.TrackRef
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -134,7 +134,8 @@ fun TravelScreen(
     val prefs = platform.prefs()
     val travel = LocalAppServices.current.travel
     val scope = rememberCoroutineScope()
-    val green = AccentColor
+    val colors = MaterialTheme.colorScheme
+    val green = colors.primary
 
     val location = travel.rememberLocation()
     val current = location.current
@@ -178,15 +179,14 @@ fun TravelScreen(
     var mapStyleIndex by remember { mutableIntStateOf(TravelSettings.mapStyleIndex(prefs)) }
     var showStyleMenu by remember { mutableStateOf(false) }
     val isDarkMap = mapStyleIndex == TravelSettings.STYLE_DARK_INDEX
-    val titleColor = if (isDarkMap) Color.White else Color.Black
-    val onMapTextColor = if (isDarkMap) Color.White else Color.Black
-    val onMapIconColor = if (isDarkMap) Color.White else Color.Black
-    // Nearly opaque: at 80 % the map showed through the suggestions and the route card (4.4).
-    val scrimColor = if (isDarkMap) Color(0xF2121212) else Color(0xF7FFFFFF)
-    // Explicit segment colours: the default selected segment was dark with black text, and the
-    // other was transparent over the map (4.7).
+    val titleColor = colors.onSurface
+    val onMapTextColor = colors.onSurface
+    val onMapIconColor = colors.onSurface
+    // Nearly opaque scrim tinted from the active theme so text stays readable in light and dark mode.
+    val scrimColor = colors.surfaceContainerLow.copy(alpha = 0.95f)
+    // Explicit segment colours derived from theme roles.
     val segColors = SegmentedButtonDefaults.colors(
-        activeContainerColor = green, activeContentColor = Color.Black,
+        activeContainerColor = green, activeContentColor = colors.onPrimary,
         inactiveContainerColor = scrimColor, inactiveContentColor = onMapTextColor
     )
 
@@ -454,12 +454,12 @@ fun TravelScreen(
                     selected = pickMode == 0, onClick = { pickMode = 0 },
                     shape = SegmentedButtonDefaults.itemShape(0, 2),
                     colors = segColors
-                ) { Text(stringResource(Res.string.travel_pick_destination), color = if (pickMode == 0) Color.Black else onMapTextColor) }
+                ) { Text(stringResource(Res.string.travel_pick_destination), color = if (pickMode == 0) colors.onPrimary else onMapTextColor) }
                 SegmentedButton(
                     selected = pickMode == 1, onClick = { pickMode = 1 },
                     shape = SegmentedButtonDefaults.itemShape(1, 2),
                     colors = segColors
-                ) { Text(stringResource(Res.string.travel_pick_origin), color = if (pickMode == 1) Color.Black else onMapTextColor) }
+                ) { Text(stringResource(Res.string.travel_pick_origin), color = if (pickMode == 1) colors.onPrimary else onMapTextColor) }
             }
             Spacer(Modifier.height(4.dp))
             // Chip for the fixed origin (if any), with a button to return to the current location.
@@ -469,7 +469,7 @@ fun TravelScreen(
                         Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = null, tint = Color(0xFF2196F3), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.MyLocation, contentDescription = null, tint = colors.tertiary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             stringResource(Res.string.travel_origin_prefix, o.label),
@@ -560,8 +560,8 @@ fun TravelScreen(
         // so the "Navigate in Google Maps" button and manual mode stay available.
         if (route != null || showManualCard || pickedDestination != null) {
             val cardScrim = scrimColor
-            val cardText = if (isDarkMap) Color.White else Color.Black
-            val cardSub = if (isDarkMap) Color(0xFFCCCCCC) else Color(0xFF555555)
+            val cardText = colors.onSurface
+            val cardSub = colors.onSurfaceVariant
             Surface(
                 color = cardScrim,
                 shape = RoundedCornerShape(20.dp),
@@ -579,12 +579,12 @@ fun TravelScreen(
                                 selected = !useManualDuration, onClick = { useManualDuration = false },
                                 shape = SegmentedButtonDefaults.itemShape(0, 2),
                                 colors = segColors
-                            ) { Text(stringResource(Res.string.travel_route_mode), color = if (!useManualDuration) Color.Black else cardText) }
+                            ) { Text(stringResource(Res.string.travel_route_mode), color = if (!useManualDuration) colors.onPrimary else cardText) }
                             SegmentedButton(
                                 selected = useManualDuration, onClick = { useManualDuration = true },
                                 shape = SegmentedButtonDefaults.itemShape(1, 2),
                                 colors = segColors
-                            ) { Text(stringResource(Res.string.travel_time_mode), color = if (useManualDuration) Color.Black else cardText) }
+                            ) { Text(stringResource(Res.string.travel_time_mode), color = if (useManualDuration) colors.onPrimary else cardText) }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -666,12 +666,12 @@ fun TravelScreen(
                             selected = !manualMode, onClick = { manualMode = false },
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
                             colors = segColors
-                        ) { Text(stringResource(Res.string.travel_mode_auto), color = if (!manualMode) Color.Black else cardText) }
+                        ) { Text(stringResource(Res.string.travel_mode_auto), color = if (!manualMode) colors.onPrimary else cardText) }
                         SegmentedButton(
                             selected = manualMode, onClick = { manualMode = true; ensureCache() },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
                             colors = segColors
-                        ) { Text(stringResource(Res.string.travel_mode_manual), color = if (manualMode) Color.Black else cardText) }
+                        ) { Text(stringResource(Res.string.travel_mode_manual), color = if (manualMode) colors.onPrimary else cardText) }
                     }
 
                     val tMs = currentTargetMs()
@@ -681,7 +681,7 @@ fun TravelScreen(
                         val ratio = if (tMs > 0) (covered.toFloat() / tMs.toFloat()).coerceIn(0f, 1f) else 0f
                         LinearProgressIndicator(
                             progress = { ratio },
-                            color = green, trackColor = if (isDarkMap) Color(0xFF2C2C2E) else Color(0xFFDDDDDD),
+                            color = green, trackColor = colors.surfaceContainerHighest,
                             modifier = Modifier.fillMaxWidth().height(6.dp)
                         )
                         Spacer(Modifier.height(4.dp))
@@ -693,7 +693,7 @@ fun TravelScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { showPicker = true; ensureCache() },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (isDarkMap) Color(0xFF2C2C2E) else Color(0xFFEEEEEE)),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = null, tint = cardText, modifier = Modifier.size(18.dp))
@@ -703,7 +703,7 @@ fun TravelScreen(
                             if (manualTracks.isNotEmpty()) {
                                 Button(
                                     onClick = { showPreview = true; ensureCache() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = if (isDarkMap) Color(0xFF2C2C2E) else Color(0xFFEEEEEE)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Filled.Visibility, contentDescription = null, tint = cardText, modifier = Modifier.size(18.dp))
@@ -722,7 +722,7 @@ fun TravelScreen(
                         Spacer(Modifier.height(10.dp))
                         Button(
                             onClick = { showPreview = true; ensureCache() },
-                            colors = ButtonDefaults.buttonColors(containerColor = if (isDarkMap) Color(0xFF2C2C2E) else Color(0xFFEEEEEE)),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Filled.Visibility, contentDescription = null, tint = cardText, modifier = Modifier.size(18.dp))
@@ -742,7 +742,7 @@ fun TravelScreen(
                                 sb.append("&destination=${dest.lat},${dest.lon}&travelmode=driving")
                                 travel.navigate(sb.toString(), dest.lat, dest.lon, platform)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = if (isDarkMap) Color(0xFF2C2C2E) else Color(0xFFEEEEEE)),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Filled.Navigation, contentDescription = null, tint = green, modifier = Modifier.size(18.dp))
@@ -761,13 +761,13 @@ fun TravelScreen(
                             }
                         },
                         enabled = !loading && (!manualMode || manualTracks.isNotEmpty()) && tMs > 0,
-                        colors = ButtonDefaults.buttonColors(containerColor = green, disabledContainerColor = Color(0xFF2C2C2E)),
+                        colors = ButtonDefaults.buttonColors(containerColor = green, disabledContainerColor = colors.surfaceContainerHigh),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.Black)
-                        else Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black)
+                        if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.onPrimary)
+                        else Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.onPrimary)
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.travel_start), color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text(stringResource(Res.string.travel_start), color = colors.onPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -776,7 +776,7 @@ fun TravelScreen(
         // Prompt shown when location is disabled.
         if (location.supported && !location.enabled) {
             val promptScrim = scrimColor
-            val promptText = if (isDarkMap) Color.White else Color.Black
+            val promptText = colors.onSurface
             Surface(
                 color = promptScrim,
                 shape = RoundedCornerShape(16.dp),
@@ -789,11 +789,11 @@ fun TravelScreen(
                         Button(
                             onClick = { location.openSettings() },
                             colors = ButtonDefaults.buttonColors(containerColor = green)
-                        ) { Text(stringResource(Res.string.travel_enable), color = Color.Black, fontWeight = FontWeight.Bold) }
+                        ) { Text(stringResource(Res.string.travel_enable), color = colors.onPrimary, fontWeight = FontWeight.Bold) }
                         if (!location.hasPermission) {
                             Button(
                                 onClick = { location.requestPermission() },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (isDarkMap) Color(0xFF2C2C2E) else Color(0xFFEEEEEE))
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh)
                             ) { Text(stringResource(Res.string.travel_grant_location), color = promptText) }
                         }
                     }
@@ -824,11 +824,11 @@ fun TravelScreen(
         // Status (errors).
         status?.let {
             Surface(
-                color = Color(0xCCB00020),
+                color = colors.errorContainer,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.align(Alignment.Center).padding(16.dp)
             ) {
-                Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
+                Text(it, color = colors.onErrorContainer, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
             }
         }
     }
@@ -843,7 +843,7 @@ fun TravelScreen(
                 }
             }
         }
-        ModalBottomSheet(onDismissRequest = { showPicker = false }, sheetState = sheetState, containerColor = Color(0xFF1C1C1E)) {
+        ModalBottomSheet(onDismissRequest = { showPicker = false }, sheetState = sheetState, containerColor = colors.surfaceContainerLow) {
             ManualPickerContent(
                 likedCache = likedCache,
                 manualTracks = manualTracks,
@@ -872,7 +872,7 @@ fun TravelScreen(
         // Re-sync when the preview dependencies change.
         LaunchedEffect(previewTracks) { reorderable.clear(); reorderable.addAll(previewTracks) }
 
-        ModalBottomSheet(onDismissRequest = { showPreview = false }, sheetState = sheetState, containerColor = Color(0xFF1C1C1E)) {
+        ModalBottomSheet(onDismissRequest = { showPreview = false }, sheetState = sheetState, containerColor = colors.surfaceContainerLow) {
             PreviewSheetContent(
                 tracks = reorderable,
                 onPlay = { onPlayTracks(reorderable.toList()); showPreview = false },
@@ -903,21 +903,22 @@ private fun ManualPickerContent(
     onToggleAdd: (FullTrack) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val green = AccentColor
+    val colors = MaterialTheme.colorScheme
+    val green = colors.primary
     val covered = TravelPlaylist.totalMs(manualTracks)
     val ratio = if (targetMs > 0) (covered.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f) else 0f
     Column(modifier) {
-        Text(stringResource(Res.string.travel_pick_tracks), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(stringResource(Res.string.travel_pick_tracks), color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Spacer(Modifier.height(8.dp))
         LinearProgressIndicator(
             progress = { ratio },
-            color = green, trackColor = Color(0xFF2C2C2E),
+            color = green, trackColor = colors.surfaceContainerHighest,
             modifier = Modifier.fillMaxWidth().height(6.dp)
         )
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(Res.string.travel_coverage, TravelPlaylist.formatDuration(covered), TravelPlaylist.formatDuration(targetMs)),
-            color = Color.White, fontSize = 11.sp
+            color = colors.onSurface, fontSize = 11.sp
         )
         Spacer(Modifier.height(10.dp))
         LazyColumn(Modifier.fillMaxWidth()) {
@@ -931,17 +932,21 @@ private fun ManualPickerContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(t.name, color = Color.White, fontSize = 14.sp, maxLines = 1)
-                        Text(t.artists.joinToString { it.name }, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+                        Text(t.name, color = colors.onSurface, fontSize = 14.sp, maxLines = 1)
+                        Text(t.artists.joinToString { it.name }, color = colors.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
                     }
                     Spacer(Modifier.width(8.dp))
                     val sec = (t.durationMs / 1000)
-                    Text("${sec / 60}:${(sec % 60).toString().padStart(2, '0')}", color = Color.Gray, fontSize = 12.sp)
+                    Text(
+                        "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}",
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    )
                     Spacer(Modifier.width(10.dp))
-                    Surface(color = if (isAdded) green else Color(0xFF2C2C2E), shape = RoundedCornerShape(50)) {
+                    Surface(color = if (isAdded) green else colors.surfaceContainerHigh, shape = RoundedCornerShape(50)) {
                         Text(
                             if (isAdded) "✓" else "+",
-                            color = if (isAdded) Color.Black else Color.White,
+                            color = if (isAdded) colors.onPrimary else colors.onSurface,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
@@ -960,7 +965,8 @@ private fun PreviewSheetContent(
     onSaveToSpotify: (String, (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val green = AccentColor
+    val colors = MaterialTheme.colorScheme
+    val green = colors.primary
     val density = LocalDensity.current
     val rowHeightPx = with(density) { 56.dp.toPx() }
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
@@ -971,16 +977,16 @@ private fun PreviewSheetContent(
 
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.travel_preview_title), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text(stringResource(Res.string.travel_preview_count, tracks.size), color = Color.Gray, fontSize = 12.sp)
+            Text(stringResource(Res.string.travel_preview_title), color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.travel_preview_count, tracks.size), color = colors.onSurfaceVariant, fontSize = 12.sp)
         }
         Spacer(Modifier.height(2.dp))
         Text(
             stringResource(Res.string.travel_preview_total, TravelPlaylist.formatDuration(TravelPlaylist.totalMs(tracks))),
-            color = Color.Gray, fontSize = 11.sp
+            color = colors.onSurfaceVariant, fontSize = 11.sp
         )
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(Res.string.travel_drag_hint), color = Color.Gray, fontSize = 11.sp)
+        Text(stringResource(Res.string.travel_drag_hint), color = colors.onSurfaceVariant, fontSize = 11.sp)
         Spacer(Modifier.height(6.dp))
 
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
@@ -991,7 +997,7 @@ private fun PreviewSheetContent(
                     Row(
                         modifier = Modifier.fillMaxWidth().height(56.dp)
                             .graphicsLayer { translationY = if (isDragging) dragOffset else 0f }
-                            .background(if (isDragging) Color(0xFF2A2A2A) else Color.Transparent)
+                            .background(if (isDragging) colors.surfaceContainerHigh else Color.Transparent)
                             .pointerInput(t.id) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { draggingIndex = currentIndex; dragOffset = 0f },
@@ -1015,17 +1021,21 @@ private fun PreviewSheetContent(
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.DragHandle, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.DragHandle, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(t.name, color = Color.White, fontSize = 14.sp, maxLines = 1)
-                            Text(t.artists.joinToString { it.name }, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+                            Text(t.name, color = colors.onSurface, fontSize = 14.sp, maxLines = 1)
+                            Text(t.artists.joinToString { it.name }, color = colors.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
                         }
                         Spacer(Modifier.width(4.dp))
                         val sec = (t.durationMs / 1000)
-                        Text("${sec / 60}:${(sec % 60).toString().padStart(2, '0')}", color = Color.Gray, fontSize = 12.sp)
+                        Text(
+                            "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}",
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        )
                         IconButton(onClick = { tracks.removeAt(currentIndex) }) {
-                            Icon(Icons.Filled.Clear, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Clear, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -1039,8 +1049,8 @@ private fun PreviewSheetContent(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             colors = TextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                focusedContainerColor = Color(0xFF2C2C2E), unfocusedContainerColor = Color(0xFF2C2C2E),
+                focusedTextColor = colors.onSurface, unfocusedTextColor = colors.onSurface,
+                focusedContainerColor = colors.surfaceContainerHigh, unfocusedContainerColor = colors.surfaceContainerHigh,
                 focusedIndicatorColor = green, focusedLabelColor = green, cursorColor = green
             )
         )
@@ -1051,9 +1061,9 @@ private fun PreviewSheetContent(
                 colors = ButtonDefaults.buttonColors(containerColor = green),
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black)
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.onPrimary)
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(Res.string.travel_play), color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.travel_play), color = colors.onPrimary, fontWeight = FontWeight.Bold)
             }
             // Saving needs an account; without one the button only led to a failure message.
             val signedIn = remember { SpotifyRepository.instance?.hasSavedSession() == true }
@@ -1063,20 +1073,20 @@ private fun PreviewSheetContent(
                     onSaveToSpotify(saveName) { ok -> saving = false; saveResult = ok }
                 },
                 enabled = !saving && tracks.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2C2C2E)),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh),
                 modifier = Modifier.weight(1f)
             ) {
-                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Icon(Icons.Filled.Bookmark, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.onSurface)
+                else Icon(Icons.Filled.Bookmark, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(Res.string.travel_save_spotify), color = Color.White, fontSize = 13.sp)
+                Text(stringResource(Res.string.travel_save_spotify), color = colors.onSurface, fontSize = 13.sp)
             }
         }
         saveResult?.let { ok ->
             Spacer(Modifier.height(6.dp))
             Text(
                 if (ok) stringResource(Res.string.travel_save_ok) else stringResource(Res.string.travel_save_fail),
-                color = if (ok) green else Color(0xFFE57373), fontSize = 12.sp
+                color = if (ok) green else colors.error, fontSize = 12.sp
             )
         }
         Spacer(Modifier.height(10.dp))

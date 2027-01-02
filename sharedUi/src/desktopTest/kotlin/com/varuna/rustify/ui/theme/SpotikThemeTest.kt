@@ -317,6 +317,33 @@ class SpotikThemeTest {
     }
 
     @Test
+    fun presetFixedRolesAreGeneratedFromPresetInsteadOfPurpleDefault() {
+        val defaultLight = spotikColorScheme(SpotikTokens.Seed, dark = false)
+        for ((name, seed) in Look.PRESETS) {
+            for ((mode, scheme) in listOf(
+                "light" to spotikColorScheme(seed, dark = false, amoled = false),
+                "dark" to spotikColorScheme(seed, dark = true, amoled = false),
+                "amoled" to spotikColorScheme(seed, dark = true, amoled = true),
+            )) {
+                assertTrue(
+                    scheme.primaryFixed != defaultLight.primaryFixed,
+                    "preset=$name mode=$mode primaryFixed must not copy purple PixelLightColorScheme.primaryFixed",
+                )
+                assertTrue(
+                    scheme.secondaryFixed != defaultLight.secondaryFixed,
+                    "preset=$name mode=$mode secondaryFixed must not copy purple default",
+                )
+                assertTrue(
+                    scheme.tertiaryFixed != defaultLight.tertiaryFixed,
+                    "preset=$name mode=$mode tertiaryFixed must not copy purple default",
+                )
+                assertPair("$name/$mode onPrimaryFixed/primaryFixed", scheme.onPrimaryFixed, scheme.primaryFixed, contrast(scheme.onPrimaryFixed, scheme.primaryFixed), 4.5)
+                assertPair("$name/$mode onPrimaryFixedVariant/primaryFixedDim", scheme.onPrimaryFixedVariant, scheme.primaryFixedDim, contrast(scheme.onPrimaryFixedVariant, scheme.primaryFixedDim), 4.5)
+            }
+        }
+    }
+
+    @Test
     fun matugenPropertiesParserAndPaletteSource() {
         val expected = Color(0xFF7C4DFF)
         assertEquals(expected, parseMatugenAccent("# Matugen\nprimary = \"#7c4dff\"\n"))
@@ -340,6 +367,9 @@ class SpotikThemeTest {
         Look.load(fake, null, matugen)
         assertFalse(Look.dark)
         assertTrue(Look.black)
+        assertFalse(Look.effectiveAmoled, "AMOLED must be disabled when resolved theme is light")
+        Look.setMode(fake, Look.ThemeMode.DARK)
+        assertTrue(Look.effectiveAmoled, "AMOLED must re-activate when returning to dark theme")
         assertEquals(matugen, Look.accent)
         // Reset global Look state for other tests.
         val reset = MemoryPrefs()

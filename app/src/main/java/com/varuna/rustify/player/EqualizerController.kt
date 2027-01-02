@@ -2,6 +2,9 @@ package com.varuna.rustify.player
 
 import android.content.Context
 import android.media.audiofx.Equalizer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The system equaliser on the player's audio session (4.4).
@@ -21,6 +24,12 @@ object EqualizerController {
 
     private var eq: Equalizer? = null
     private var session = 0
+    private val _revision = MutableStateFlow(0)
+    val revision: StateFlow<Int> = _revision.asStateFlow()
+
+    private fun bumpRevision() {
+        _revision.value = _revision.value + 1
+    }
 
     /** Binds to [sessionId]; a no-op for the session already bound. Never throws. */
     @Synchronized
@@ -32,6 +41,7 @@ object EqualizerController {
             session = sessionId
             apply(context)
         }.onFailure { android.util.Log.w("Equalizer", "not available on session $sessionId: ${it.message}") }
+        bumpRevision()
     }
 
     @Synchronized
@@ -39,6 +49,7 @@ object EqualizerController {
         runCatching { eq?.release() }
         eq = null
         session = 0
+        bumpRevision()
     }
 
     fun isEnabled(context: Context) = prefs(context).getBoolean(KEY_ENABLED, false)
@@ -62,6 +73,7 @@ object EqualizerController {
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
         apply(context)
+        bumpRevision()
         // The equaliser needs the PCM in the app, so offload has to step aside now, not next song.
         AudioPlayerService.instance?.applyAudioOffload()
     }
@@ -69,6 +81,41 @@ object EqualizerController {
     fun setPreset(context: Context, index: Int) {
         prefs(context).edit().putInt(KEY_PRESET, index).apply()
         apply(context)
+        bumpRevision()
+    }
+
+    /** Live preview of a band level while dragging — no SharedPreferences I/O. */
+    @Synchronized
+    fun previewBand(index: Int, levelMb: Int) {
+        val e = eq ?: return
+        if (index < 0 || index >= e.numberOfBands) return
+        runCatching { e.setBandLevel(index.toShort(), levelMb.toShort()) }
+    }
+
+    /** Persists the complete custom curve once after the user finishes dragging a slider. */
+    @Synchronized
+    fun commitBands(context: Context, levelsMb: List<Int>) {
+        if (levelsMb.isEmpty()) return
+        prefs(context).edit().putInt(KEY_PRESET, -1).putString(KEY_BANDS, levelsMb.joinToString(",")).apply()
+        apply(context)
+        bumpRevision()
+    }
+
+    /** Resets all bands to flat (0 mB) as a custom curve and persists immediately. */
+    @Synchronized
+    fun resetFlat(context: Context) {
+        val count = eq?.numberOfBands?.toInt() ?: bands().size
+        val zeros = List(count) { 0 }
+        prefs(context).edit().putInt(KEY_PRESET, -1).putString(KEY_BANDS, zeros.joinToString(",")).apply()
+        eq?.let { e ->
+            runCatching {
+                for (i in 0 until e.numberOfBands) {
+                    e.setBandLevel(i.toShort(), 0)
+                }
+            }
+        }
+        apply(context)
+        bumpRevision()
     }
 
     /** Moving a band switches to a custom curve, starting from the levels currently applied. */
@@ -77,8 +124,7 @@ object EqualizerController {
         val levels = bands().map { it.levelMb }.toMutableList()
         if (index !in levels.indices) return
         levels[index] = levelMb
-        prefs(context).edit().putInt(KEY_PRESET, -1).putString(KEY_BANDS, levels.joinToString(",")).apply()
-        apply(context)
+        commitBands(context, levels)
     }
 
     @Synchronized

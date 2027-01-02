@@ -305,12 +305,26 @@ private fun oklchColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false
     val seedLch = srgbToOklch(seed.red, seed.green, seed.blue)
     val h = seedLch.h
     val spec = presetToneSpec(seed, seedLch.c)
+    val effectiveNeutralChroma = if (dark) spec.neutralChroma else minOf(spec.neutralChroma, 0.005)
     fun primary(t: Int) = oklch(t, spec.primaryChroma, h)
     fun secondary(t: Int) = oklch(t, spec.secondaryChroma, h)
     fun tertiary(t: Int) = oklch(t, spec.tertiaryChroma, h + spec.tertiaryHueShift)
-    fun neutral(t: Int) = oklch(t, spec.neutralChroma, h)
+    fun neutral(t: Int) = oklch(t, effectiveNeutralChroma, h)
     fun neutralVariant(t: Int) = oklch(t, spec.neutralVariantChroma, h)
     fun error(t: Int) = oklch(t, 0.19, 0.45)
+
+    val pFixed = primary(90)
+    val pFixedDim = primary(80)
+    val onPFixed = primary(10)
+    val onPFixedVariant = primary(30)
+    val sFixed = secondary(90)
+    val sFixedDim = secondary(80)
+    val onSFixed = secondary(10)
+    val onSFixedVariant = secondary(30)
+    val tFixed = tertiary(90)
+    val tFixedDim = tertiary(80)
+    val onTFixed = tertiary(10)
+    val onTFixedVariant = tertiary(30)
 
     return if (dark) {
         val surface = if (amoled) Color.Black else neutral(6)
@@ -353,6 +367,18 @@ private fun oklchColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false
             surfaceContainerLow = if (amoled) neutral(4) else neutral(10),
             surfaceContainerLowest = lowest,
             surfaceDim = if (amoled) Color.Black else neutral(6),
+            primaryFixed = pFixed,
+            primaryFixedDim = pFixedDim,
+            onPrimaryFixed = onPFixed,
+            onPrimaryFixedVariant = onPFixedVariant,
+            secondaryFixed = sFixed,
+            secondaryFixedDim = sFixedDim,
+            onSecondaryFixed = onSFixed,
+            onSecondaryFixedVariant = onSFixedVariant,
+            tertiaryFixed = tFixed,
+            tertiaryFixedDim = tFixedDim,
+            onTertiaryFixed = onTFixed,
+            onTertiaryFixedVariant = onTFixedVariant,
         )
     } else {
         val surface = neutral(98)
@@ -361,16 +387,16 @@ private fun oklchColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false
             primary = p,
             onPrimary = primary(100),
             primaryContainer = primary(90),
-            onPrimaryContainer = primary(10),
+            onPrimaryContainer = primary(30),
             inversePrimary = primary(80),
             secondary = secondary(40),
             onSecondary = secondary(100),
             secondaryContainer = secondary(90),
-            onSecondaryContainer = secondary(10),
+            onSecondaryContainer = secondary(30),
             tertiary = tertiary(40),
             onTertiary = tertiary(100),
             tertiaryContainer = tertiary(90),
-            onTertiaryContainer = tertiary(10),
+            onTertiaryContainer = tertiary(30),
             background = surface,
             onBackground = neutral(10),
             surface = surface,
@@ -394,6 +420,18 @@ private fun oklchColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false
             surfaceContainerLow = neutral(96),
             surfaceContainerLowest = Color.White,
             surfaceDim = neutral(87),
+            primaryFixed = pFixed,
+            primaryFixedDim = pFixedDim,
+            onPrimaryFixed = onPFixed,
+            onPrimaryFixedVariant = onPFixedVariant,
+            secondaryFixed = sFixed,
+            secondaryFixedDim = sFixedDim,
+            onSecondaryFixed = onSFixed,
+            onSecondaryFixedVariant = onSFixedVariant,
+            tertiaryFixed = tFixed,
+            tertiaryFixedDim = tFixedDim,
+            onTertiaryFixed = onTFixed,
+            onTertiaryFixedVariant = onTFixedVariant,
         )
     }
 }
@@ -404,21 +442,7 @@ fun spotikColorScheme(seed: Color, dark: Boolean, amoled: Boolean = false): Colo
         return if (amoled) base.withAmoledSurfaces() else base
     }
     val base = oklchColorScheme(seed, dark || amoled, amoled = false)
-    val withFixed = base.copy(
-        primaryFixed = PixelLightColorScheme.primaryFixed,
-        primaryFixedDim = PixelLightColorScheme.primaryFixedDim,
-        onPrimaryFixed = PixelLightColorScheme.onPrimaryFixed,
-        onPrimaryFixedVariant = PixelLightColorScheme.onPrimaryFixedVariant,
-        secondaryFixed = PixelLightColorScheme.secondaryFixed,
-        secondaryFixedDim = PixelLightColorScheme.secondaryFixedDim,
-        onSecondaryFixed = PixelLightColorScheme.onSecondaryFixed,
-        onSecondaryFixedVariant = PixelLightColorScheme.onSecondaryFixedVariant,
-        tertiaryFixed = PixelLightColorScheme.tertiaryFixed,
-        tertiaryFixedDim = PixelLightColorScheme.tertiaryFixedDim,
-        onTertiaryFixed = PixelLightColorScheme.onTertiaryFixed,
-        onTertiaryFixedVariant = PixelLightColorScheme.onTertiaryFixedVariant,
-    )
-    return if (amoled) withFixed.withAmoledSurfaces() else withFixed
+    return if (amoled) base.withAmoledSurfaces() else base
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

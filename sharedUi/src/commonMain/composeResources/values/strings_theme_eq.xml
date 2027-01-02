@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ponify_amoled_light_hint">Available in dark theme only</string>
+    <string name="settings_equalizer_start_playback_hint">Start playback to activate the system equalizer</string>
+    <string name="settings_equalizer_custom">Custom</string>
+    <string name="settings_equalizer_reset">Reset</string>
+</resources>

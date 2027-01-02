@@ -21,6 +21,6 @@ fun RustifyTheme(
     // seed preset / cover / matugen / system accent).
     val accent = Look.effectiveAccent
     val dark = Look.dark
-    val black = Look.black
-    SpotikTheme(darkTheme = dark || black, seed = accent, amoled = black, content = content)
+    val amoled = Look.effectiveAmoled
+    SpotikTheme(darkTheme = dark, seed = accent, amoled = amoled, content = content)
 }

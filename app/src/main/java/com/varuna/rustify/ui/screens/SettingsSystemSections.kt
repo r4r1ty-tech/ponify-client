@@ -3,7 +3,6 @@
 
 package com.varuna.rustify.ui.screens
 
-import com.varuna.rustify.ui.theme.AccentColor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.Toast
@@ -24,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,7 +63,8 @@ import kotlinx.coroutines.launch
 // Re-checked on every visit and after the prompt, since reinstalling the app clears it.
 @Composable
 internal fun BatteryOptimizationSection(context: Context) {
-    val green = AccentColor
+    val colors = MaterialTheme.colorScheme
+    val green = colors.primary
     var exempt by remember { mutableStateOf(BatteryOptimization.isExempt(context)) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -82,7 +82,7 @@ internal fun BatteryOptimizationSection(context: Context) {
             Icon(
                 imageVector = if (exempt) Icons.Default.CheckCircle else Icons.Default.Cancel,
                 contentDescription = null,
-                tint = if (exempt) green else Color(0xFFE57373),
+                tint = if (exempt) green else colors.error,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(10.dp))
@@ -91,7 +91,7 @@ internal fun BatteryOptimizationSection(context: Context) {
                     if (exempt) R.string.settings_battery_exempt
                     else R.string.settings_battery_restricted
                 ),
-                color = Color.White, fontSize = 14.sp
+                color = colors.onSurface, fontSize = 14.sp
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -104,7 +104,7 @@ internal fun BatteryOptimizationSection(context: Context) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.settings_battery_vendor_hint),
-                    color = Color(0xFFB0A070), fontSize = 12.sp
+                    color = colors.tertiary, fontSize = 12.sp
                 )
             }
             TextButton(onClick = {
@@ -128,7 +128,8 @@ internal fun BatteryOptimizationSection(context: Context) {
 internal fun WebPlayerSection(context: Context) {
     val prefs = context.getSharedPreferences("rustify_settings", Context.MODE_PRIVATE)
     val scope = rememberCoroutineScope()
-    val green = AccentColor
+    val colors = MaterialTheme.colorScheme
+    val green = colors.primary
     var enabled by remember { mutableStateOf(prefs.getBoolean("web_player_backend", false)) }
     var adblock by remember {
         mutableStateOf(com.varuna.rustify.webplayer.WebPlayerController.adblockEnabled(context))
@@ -190,14 +191,14 @@ internal fun WebPlayerSection(context: Context) {
                 Icon(
                     imageVector = if (step.ok) Icons.Default.CheckCircle else Icons.Default.Cancel,
                     contentDescription = null,
-                    tint = if (step.ok) green else Color(0xFFE57373),
+                    tint = if (step.ok) green else colors.error,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text(stringResource(step.labelRes), color = Color.White, fontSize = 13.sp)
+                    Text(stringResource(step.labelRes), color = colors.onSurface, fontSize = 13.sp)
                     if (step.detail.isNotBlank()) {
-                        Text(step.detail, color = Color.Gray, fontSize = 11.sp)
+                        Text(step.detail, color = colors.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }
@@ -230,6 +231,7 @@ internal fun UpdatesSection(context: Context) {
             }
         )
         Spacer(Modifier.height(8.dp))
+        val colors = MaterialTheme.colorScheme
         Button(
             onClick = {
                 if (checking) return@Button
@@ -246,15 +248,18 @@ internal fun UpdatesSection(context: Context) {
                 }
             },
             enabled = !checking,
-            colors = ButtonDefaults.buttonColors(containerColor = AccentColor),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+            ),
             shape = RoundedCornerShape(10.dp)
         ) {
             if (checking) {
-                CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                CircularProgressIndicator(color = colors.onPrimary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.update_checking), color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.update_checking), color = colors.onPrimary, fontWeight = FontWeight.Bold)
             } else {
-                Text(stringResource(R.string.update_check), color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.update_check), color = colors.onPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -283,8 +288,16 @@ internal fun LoggingSection(context: Context, onViewLogs: () -> Unit) {
             if (it) LogCapture.start() else LogCapture.stop()
         }
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onViewLogs, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)), modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.settings_view_logs), color = Color.White)
+        val colors = MaterialTheme.colorScheme
+        Button(
+            onClick = onViewLogs,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.settings_view_logs), color = colors.onSurface)
         }
         com.varuna.rustify.ui.screens.ReportProblemButton()
     }

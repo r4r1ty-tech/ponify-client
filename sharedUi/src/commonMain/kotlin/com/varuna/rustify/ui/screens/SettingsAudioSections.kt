@@ -1,17 +1,29 @@
 // sharedUi/src/commonMain/kotlin/com/varuna/rustify/ui/screens/SettingsAudioSections.kt
 package com.varuna.rustify.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -27,8 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.engine.EffectsConfig
 import com.varuna.rustify.engine.ReplayGainMode
@@ -72,6 +86,7 @@ fun AutoplayRadioSection() {
  * Loudness normalisation (4.2): loud recordings turned down to YouTube's reference, so consecutive
  * songs from different uploads sound equally loud. On by default; local files are never touched.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NormalizeVolumeSection() {
     val prefs = LocalAppServices.current.audioSettings.prefs
@@ -90,14 +105,18 @@ fun NormalizeVolumeSection() {
         Spacer(Modifier.height(16.dp))
         SettingName(stringResource(Res.string.settings_replaygain))
         Hint(stringResource(Res.string.settings_replaygain_desc))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(top = 4.dp),
+        ) {
             listOf(
                 ReplayGainMode.OFF to Res.string.settings_replaygain_off,
                 ReplayGainMode.AUTO to Res.string.settings_replaygain_auto,
                 ReplayGainMode.TRACK to Res.string.settings_replaygain_track,
                 ReplayGainMode.ALBUM to Res.string.settings_replaygain_album
             ).forEach { (mode, label) ->
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = rgMode == mode,
                     onClick = { rgMode = mode; prefs.putString(EffectsConfig.KEY_REPLAYGAIN_MODE, mode.name) },
                     label = { Text(stringResource(label)) }
@@ -106,16 +125,45 @@ fun NormalizeVolumeSection() {
         }
         if (rgMode != ReplayGainMode.OFF) {
             Hint(stringResource(Res.string.settings_replaygain_preamp), Modifier.padding(top = 8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 listOf(0, 2, 4, 6).forEach { db ->
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = preamp == db,
                         onClick = { preamp = db; prefs.putInt(EffectsConfig.KEY_REPLAYGAIN_PREAMP, db) },
-                        label = { Text("+$db dB") }
+                        label = {
+                            Text(
+                                text = "+$db dB",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     )
                 }
             }
         }
+    }
+}
+
+/** Formats an equaliser band centre frequency (e.g. `60` -> `"60 Hz"`, `3600` -> `"3.6 kHz"`). */
+internal fun formatEqFrequency(hz: Int): String {
+    if (hz < 1000) return "$hz Hz"
+    val tenths = (hz + 50) / 100
+    val whole = tenths / 10
+    val frac = tenths % 10
+    return if (frac == 0) "$whole kHz" else "$whole.$frac kHz"
+}
+
+/** Formats an equaliser band gain in millibels to signed whole dB (e.g. `200` -> `"+2 dB"`, `0` -> `"0 dB"`). */
+internal fun formatEqGainDb(mb: Int): String {
+    val db = (mb / 100.0).roundToInt()
+    return when {
+        db > 0 -> "+$db dB"
+        db == 0 -> "0 dB"
+        else -> "$db dB"
     }
 }
 
@@ -126,52 +174,162 @@ fun NormalizeVolumeSection() {
 @Composable
 fun EqualizerSection() {
     val eq = LocalAppServices.current.audioSettings
-    var enabled by remember { mutableStateOf(eq.eqEnabled()) }
-    var preset by remember { mutableStateOf(eq.eqPreset()) }
-    var bands by remember { mutableStateOf(eq.eqBands()) }
-    val presets = remember { eq.eqPresets() }
+    val colors = MaterialTheme.colorScheme
+    val revision by eq.eqRevision.collectAsState()
+    var enabled by remember(revision) { mutableStateOf(eq.eqEnabled()) }
+    var preset by remember(revision) { mutableStateOf(eq.eqPreset()) }
+    var bands by remember(revision) { mutableStateOf(eq.eqBands()) }
+    val presets = remember(revision) { eq.eqPresets() }
 
     SettingsCard {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             SettingName(stringResource(Res.string.settings_equalizer), Modifier.weight(1f))
-            Switch(checked = enabled, onCheckedChange = { on ->
-                enabled = on
-                eq.setEqEnabled(on)
-                bands = eq.eqBands()
-            },
-                colors = RustifySwitch.colors()
+            Switch(
+                checked = enabled,
+                onCheckedChange = { on ->
+                    enabled = on
+                    eq.setEqEnabled(on)
+                    bands = eq.eqBands()
+                },
+                colors = RustifySwitch.colors(),
             )
         }
         if (bands.isEmpty()) {
-            Hint(stringResource(Res.string.settings_equalizer_unavailable))
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = stringResource(Res.string.settings_equalizer_start_playback_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
             return@SettingsCard
         }
         if (enabled) {
             Spacer(Modifier.height(8.dp))
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(presets.size) { i ->
-                    androidx.compose.material3.FilterChip(
-                        selected = preset == i,
-                        onClick = { preset = i; eq.setEqPreset(i); bands = eq.eqBands() },
-                        label = { Text(presets[i], fontSize = 12.sp) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    item(key = "custom") {
+                        FilterChip(
+                            selected = preset == -1,
+                            onClick = {
+                                preset = -1
+                                eq.commitEqBands(bands.map { it.levelMb })
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(Res.string.settings_equalizer_custom),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                        )
+                    }
+                    items(presets.size) { i ->
+                        FilterChip(
+                            selected = preset == i,
+                            onClick = {
+                                preset = i
+                                eq.setEqPreset(i)
+                                bands = eq.eqBands()
+                            },
+                            label = {
+                                Text(
+                                    text = presets[i],
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = {
+                        eq.resetEqFlat()
+                        preset = -1
+                        bands = bands.map { it.copy(levelMb = 0) }
+                    },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.settings_equalizer_reset),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            val sliderColors = SliderDefaults.colors(
+                thumbColor = colors.primary,
+                activeTrackColor = colors.primary,
+                inactiveTrackColor = colors.surfaceContainerHighest,
+            )
             bands.forEach { band ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val label = if (band.centerHz >= 1000) "${band.centerHz / 1000}k" else "${band.centerHz}"
-                    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.width(44.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = formatEqFrequency(band.centerHz),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.widthIn(min = 58.dp),
+                    )
                     Slider(
                         value = band.levelMb.toFloat(),
                         valueRange = band.minMb.toFloat()..band.maxMb.toFloat(),
                         onValueChange = { v ->
-                            eq.setEqBand(band.index, v.toInt())
+                            val newLevel = v.roundToInt().coerceIn(band.minMb, band.maxMb)
                             preset = -1
-                            bands = eq.eqBands()
+                            bands = bands.map { if (it.index == band.index) it.copy(levelMb = newLevel) else it }
+                            eq.previewEqBand(band.index, newLevel)
                         },
-                        modifier = Modifier.weight(1f)
+                        onValueChangeFinished = {
+                            eq.commitEqBands(bands.map { it.levelMb })
+                        },
+                        colors = sliderColors,
+                        modifier = Modifier.weight(1f),
                     )
-                    Text("${band.levelMb / 100} dB", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.width(48.dp))
+                    Text(
+                        text = formatEqGainDb(band.levelMb),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.widthIn(min = 58.dp),
+                    )
                 }
             }
         }

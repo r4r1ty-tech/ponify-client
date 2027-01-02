@@ -451,7 +451,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 com.varuna.rustify.ui.RememberStringEnvironment()
                 RustifyTheme {
-                    val isDark = com.varuna.rustify.ui.theme.Look.dark || com.varuna.rustify.ui.theme.Look.black
+                    val isDark = com.varuna.rustify.ui.theme.Look.dark
                     val view = androidx.compose.ui.platform.LocalView.current
                     androidx.compose.runtime.DisposableEffect(isDark) {
                         val style = if (isDark) {

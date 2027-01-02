@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ponify_amoled_light_hint">Доступно только в тёмной теме</string>
+    <string name="settings_equalizer_start_playback_hint">Запустите воспроизведение для активации системного эквалайзера</string>
+    <string name="settings_equalizer_custom">Пользовательский</string>
+    <string name="settings_equalizer_reset">Сброс</string>
+</resources>
