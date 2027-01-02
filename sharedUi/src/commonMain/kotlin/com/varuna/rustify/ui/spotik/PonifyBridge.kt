@@ -560,6 +560,21 @@ interface PonifyBridge {
 
     // --- Platform hooks ---
     fun openExternalUrl(url: String): Boolean = false
+
+    // --- External service WebView import ---
+    suspend fun fetchExternalPlaylists(
+        auth: PonifyExternalAuthResult,
+    ): Result<Pair<PonifyExternalAccount, List<PonifyExternalPlaylistItem>>> =
+        Result.failure(UnsupportedOperationException("Not implemented"))
+
+    suspend fun importExternalPlaylists(
+        auth: PonifyExternalAuthResult,
+        playlists: List<PonifyExternalPlaylistItem>,
+        addLikedToFavorites: Boolean = true,
+        downloadAfterImport: Boolean = false,
+        onProgress: (PonifyBatchImportProgress) -> Unit = {},
+    ): Result<PonifyBatchImportResult> =
+        Result.failure(UnsupportedOperationException("Not implemented"))
 }
 
 object EmptyPonifyBridge : PonifyBridge {

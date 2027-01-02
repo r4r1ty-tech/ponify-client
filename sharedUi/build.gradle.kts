@@ -101,6 +101,8 @@ kotlin {
             implementation(libs.androidx.core.ktx)
             // rememberLauncherForActivityResult, for the runtime permissions a screen asks for.
             implementation(libs.androidx.activity.compose)
+            // Isolated ProfileStore + UserAgentMetadata for external service login WebViews.
+            implementation(libs.androidx.webkit)
         }
         getByName("desktopMain").dependencies {
             // As on Android (above).
