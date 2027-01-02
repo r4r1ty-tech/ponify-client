@@ -58,6 +58,9 @@ fun PonifyRemoteSession.withOptimisticSeek(
 fun PonifyRemoteSession.withOptimisticVolume(volume: Float): PonifyRemoteSession =
     copy(state = state.copy(volume = volume.coerceIn(0f, 1f).toDouble()))
 
+const val REMOTE_SESSION_NULL_STATE_STALE_MS: Long = 15_000L
+const val REMOTE_SESSION_EPOCH_HOLD_MS: Long = 30_000L
+
 fun reduceRemoteSessionFromDevices(
     current: PonifyRemoteSession?,
     devices: List<PonifyConnectDevice>,
@@ -66,7 +69,10 @@ fun reduceRemoteSessionFromDevices(
     activeEpoch: Long = 0L,
     nowElapsedMs: Long,
 ): PonifyRemoteSession? {
-    if (activeEpoch > 0L && current != null && activeEpoch < current.activeEpoch) {
+    val epochExpired = activeEpoch > 0L && current != null &&
+        activeEpoch < current.activeEpoch &&
+        (nowElapsedMs - current.receivedAtElapsedMs) > REMOTE_SESSION_EPOCH_HOLD_MS
+    if (activeEpoch > 0L && current != null && activeEpoch < current.activeEpoch && !epochExpired) {
         return current
     }
     val resolvedActiveId = activeDeviceId?.trim()?.takeIf { it.isNotEmpty() }
@@ -79,10 +85,11 @@ fun reduceRemoteSessionFromDevices(
     if (statusLower == "offline") return null
     val isAlive = statusLower == "online" || statusLower == "sleeping"
     if (!isAlive) return null
-    val mergedEpoch = maxOf(activeEpoch, current?.activeEpoch ?: 0L)
+    val mergedEpoch = if (epochExpired) activeEpoch else maxOf(activeEpoch, current?.activeEpoch ?: 0L)
     val pb = dev.playbackState
     if (pb == null) {
-        return if (current?.targetDeviceId == dev.deviceId) {
+        val ageMs = if (current != null) nowElapsedMs - current.receivedAtElapsedMs else Long.MAX_VALUE
+        return if (current?.targetDeviceId == dev.deviceId && ageMs <= REMOTE_SESSION_NULL_STATE_STALE_MS) {
             current.copy(
                 targetDeviceName = dev.deviceName.ifBlank { dev.deviceId },
                 targetPlatform = dev.platform,
@@ -118,7 +125,10 @@ fun reduceRemoteSessionFromState(
     activeEpoch: Long = 0L,
     nowElapsedMs: Long,
 ): PonifyRemoteSession? {
-    if (activeEpoch > 0L && current != null && activeEpoch < current.activeEpoch) {
+    val epochExpired = activeEpoch > 0L && current != null &&
+        activeEpoch < current.activeEpoch &&
+        (nowElapsedMs - current.receivedAtElapsedMs) > REMOTE_SESSION_EPOCH_HOLD_MS
+    if (activeEpoch > 0L && current != null && activeEpoch < current.activeEpoch && !epochExpired) {
         return current
     }
     val resolvedActiveId = eventActiveDeviceId?.trim()?.takeIf { it.isNotEmpty() }
@@ -131,7 +141,7 @@ fun reduceRemoteSessionFromState(
     if (dev != null && dev.status.equals("offline", ignoreCase = true)) {
         return null
     }
-    val mergedEpoch = maxOf(activeEpoch, current?.activeEpoch ?: 0L)
+    val mergedEpoch = if (epochExpired) activeEpoch else maxOf(activeEpoch, current?.activeEpoch ?: 0L)
     val keepOpt = current?.targetDeviceId == eventDeviceId &&
         current.optimisticSeekMs != null &&
         nowElapsedMs < current.optimisticSeekUntilElapsedMs
@@ -303,6 +313,7 @@ internal fun ponifyPlayLocalTracksSmart(
     )
     scope.launch {
         bridge.sendRemoteCommand(remote.targetDeviceId, "play_track", payload)
+            .onFailure { com.varuna.rustify.platform.Log.w("PonifyRemoteSession", "play_track failed: ${it.message}") }
     }
 }
 
@@ -330,7 +341,9 @@ internal fun ponifyShuffleLocalTracksSmart(
     )
     scope.launch {
         bridge.sendRemoteCommand(remote.targetDeviceId, "set_shuffle", """{"enabled":true}""")
+            .onFailure { com.varuna.rustify.platform.Log.w("PonifyRemoteSession", "set_shuffle failed: ${it.message}") }
         bridge.sendRemoteCommand(remote.targetDeviceId, "play_track", payload)
+            .onFailure { com.varuna.rustify.platform.Log.w("PonifyRemoteSession", "play_track (shuffle) failed: ${it.message}") }
     }
 }
 

@@ -538,6 +538,9 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 // Between two songs being joined the music goes on, from the other player.
                 if (!isPlaying && joiner.holding) return
+                // While a pause fade-out is running the UI already reflects paused state; ignore
+                // stale `isPlaying = true` callbacks until the fade finishes or is cancelled.
+                if (isPlaying && pauseFadeActive) return
                 _state.value = _state.value.copy(isPlaying = isPlaying)
                 // PositionSanity: paused, the position must stay where it is; the clock restarts on
                 // resume, so the first tick after it measures against the pause.
@@ -1025,6 +1028,8 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
         goesOn: Boolean = false
     ) {
         val trackId = track.id ?: return
+        cancelPauseFade()
+        if (!goesOn) userPaused = false
         // Whatever the last error was, it is not the one being described any more: this phone is
         // about to play something. Cleared here rather than where the error is shown, because every
         // path back into normal playback goes through this function.
@@ -1902,12 +1907,15 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
      * the phone.
      */
     private fun startTrack(track: FullTrack) {
+        cancelPauseFade()
         if (isCasting) { cast.play(track); return }
         if (web.play(track) { playWithLocalEngine(track) }) return
         playTrack(track)
     }
 
     override fun loadAndPlay(track: FullTrack) {
+        cancelPauseFade()
+        userPaused = false
         // The foreground service is bound inside playTrack() right before playback starts, NOT here —
         // binding it eagerly started the OS's 5s startForeground() clock while a slow backend
         // (Invidious/Deezer) was still resolving, which fired a foreground-service ANR (with the UI
@@ -1965,6 +1973,8 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
         startPositionMs: Long
     ) {
         if (tracks.isEmpty()) return
+        cancelPauseFade()
+        userPaused = false
         // Set before anything plays, and **cleared when absent**: a queue started from somewhere
         // with no context must not inherit the last one, or resuming would take you to an album you
         // never opened.
@@ -1984,7 +1994,13 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
             tracks
         }
 
-        val selectedIdx = baseQueue.indexOfFirst { it.id == selected.id }
+        val selectedIdx = if (shuffle) {
+            0
+        } else if (idx in baseQueue.indices && baseQueue[idx].id == selected.id) {
+            idx
+        } else {
+            baseQueue.indexOfFirst { it.id == selected.id }
+        }
         // Only inject queued tracks that aren't already part of this list — otherwise starting a
         // playlist that contains a queued song silently duplicated it — and only ones still pending
         // against the queue being left behind.
@@ -2002,7 +2018,11 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
         // originalQueue is what cycling shuffle/repeat restores, so the queued tracks have to be in it
         // too (loadAndPlay already did this) — otherwise toggling playback mode silently dropped the
         // songs the user had queued by hand.
-        val origIdx = tracks.indexOfFirst { it.id == selected.id }
+        val origIdx = if (idx in tracks.indices && tracks[idx].id == selected.id) {
+            idx
+        } else {
+            tracks.indexOfFirst { it.id == selected.id }
+        }
         val originalQueue = if (injected.isEmpty()) tracks
             else if (origIdx != -1) tracks.take(origIdx + 1) + injected + tracks.drop(origIdx + 1)
             else tracks + injected
@@ -2612,28 +2632,54 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
     // The pause/resume fade (PauseFade). One job for both directions, so a play that arrives while
     // a pause is still fading takes over from the volume it reached instead of jumping.
     private var pauseFadeJob: kotlinx.coroutines.Job? = null
+    private var pauseFadeActive = false
     private val fadingOut get() = pauseFadeJob?.isActive == true && fadeDirectionOut
     private var fadeDirectionOut = false
 
+    private fun cancelPauseFade(restoreVolume: Boolean = true) {
+        pauseFadeJob?.cancel()
+        pauseFadeJob = null
+        pauseFadeActive = false
+        fadeDirectionOut = false
+        if (restoreVolume && !isDucking) {
+            runCatching { exoPlayer.volume = baseVolume }
+        }
+    }
+
     private fun pauseExo(immediate: Boolean = false) {
         pauseFadeJob?.cancel()
+        pauseFadeJob = null
         joiner.callOff()
         fadeDirectionOut = true
         if (immediate || isDucking || !exoPlayer.isPlaying || !PauseFade.enabled(context)) {
-            exoPlayer.pause()
+            pauseFadeActive = false
+            runCatching { exoPlayer.pause() }
+            _state.value = _state.value.copy(isPlaying = false)
             if (!isDucking) runCatching { exoPlayer.volume = baseVolume }
             return
         }
+        // Immediately reflect paused state in UI so the wavy progress bar flattens without
+        // waiting for the 300 ms audio fade-out.
+        pauseFadeActive = true
+        _state.value = _state.value.copy(isPlaying = false)
         val from = exoPlayer.volume
         pauseFadeJob = mainScope.launch {
-            for (v in PauseFade.ramp(from, 0f)) {
-                runCatching { exoPlayer.volume = v }
-                delay(PauseFade.STEP_MS)
+            try {
+                for (v in PauseFade.ramp(from, 0f)) {
+                    runCatching { exoPlayer.volume = v }
+                    delay(PauseFade.STEP_MS)
+                }
+                runCatching { exoPlayer.pause() }
+            } finally {
+                if (pauseFadeJob === coroutineContext[kotlinx.coroutines.Job]) {
+                    // Back to the track's level while paused, so nothing that resumes without this fade
+                    // starts silent.
+                    if (!isDucking) runCatching { exoPlayer.volume = baseVolume }
+                    pauseFadeActive = false
+                    fadeDirectionOut = false
+                    pauseFadeJob = null
+                }
             }
-            exoPlayer.pause()
-            // Back to the track's level while paused, so nothing that resumes without this fade
-            // starts silent.
-            if (!isDucking) runCatching { exoPlayer.volume = baseVolume }
         }
     }
 
@@ -2645,21 +2691,36 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
     private fun playExo() {
         again()
         val midFadeOut = fadingOut
-        pauseFadeJob?.cancel()
-        fadeDirectionOut = false
-        if (isDucking || (exoPlayer.isPlaying && !midFadeOut) || !PauseFade.enabled(context)) {
+        val wasAlreadyPlaying = exoPlayer.isPlaying
+        cancelPauseFade(restoreVolume = false)
+        userPaused = false
+        if (isDucking || (wasAlreadyPlaying && !midFadeOut) || !PauseFade.enabled(context)) {
             if (!isDucking) runCatching { exoPlayer.volume = baseVolume }
             exoPlayer.play()
+            if (wasAlreadyPlaying || midFadeOut) {
+                _state.value = _state.value.copy(isPlaying = true)
+            }
             return
         }
         val from = if (midFadeOut) exoPlayer.volume else 0f
         runCatching { exoPlayer.volume = from }
         exoPlayer.play()
+        // ExoPlayer may not re-emit onIsPlayingChanged(true) when resuming mid-fade or while still
+        // internally playing, so reflect playing state explicitly.
+        if (midFadeOut || wasAlreadyPlaying) {
+            _state.value = _state.value.copy(isPlaying = true)
+        }
         pauseFadeJob = mainScope.launch {
-            for (v in PauseFade.ramp(from, baseVolume)) {
-                if (isDucking) break
-                runCatching { exoPlayer.volume = v }
-                delay(PauseFade.STEP_MS)
+            try {
+                for (v in PauseFade.ramp(from, baseVolume)) {
+                    if (isDucking) break
+                    runCatching { exoPlayer.volume = v }
+                    delay(PauseFade.STEP_MS)
+                }
+            } finally {
+                if (pauseFadeJob === coroutineContext[kotlinx.coroutines.Job]) {
+                    pauseFadeJob = null
+                }
             }
         }
     }
@@ -2736,6 +2797,7 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
             return
         }
         if (!decision.play) return
+        cancelPauseFade()
         // Moving on by itself or with next/previous steps over what the user blocked (Blocklist),
         // in the direction it was going. All blocked from there on: nothing more plays.
         val blocklist = Blocklist.current(com.varuna.rustify.ui.AndroidAppPlatform(context).prefs())
@@ -2867,6 +2929,7 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
     /** Next, as the user asks for it. A Jam guest asks the host instead (Jam.forward). */
     override fun skipToNext() {
         if (Jam.forward(Jam.next())) return
+        userPaused = false
         nextTrack()
     }
 
@@ -3006,6 +3069,7 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
 
     override fun skipToPrevious() {
         if (Jam.forward(Jam.previous())) return
+        userPaused = false
         // Same reasoning as skipToNext(): Rustify's queue navigates, the page just gets told what to
         // open. seekTo(0) below is already routed to whichever engine is playing.
         val st = _state.value
@@ -3091,6 +3155,8 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
      * than once (tapping the second copy of a repeated song must play *that* row, not the first).
      */
     override fun playSpecificTrackInQueue(trackId: String, youtubeId: String?, queueIndex: Int?) {
+        cancelPauseFade()
+        userPaused = false
         val st = _state.value
         val idx = queueIndex?.takeIf { it in st.queue.indices && st.queue[it].id == trackId }
             ?: st.queue.indexOfFirst { it.id == trackId }

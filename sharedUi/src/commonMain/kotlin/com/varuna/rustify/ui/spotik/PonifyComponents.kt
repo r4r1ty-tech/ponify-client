@@ -103,6 +103,7 @@ import com.varuna.rustify.ui.resources.ponify_ponify_manifest
 import com.varuna.rustify.ui.resources.ponify_ponify_server
 import com.varuna.rustify.ui.resources.ponify_ponify_token
 import com.varuna.rustify.ui.resources.ponify_previous
+import com.varuna.rustify.ui.resources.ponify_remote_command_failed
 import com.varuna.rustify.ui.resources.ponify_provide_token
 import com.varuna.rustify.ui.resources.ponify_queue
 import com.varuna.rustify.ui.resources.ponify_queue_empty
@@ -629,7 +630,7 @@ fun PonifySettingsRow(
     }
 }
 
-/** Mini-player matching PixelPlayer (64 dp, primaryContainer, round 44 dp cover, 36 dp controls). */
+/** Mini-player matching PixelPlayer (64 dp, primaryContainer, round 44 dp cover, 48 dp prev/next touch targets). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PonifyMiniPlayer(
@@ -642,6 +643,7 @@ fun PonifyMiniPlayer(
     remoteSession: PonifyRemoteSession? = null,
     bridge: PonifyBridge = EmptyPonifyBridge,
     manifestTracks: List<PonifyTrackInfo> = emptyList(),
+    onRemoteError: ((String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state = playerStateHolder.value
@@ -686,11 +688,19 @@ fun PonifyMiniPlayer(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "miniPlayCorner",
     )
-    val waveAmplitude by animateFloatAsState(
-        targetValue = if (displayIsPlaying) 1f else 0f,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "miniWaveAmplitude",
-    )
+    val remoteErrorFallback = stringResource(Res.string.ponify_remote_command_failed)
+    val sendRemote: (String) -> Unit = { cmd ->
+        val targetId = remoteSession?.targetDeviceId
+        if (!targetId.isNullOrBlank()) {
+            scope.launch {
+                bridge.sendRemoteCommand(targetId, cmd).onFailure { err ->
+                    com.varuna.rustify.platform.Log.w("PonifyMiniPlayer", "remote command '$cmd' failed: ${err.message}")
+                    val msg = err.message?.takeIf { it.isNotBlank() }?.let { "$remoteErrorFallback: $it" } ?: remoteErrorFallback
+                    onRemoteError?.invoke(msg)
+                }
+            }
+        }
+    }
     val colors = MaterialTheme.colorScheme
     val activeGreen = ponifyConnectActiveGreen()
     val pillShape = RoundedCornerShape(28.dp)
@@ -770,16 +780,16 @@ fun PonifyMiniPlayer(
                 connectButton?.invoke()
                 IconButton(
                     onClick = {
-                        if (isRemote) scope.launch { bridge.sendRemoteCommand(remoteSession!!.targetDeviceId, "prev") }
+                        if (isRemote) sendRemote("prev")
                         else player.skipToPrevious()
                     },
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(Icons.Rounded.SkipPrevious, stringResource(Res.string.ponify_previous), modifier = Modifier.size(24.dp))
                 }
                 FilledIconButton(
                     onClick = {
-                        if (isRemote) scope.launch { bridge.sendRemoteCommand(remoteSession!!.targetDeviceId, "toggle") }
+                        if (isRemote) sendRemote("toggle")
                         else player.togglePlayPause()
                     },
                     modifier = Modifier.size(40.dp),
@@ -793,10 +803,10 @@ fun PonifyMiniPlayer(
                 }
                 IconButton(
                     onClick = {
-                        if (isRemote) scope.launch { bridge.sendRemoteCommand(remoteSession!!.targetDeviceId, "next") }
+                        if (isRemote) sendRemote("next")
                         else player.skipToNext()
                     },
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(Icons.Rounded.SkipNext, stringResource(Res.string.ponify_next), modifier = Modifier.size(24.dp))
                 }
@@ -810,7 +820,7 @@ fun PonifyMiniPlayer(
                         .padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
                     color = indicatorColor,
                     trackColor = indicatorColor.copy(alpha = 0.16f),
-                    amplitude = { waveAmplitude },
+                    amplitude = { if (displayIsPlaying) 1f else 0f },
                     wavelength = 24.dp,
                 )
             }

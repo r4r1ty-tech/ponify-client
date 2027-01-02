@@ -917,6 +917,7 @@ fun PonifyShell(
                     onBack = { navigateBack() },
                     status = status,
                     onOpenSync = { navigateTo(PonifyRoute.Sync) },
+                    onRemoteError = { actionNotice = it },
                 )
                 }
             }
@@ -955,6 +956,7 @@ fun PonifyShell(
                                 remoteSession = remoteSession,
                                 bridge = bridge,
                                 manifestTracks = status.tracks,
+                                onRemoteError = { actionNotice = it },
                                 connectButton = {
                                     PonifyConnectIconButton(
                                         bridge = bridge,
@@ -989,6 +991,7 @@ fun PonifyShell(
                             remoteSession = remoteSession,
                             bridge = bridge,
                             manifestTracks = status.tracks,
+                            onRemoteError = { actionNotice = it },
                             connectButton = {
                                 PonifyConnectIconButton(
                                     bridge = bridge,

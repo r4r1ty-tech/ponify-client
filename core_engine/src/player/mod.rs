@@ -30,8 +30,9 @@ use serde::{Deserialize, Serialize};
 
 /// Past this point into a track, "previous" restarts it instead of going back one.
 ///
-/// The same ten seconds `AudioPlayerService` used, moved here so the rule has one home.
-pub const PREVIOUS_RESTART_THRESHOLD_MS: u64 = 10_000;
+/// Three seconds matches standard player behaviour so pressing previous early in a track goes back
+/// on the first tap.
+pub const PREVIOUS_RESTART_THRESHOLD_MS: u64 = 3_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -395,6 +396,25 @@ mod tests {
 
         assert_eq!(played(&reduce(&mut state, Action::Previous)), Some("t0"));
         assert_eq!(state.index, 0);
+    }
+
+    #[test]
+    fn previous_restart_threshold_is_three_seconds() {
+        assert_eq!(PREVIOUS_RESTART_THRESHOLD_MS, 3_000);
+
+        let mut early = queue_of(3);
+        early.index = 1;
+        early.position_ms = 2_500;
+        assert_eq!(played(&reduce(&mut early, Action::Previous)), Some("t0"));
+        assert_eq!(early.index, 0);
+
+        let mut late = queue_of(3);
+        late.index = 1;
+        late.position_ms = 4_000;
+        let effects = reduce(&mut late, Action::Previous);
+        assert!(effects.contains(&Effect::SeekTo(0)));
+        assert_eq!(played(&effects), None);
+        assert_eq!(late.index, 1);
     }
 
     #[test]

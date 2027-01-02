@@ -821,7 +821,7 @@ class QueuePlayer(
      * and when everything that way is blocked nothing more plays and it stays where it was.
      */
     private fun reduce(action: JsonObject, skipPlay: Boolean = false, startMs: Long = 0, moving: Boolean = false, isAutoRetry: Boolean = false) {
-        val answer = runReducer(state, action) ?: return
+        val answer = runReducer(state, action) ?: fallbackReduce(state, action) ?: return
         val allowed = if (moving && answer.plays) allowedFrom(state.index, answer.state.index) ?: return else answer.state.index
         state = answer.state.copy(index = allowed)
         syncPlaybackModes()
@@ -851,7 +851,90 @@ class QueuePlayer(
     private fun runReducer(from: QueueState, action: JsonObject): ReduceAnswer? = runCatching {
         val raw = backend.reduce(json.encodeToString(QueueState.serializer(), from), action.toString())
         json.decodeFromString(ReduceAnswer.serializer(), raw)
-    }.onFailure { Log.w(TAG, "reduce failed", it) }.getOrNull()
+    }.onFailure { Log.w(TAG, "reduce failed, using Kotlin fallback for ${action["type"]}", it) }.getOrNull()
+
+    /** Safe Kotlin mirror of `core_engine/src/player/mod.rs` used only when the Rust reducer fails. */
+    private fun fallbackReduce(from: QueueState, action: JsonObject): ReduceAnswer? {
+        val type = action["type"]?.jsonPrimitive?.content ?: return null
+        val queue = from.queue
+        if (queue.isEmpty()) {
+            return ReduceAnswer(
+                state = from.copy(index = 0, positionMs = 0),
+                effects = listOf(buildJsonObject { put("type", "stop") }),
+            )
+        }
+        val last = queue.lastIndex
+        val safeIndex = from.index.coerceIn(0, last)
+        fun playEffect(idx: Int) = listOf(
+            buildJsonObject {
+                put("type", "play")
+                put("track", queue[idx])
+                put("positionMs", 0L)
+            },
+            buildJsonObject { put("type", "persist") },
+        )
+        fun seekZeroEffect() = listOf(
+            buildJsonObject {
+                put("type", "seek")
+                put("positionMs", 0L)
+            },
+            buildJsonObject { put("type", "persist") },
+        )
+        fun advance(byHand: Boolean): ReduceAnswer {
+            val nextIdx = when {
+                safeIndex < last -> safeIndex + 1
+                from.repeat == "all" -> 0
+                from.repeat == "one" && byHand -> safeIndex
+                else -> {
+                    return ReduceAnswer(
+                        state = from.copy(index = safeIndex, positionMs = 0),
+                        effects = listOf(
+                            buildJsonObject { put("type", "queue_exhausted"); put("last", queue[safeIndex]) },
+                            buildJsonObject { put("type", "stop") },
+                            buildJsonObject { put("type", "persist") },
+                        ),
+                    )
+                }
+            }
+            return ReduceAnswer(
+                state = from.copy(index = nextIdx, positionMs = 0),
+                effects = playEffect(nextIdx),
+            )
+        }
+        return when (type) {
+            "next" -> advance(byHand = true)
+            "track_ended" -> if (from.repeat == "one") {
+                ReduceAnswer(
+                    state = from.copy(index = safeIndex, positionMs = 0),
+                    effects = listOf(buildJsonObject { put("type", "play"); put("track", queue[safeIndex]); put("positionMs", 0L) }),
+                )
+            } else {
+                advance(byHand = false)
+            }
+            "previous" -> {
+                val always = action["always"]?.jsonPrimitive?.content == "true"
+                if (!always && from.positionMs > 3_000L) {
+                    ReduceAnswer(state = from.copy(index = safeIndex, positionMs = 0), effects = seekZeroEffect())
+                } else {
+                    when {
+                        safeIndex == 0 && from.repeat == "all" -> ReduceAnswer(
+                            state = from.copy(index = last, positionMs = 0),
+                            effects = playEffect(last),
+                        )
+                        safeIndex == 0 -> ReduceAnswer(
+                            state = from.copy(index = 0, positionMs = 0),
+                            effects = seekZeroEffect(),
+                        )
+                        else -> ReduceAnswer(
+                            state = from.copy(index = safeIndex - 1, positionMs = 0),
+                            effects = playEffect(safeIndex - 1),
+                        )
+                    }
+                }
+            }
+            else -> null
+        }
+    }
 
     // ---------------------------------------------------------------------------------------------
     // The engine
@@ -907,7 +990,8 @@ class QueuePlayer(
 
     /** The index the queue would move to when the current track ends, if any. */
     private fun upcomingIndex(): Int? {
-        val answer = runReducer(state, buildJsonObject { put("type", "track_ended") }) ?: return null
+        val action = buildJsonObject { put("type", "track_ended") }
+        val answer = runReducer(state, action) ?: fallbackReduce(state, action) ?: return null
         return if (answer.plays) allowedFrom(state.index, answer.state.index) else null
     }
 

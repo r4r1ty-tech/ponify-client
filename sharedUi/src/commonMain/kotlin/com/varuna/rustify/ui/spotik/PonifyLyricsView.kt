@@ -108,6 +108,8 @@ fun PonifyLyricsOverlay(
     remoteSession: PonifyRemoteSession? = null,
     remoteTrackId: String? = null,
     onSeekOverride: ((Long) -> Unit)? = null,
+    isRemote: Boolean = remoteSession != null,
+    onRemoteCommand: ((command: String, payloadJson: String?) -> Unit)? = null,
 ) {
     val motionScheme = MaterialTheme.motionScheme
     PlatformBackHandler(enabled = visible) { onDismiss() }
@@ -120,8 +122,8 @@ fun PonifyLyricsOverlay(
         val colors = MaterialTheme.colorScheme
         val bridge = LocalAppServices.current.ponifyBridge() ?: EmptyPonifyBridge
 
-        val localLyrics = remember(track.id, visible, remoteSession != null) {
-            if (remoteSession != null) null
+        val localLyrics = remember(track.id, visible, isRemote) {
+            if (isRemote) null
             else track.id?.let { LocalFileLyrics.read(it) } ?: player.preloadedLyrics.value
         }
         val manifestTrack = remember(remoteTrackId, track.name, track.artists, manifestTracks) {
@@ -130,28 +132,34 @@ fun PonifyLyricsOverlay(
             } ?: ponifyManifestTrackForLocal(track.name, track.artists.map { it.name }, manifestTracks)
         }
         var dbLyrics by remember(track.id, manifestTrack?.id, visible) { mutableStateOf(PonifyLyrics()) }
-        val remotePosMs = if (remoteSession != null) rememberInterpolatedRemotePositionMs(remoteSession) else 0L
+        val remotePosMs = if (isRemote && remoteSession != null) rememberInterpolatedRemotePositionMs(remoteSession) else 0L
         var lyricsPositionMs by remember(track.id) { mutableStateOf(player.state.value.positionMs) }
 
-        LaunchedEffect(visible, track.id, manifestTrack?.id, remoteSession != null) {
+        LaunchedEffect(visible, track.id, manifestTrack?.id, isRemote) {
             if (!visible) {
                 dbLyrics = PonifyLyrics()
                 return@LaunchedEffect
             }
-            val path = if (remoteSession != null) null else track.id?.let { TrackRef.localUriOf(it) }?.let { appFileOfUri(it)?.fullPath }
+            val path = if (isRemote) null else track.id?.let { TrackRef.localUriOf(it) }?.let { appFileOfUri(it)?.fullPath }
             dbLyrics = runCatching { bridge.lyricsForTrack(manifestTrack?.id ?: remoteTrackId, path) }
                 .getOrElse { PonifyLyrics() }
         }
 
-        LaunchedEffect(visible, track.id, remoteSession != null) {
-            if (!visible || remoteSession != null) return@LaunchedEffect
+        LaunchedEffect(visible, track.id, isRemote) {
+            if (!visible || isRemote) return@LaunchedEffect
             while (true) {
                 lyricsPositionMs = player.state.value.positionMs
                 delay(200)
             }
         }
 
-        val effectivePositionMs = if (remoteSession != null) remotePosMs else lyricsPositionMs
+        val effectivePositionMs = if (isRemote && remoteSession != null) remotePosMs else lyricsPositionMs
+        val effectiveIsPlaying = if (isRemote && remoteSession != null) remoteSession.state.isPlaying else state.isPlaying
+        val effectiveDurationMs = if (isRemote && remoteSession != null) {
+            (remoteSession.state.durationMs ?: manifestTrack?.durationMs ?: track.durationMs.toLong()).coerceAtLeast(1L)
+        } else {
+            if (state.durationMs > 0) state.durationMs else track.durationMs.toLong().coerceAtLeast(1L)
+        }
         val display = remember(localLyrics, dbLyrics) { ponifyLyricsFor(localLyrics, dbLyrics) }
         val currentIndex = ponifyCurrentLrcLine(display.synced, effectivePositionMs)
         val coverUrl = remember(track.id, track.name, track.artists, manifestTracks) {
@@ -198,14 +206,22 @@ fun PonifyLyricsOverlay(
                     LyricsStage(
                         display = display,
                         currentIndex = currentIndex,
-                        onSeek = { pos -> onSeekOverride?.invoke(pos) ?: player.seekTo(pos) },
+                        onSeek = { pos ->
+                            if (isRemote) onSeekOverride?.invoke(pos)
+                            else onSeekOverride?.invoke(pos) ?: player.seekTo(pos)
+                        },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
 
                     LyricsBottomControls(
                         track = track,
-                        state = state,
+                        positionMs = effectivePositionMs,
+                        durationMs = effectiveDurationMs,
+                        isPlaying = effectiveIsPlaying,
                         player = player,
+                        isRemote = isRemote,
+                        onRemoteCommand = onRemoteCommand,
+                        onSeekOverride = onSeekOverride,
                     )
                 }
             }
@@ -457,13 +473,18 @@ private fun SyncedLyricLine(
 @Composable
 private fun LyricsBottomControls(
     track: FullTrack,
-    state: AudioPlayerState,
+    positionMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
     player: PlayerController,
+    isRemote: Boolean = false,
+    onRemoteCommand: ((command: String, payloadJson: String?) -> Unit)? = null,
+    onSeekOverride: ((Long) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val duration = if (state.durationMs > 0) state.durationMs else track.durationMs.toLong().coerceAtLeast(1L)
-    var draggingMs by remember(track.id) { mutableStateOf<Long?>(null) }
-    val shownPosition = (draggingMs ?: state.positionMs).coerceIn(0L, duration)
+    val duration = durationMs.coerceAtLeast(1L)
+    var draggingMs by remember(track.id, isRemote) { mutableStateOf<Long?>(null) }
+    val shownPosition = (draggingMs ?: positionMs).coerceIn(0L, duration)
 
     Column(
         modifier = Modifier
@@ -478,7 +499,10 @@ private fun LyricsBottomControls(
                 draggingMs = (fraction * duration).toLong().coerceIn(0L, duration)
             },
             onValueChangeFinished = {
-                draggingMs?.let { player.seekTo(it) }
+                draggingMs?.let { pos ->
+                    if (isRemote) onSeekOverride?.invoke(pos)
+                    else onSeekOverride?.invoke(pos) ?: player.seekTo(pos)
+                }
                 draggingMs = null
             },
             colors = SliderDefaults.colors(
@@ -511,7 +535,10 @@ private fun LyricsBottomControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = { player.skipToPrevious() },
+                onClick = {
+                    if (isRemote) onRemoteCommand?.invoke("prev", null)
+                    else player.skipToPrevious()
+                },
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
@@ -525,12 +552,15 @@ private fun LyricsBottomControls(
             Spacer(Modifier.size(16.dp))
 
             val playCorner by animateDpAsState(
-                targetValue = if (state.isPlaying) 18.dp else 27.dp,
+                targetValue = if (isPlaying) 18.dp else 27.dp,
                 animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                 label = "lyricsPlayCorner",
             )
             FilledIconButton(
-                onClick = { player.togglePlayPause() },
+                onClick = {
+                    if (isRemote) onRemoteCommand?.invoke("toggle", null)
+                    else player.togglePlayPause()
+                },
                 modifier = Modifier.size(54.dp),
                 shape = RoundedCornerShape(playCorner),
                 colors = IconButtonDefaults.filledIconButtonColors(
@@ -539,8 +569,8 @@ private fun LyricsBottomControls(
                 ),
             ) {
                 Icon(
-                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (state.isPlaying) {
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isPlaying) {
                         stringResource(Res.string.ponify_pause)
                     } else {
                         stringResource(Res.string.ponify_play)
@@ -552,7 +582,10 @@ private fun LyricsBottomControls(
             Spacer(Modifier.size(16.dp))
 
             IconButton(
-                onClick = { player.skipToNext() },
+                onClick = {
+                    if (isRemote) onRemoteCommand?.invoke("next", null)
+                    else player.skipToNext()
+                },
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(

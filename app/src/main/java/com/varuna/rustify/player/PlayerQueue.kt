@@ -38,6 +38,7 @@ import org.json.JSONObject
 object PlayerQueue {
 
     private const val TAG = "PlayerQueue"
+    private const val PREVIOUS_RESTART_THRESHOLD_MS = 3_000L
 
     /** What the core decided, in the terms this side acts on. */
     data class Decision(
@@ -115,15 +116,16 @@ object PlayerQueue {
                 action.toString()
             )
         }.getOrElse {
-            // A queue that stops responding to its own next button is worse than one that ignores a
-            // core that is not there, so this degrades to "nothing happened" rather than throwing.
-            Log.e(TAG, "the core could not answer $action", it)
-            return fallback
+            Log.w(TAG, "the core could not answer $action, using Kotlin fallback", it)
+            return fallbackDecision(ids, index, positionMs, repeatOne, action)
         }
 
         return runCatching {
             val json = JSONObject(answer)
-            val state = json.optJSONObject("state") ?: return fallback
+            val state = json.optJSONObject("state") ?: run {
+                Log.w(TAG, "core answer missing state for $action, using Kotlin fallback")
+                return fallbackDecision(ids, index, positionMs, repeatOne, action)
+            }
             val effects = json.optJSONArray("effects") ?: JSONArray()
 
             var play = false
@@ -157,8 +159,50 @@ object PlayerQueue {
                 persist = persist
             )
         }.getOrElse {
-            Log.e(TAG, "could not read the core's answer: $answer", it)
-            fallback
+            Log.w(TAG, "could not read the core's answer ($answer), using Kotlin fallback", it)
+            fallbackDecision(ids, index, positionMs, repeatOne, action)
+        }
+    }
+
+    /** Safe Kotlin mirror of `core_engine/src/player/mod.rs` used only when the JNI reducer fails. */
+    private fun fallbackDecision(
+        ids: List<String>,
+        index: Int,
+        positionMs: Long,
+        repeatOne: Boolean,
+        action: JSONObject
+    ): Decision {
+        if (ids.isEmpty()) {
+            return Decision(-1, 0L, play = false, seekTo = null, stop = true, exhausted = false, persist = false)
+        }
+        val safeIndex = index.coerceIn(0, ids.lastIndex)
+        fun advance(byHand: Boolean): Decision {
+            if (safeIndex < ids.lastIndex) {
+                return Decision(safeIndex + 1, 0L, play = true, seekTo = null, stop = false, exhausted = false, persist = true)
+            }
+            if (repeatOne && byHand) {
+                return Decision(safeIndex, 0L, play = true, seekTo = null, stop = false, exhausted = false, persist = true)
+            }
+            return Decision(safeIndex, 0L, play = false, seekTo = null, stop = true, exhausted = true, persist = true)
+        }
+        return when (action.optString("type")) {
+            "next" -> advance(byHand = true)
+            "track_ended" -> if (repeatOne) {
+                Decision(safeIndex, 0L, play = true, seekTo = null, stop = false, exhausted = false, persist = false)
+            } else {
+                advance(byHand = false)
+            }
+            "previous" -> {
+                val always = action.optBoolean("always", false)
+                if (!always && positionMs > PREVIOUS_RESTART_THRESHOLD_MS) {
+                    Decision(safeIndex, 0L, play = false, seekTo = 0L, stop = false, exhausted = false, persist = true)
+                } else if (safeIndex <= 0) {
+                    Decision(0, 0L, play = false, seekTo = 0L, stop = false, exhausted = false, persist = true)
+                } else {
+                    Decision(safeIndex - 1, 0L, play = true, seekTo = null, stop = false, exhausted = false, persist = true)
+                }
+            }
+            else -> Decision(safeIndex, positionMs, play = false, seekTo = null, stop = false, exhausted = false, persist = false)
         }
     }
 

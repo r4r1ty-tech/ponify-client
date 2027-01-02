@@ -125,6 +125,7 @@ import com.varuna.rustify.ui.resources.ponify_ponify_manifest
 import com.varuna.rustify.ui.resources.ponify_ponify_server
 import com.varuna.rustify.ui.resources.ponify_ponify_token
 import com.varuna.rustify.ui.resources.ponify_previous
+import com.varuna.rustify.ui.resources.ponify_remote_command_failed
 import com.varuna.rustify.ui.resources.ponify_provide_token
 import com.varuna.rustify.ui.resources.ponify_queue
 import com.varuna.rustify.ui.resources.ponify_queue_empty
@@ -209,7 +210,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -731,6 +731,7 @@ internal fun PonifyNowPlayingScreen(
     compactModal: Boolean = false,
     status: PonifySyncStatus = PonifySyncStatus(),
     onOpenSync: (() -> Unit)? = null,
+    onRemoteError: ((String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state = playerStateHolder.value
@@ -743,6 +744,31 @@ internal fun PonifyNowPlayingScreen(
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showConnect by remember { mutableStateOf(false) }
+    var localRemoteError by remember { mutableStateOf<String?>(null) }
+    val remoteErrorFallback = stringResource(Res.string.ponify_remote_command_failed)
+    val reportRemoteFailure: (String, Throwable) -> Unit = { cmd, err ->
+        com.varuna.rustify.platform.Log.w("PonifyNowPlaying", "remote command '$cmd' failed: ${err.message}")
+        val msg = err.message?.takeIf { it.isNotBlank() }?.let { "$remoteErrorFallback: $it" } ?: remoteErrorFallback
+        if (onRemoteError != null) onRemoteError(msg) else localRemoteError = msg
+    }
+    val sendRemote: (String, String?) -> Unit = { cmd, payload ->
+        val targetId = remote?.targetDeviceId
+        if (!targetId.isNullOrBlank()) {
+            scope.launch {
+                val res = if (payload != null) {
+                    bridge.sendRemoteCommand(targetId, cmd, payload)
+                } else {
+                    bridge.sendRemoteCommand(targetId, cmd)
+                }
+                res.onFailure { err -> reportRemoteFailure(cmd, err) }
+            }
+        }
+    }
+    val sendRemoteSeek: (Long) -> Unit = { clamped ->
+        scope.launch {
+            bridge.sendRemoteSeek(clamped).onFailure { err -> reportRemoteFailure("seek", err) }
+        }
+    }
     val insetMod = if (compactModal) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier
     if (localTrack == null && remote == null) {
         Surface(modifier = Modifier.fillMaxSize(), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
@@ -840,15 +866,10 @@ internal fun PonifyNowPlayingScreen(
                     }
                     var draggingMs by remember(displayTrack.id, isRemote) { mutableStateOf<Long?>(null) }
                     val shownPosition = (draggingMs ?: position).coerceIn(0L, duration)
-                    val waveAmp by animateFloatAsState(
-                        targetValue = if (displayIsPlaying && draggingMs == null) 1f else 0f,
-                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                        label = "nowPlayingWaveAmp",
-                    )
                     val performSeek: (Long) -> Unit = { posMs ->
                         val clamped = posMs.coerceIn(0L, duration)
                         if (isRemote) {
-                            scope.launch { bridge.sendRemoteSeek(clamped) }
+                            sendRemoteSeek(clamped)
                         } else {
                             player.seekTo(clamped)
                         }
@@ -889,7 +910,7 @@ internal fun PonifyNowPlayingScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = if (isRemote) activeGreen else colors.primary,
                                 trackColor = (if (isRemote) activeGreen else colors.primary).copy(alpha = 0.18f),
-                                amplitude = { waveAmp },
+                                amplitude = { if (displayIsPlaying && draggingMs == null) 1f else 0f },
                                 wavelength = 28.dp,
                             )
                         }
@@ -913,9 +934,7 @@ internal fun PonifyNowPlayingScreen(
                         IconButton(
                             onClick = {
                                 if (isRemote) {
-                                    scope.launch {
-                                        bridge.sendRemoteCommand(remote!!.targetDeviceId, "set_shuffle", """{"enabled":${!shuffleActive}}""")
-                                    }
+                                    sendRemote("set_shuffle", """{"enabled":${!shuffleActive}}""")
                                 } else {
                                     player.toggleShuffle()
                                 }
@@ -930,7 +949,7 @@ internal fun PonifyNowPlayingScreen(
                         }
                         FilledIconButton(
                             onClick = {
-                                if (isRemote) scope.launch { bridge.sendRemoteCommand(remote!!.targetDeviceId, "prev") }
+                                if (isRemote) sendRemote("prev", null)
                                 else player.skipToPrevious()
                             },
                             modifier = Modifier.size(56.dp),
@@ -940,7 +959,7 @@ internal fun PonifyNowPlayingScreen(
                         }
                         FilledIconButton(
                             onClick = {
-                                if (isRemote) scope.launch { bridge.sendRemoteCommand(remote!!.targetDeviceId, "toggle") }
+                                if (isRemote) sendRemote("toggle", null)
                                 else player.togglePlayPause()
                             },
                             modifier = Modifier.size(88.dp),
@@ -950,7 +969,7 @@ internal fun PonifyNowPlayingScreen(
                         }
                         FilledIconButton(
                             onClick = {
-                                if (isRemote) scope.launch { bridge.sendRemoteCommand(remote!!.targetDeviceId, "next") }
+                                if (isRemote) sendRemote("next", null)
                                 else player.skipToNext()
                             },
                             modifier = Modifier.size(56.dp),
@@ -973,9 +992,7 @@ internal fun PonifyNowPlayingScreen(
                         IconButton(
                             onClick = {
                                 if (isRemote) {
-                                    scope.launch {
-                                        bridge.sendRemoteCommand(remote!!.targetDeviceId, "set_repeat", """{"mode":"${repeatMode.next().wire()}"}""")
-                                    }
+                                    sendRemote("set_repeat", """{"mode":"${repeatMode.next().wire()}"}""")
                                 } else {
                                     player.cycleRepeatMode()
                                 }
@@ -1118,13 +1135,7 @@ internal fun PonifyNowPlayingScreen(
                                     val isCurrentItem = i == remote.state.queueIndex || tid == remote.state.trackId
                                     Row(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
-                                            scope.launch {
-                                                bridge.sendRemoteCommand(
-                                                    remote.targetDeviceId,
-                                                    "skip_to_index",
-                                                    """{"index":$i}""",
-                                                )
-                                            }
+                                            sendRemote("skip_to_index", """{"index":$i}""")
                                             showQueue = false
                                         }.padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1194,7 +1205,9 @@ internal fun PonifyNowPlayingScreen(
         onDismiss = { showLyrics = false },
         remoteSession = remote,
         remoteTrackId = remote?.state?.trackId ?: remoteManifest?.id,
-        onSeekOverride = if (isRemote) { pos -> scope.launch { bridge.sendRemoteSeek(pos) } } else null,
+        onSeekOverride = if (isRemote) sendRemoteSeek else null,
+        isRemote = isRemote,
+        onRemoteCommand = if (isRemote) sendRemote else null,
     )
     if (showConnect) {
         PonifyConnectSheet(
@@ -1203,6 +1216,16 @@ internal fun PonifyNowPlayingScreen(
             status = status,
             onOpenSync = onOpenSync,
         )
+    }
+    if (localRemoteError != null) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .then(insetMod)
+                .padding(top = 64.dp),
+        ) {
+            ActionNoticeBanner(localRemoteError) { localRemoteError = null }
+        }
     }
     }
 }
