@@ -3,6 +3,7 @@ package com.varuna.rustify.ui.spotik
 import com.varuna.rustify.player.PlayerController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
 
 /** User preference for download quality policy. */
 enum class PonifyDownloadQuality(val prefValue: String, val cliValue: String?) {
@@ -387,6 +388,123 @@ data class PonifyStatsSummary(
     val fromServer: Boolean = false,
 )
 
+// --- Discover / Wave & Cookie-less Sources models ---
+
+@Serializable
+data class PonifyDiscoverArtistRef(
+    val provider: String = "",
+    val externalId: String = "",
+    val artistKey: String = "",
+    val name: String = "",
+    val pictureUrl: String? = null,
+    val deezerId: String? = null,
+    val mbid: String? = null,
+    val itunesId: String? = null,
+    val inLibrary: Boolean = false,
+    val isFollowed: Boolean = false,
+)
+
+@Serializable
+data class PonifyDiscoverAlbumSummary(
+    val provider: String = "",
+    val externalId: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val artistId: String? = null,
+    val releaseDate: String? = null,
+    val recordType: String? = null,
+    val artworkUrl: String? = null,
+    val trackCount: Int = 0,
+    val inLibrary: Boolean = false,
+    val inLibraryCount: Int = 0,
+)
+
+@Serializable
+data class PonifyDiscoverTrack(
+    val provider: String = "",
+    val externalId: String = "",
+    val trackNo: Int = 0,
+    val discNo: Int = 0,
+    val title: String = "",
+    val artists: List<String> = emptyList(),
+    val album: String? = null,
+    val durationMs: Long = 0L,
+    val isrc: String? = null,
+    val artworkUrl: String? = null,
+    val inLibrary: Boolean = false,
+    val matchedTrackId: String? = null,
+)
+
+@Serializable
+data class PonifyDiscoverAlbumDetail(
+    val provider: String = "",
+    val externalId: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val releaseDate: String? = null,
+    val recordType: String? = null,
+    val artworkUrl: String? = null,
+    val tracks: List<PonifyDiscoverTrack> = emptyList(),
+)
+
+@Serializable
+data class PonifyDiscoverArtistDetail(
+    val provider: String = "",
+    val externalId: String = "",
+    val name: String = "",
+    val pictureUrl: String? = null,
+    val isFollowed: Boolean = false,
+    val albums: List<PonifyDiscoverAlbumSummary> = emptyList(),
+    val topTracks: List<PonifyDiscoverTrack> = emptyList(),
+    val relatedArtists: List<PonifyDiscoverArtistRef> = emptyList(),
+)
+
+@Serializable
+data class PonifyDiscoverSimilarArtist(
+    val provider: String = "",
+    val externalId: String = "",
+    val artistKey: String = "",
+    val name: String = "",
+    val pictureUrl: String? = null,
+    val reasonArtist: String = "",
+    val score: Double = 0.0,
+    val topTracks: List<PonifyDiscoverTrack> = emptyList(),
+)
+
+@Serializable
+data class PonifyDiscoverFeed(
+    val generatedAt: String = "",
+    val providerStatus: Map<String, String> = emptyMap(),
+    val followedArtists: List<PonifyDiscoverArtistRef> = emptyList(),
+    val newReleases: List<PonifyDiscoverAlbumSummary> = emptyList(),
+    val missingAlbums: List<PonifyDiscoverAlbumSummary> = emptyList(),
+    val similarArtists: List<PonifyDiscoverSimilarArtist> = emptyList(),
+)
+
+@Serializable
+data class PonifyDiscoverSearchResult(
+    val query: String = "",
+    val provider: String = "",
+    val artists: List<PonifyDiscoverArtistRef> = emptyList(),
+    val albums: List<PonifyDiscoverAlbumSummary> = emptyList(),
+    val tracks: List<PonifyDiscoverTrack> = emptyList(),
+)
+
+@Serializable
+data class PonifySourceCandidate(
+    val provider: String = "",
+    val sourceType: String = "",
+    val quality: String = "",
+    val url: String? = null,
+    val infohash: String? = null,
+    val magnetUri: String? = null,
+    val query: String? = null,
+    val files: List<String> = emptyList(),
+    val seeders: Int = 0,
+    val sizeBytes: Long = 0L,
+    val verified: Boolean = false,
+)
+
 /**
  * Sync, Auth, Ponify Connect, and Listening Stats bridge.
  * Implemented by `DesktopPonifyBridge` (desktopMain) and `AndroidPonifyBridge` (androidMain);
@@ -616,6 +734,57 @@ interface PonifyBridge {
         onProgress: (PonifyBatchImportProgress) -> Unit = {},
     ): Result<PonifyBatchImportResult> =
         Result.failure(UnsupportedOperationException("Not implemented"))
+
+    // --- Discover / Wave & Cookie-less Sources ---
+    suspend fun loadDiscoverFeed(refresh: Boolean = false): Result<PonifyDiscoverFeed> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
+
+    suspend fun searchDiscover(
+        query: String,
+        type: String = "all",
+        limit: Int = 20,
+    ): Result<PonifyDiscoverSearchResult> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
+
+    suspend fun loadDiscoverAlbum(
+        provider: String,
+        externalId: String,
+    ): Result<PonifyDiscoverAlbumDetail> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
+
+    suspend fun loadDiscoverArtist(
+        provider: String,
+        externalId: String,
+    ): Result<PonifyDiscoverArtistDetail> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
+
+    suspend fun followArtist(artist: PonifyDiscoverArtistRef): Result<Unit> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
+
+    suspend fun unfollowArtist(artistKey: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
+
+    suspend fun searchSources(
+        artist: String,
+        album: String? = null,
+        title: String? = null,
+        isrc: String? = null,
+        durationMs: Long? = null,
+        full: Boolean = true,
+    ): Result<List<PonifySourceCandidate>> =
+        Result.failure(UnsupportedOperationException("sources unavailable"))
+
+    suspend fun addDiscoverTrackToLibrary(
+        track: PonifyDiscoverTrack,
+        downloadNow: Boolean = false,
+    ): Result<String> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
+
+    suspend fun addDiscoverAlbumToLibrary(
+        album: PonifyDiscoverAlbumDetail,
+        downloadNow: Boolean = false,
+    ): Result<List<String>> =
+        Result.failure(UnsupportedOperationException("discover unavailable"))
 }
 
 object EmptyPonifyBridge : PonifyBridge {

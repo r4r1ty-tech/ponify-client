@@ -11,7 +11,19 @@ import com.varuna.rustify.platform.DesktopStores
 import com.varuna.rustify.platform.Log
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.ui.AppPlatform
+import com.varuna.rustify.spotik.core.CanonicalJson
 import com.varuna.rustify.spotik.core.ConnectDevice
+import com.varuna.rustify.spotik.core.DiscoverAlbumDetailDto
+import com.varuna.rustify.spotik.core.DiscoverAlbumSummaryDto
+import com.varuna.rustify.spotik.core.DiscoverArtistDetailDto
+import com.varuna.rustify.spotik.core.DiscoverArtistRefDto
+import com.varuna.rustify.spotik.core.DiscoverFeedDto
+import com.varuna.rustify.spotik.core.DiscoverSearchResponseDto
+import com.varuna.rustify.spotik.core.DiscoverSimilarArtistDto
+import com.varuna.rustify.spotik.core.DiscoverSourcesPlanner
+import com.varuna.rustify.spotik.core.DiscoverTrackSummaryDto
+import com.varuna.rustify.spotik.core.PonifyDiscoverApi
+import com.varuna.rustify.spotik.core.SourceCandidateDto
 import com.varuna.rustify.spotik.core.ConnectEvent
 import com.varuna.rustify.spotik.core.ConnectPlaybackState
 import com.varuna.rustify.spotik.core.ConnectTransferRequest
@@ -2752,5 +2764,403 @@ class DesktopPonifyBridge(
         isLiked = isLiked,
         ownerName = ownerName,
         sourceUrl = sourceUrl,
+    )
+
+    // --- Discover / Wave & Cookie-less Sources ---
+
+    private fun discoverApiOrNull(): PonifyDiscoverApi? {
+        val url = resolveServerUrl() ?: return null
+        val token = readTokenOrNull() ?: return null
+        return PonifyDiscoverApi(sharedHttpClient, url, token, allowInsecureHttp = allowInsecureFor(url))
+    }
+
+    private fun requireDiscoverApi(): PonifyDiscoverApi =
+        discoverApiOrNull() ?: throw IllegalStateException("Server URL or token not configured")
+
+    override suspend fun loadDiscoverFeed(refresh: Boolean): Result<PonifyDiscoverFeed> = withContext(Dispatchers.IO) {
+        runCatching { requireDiscoverApi().fetchFeed(refresh = refresh).toUi() }
+    }
+
+    override suspend fun searchDiscover(
+        query: String,
+        type: String,
+        limit: Int,
+    ): Result<PonifyDiscoverSearchResult> = withContext(Dispatchers.IO) {
+        runCatching { requireDiscoverApi().search(query = query, type = type, limit = limit).toUi() }
+    }
+
+    override suspend fun loadDiscoverAlbum(
+        provider: String,
+        externalId: String,
+    ): Result<PonifyDiscoverAlbumDetail> = withContext(Dispatchers.IO) {
+        runCatching { requireDiscoverApi().fetchAlbum(provider, externalId).toUi() }
+    }
+
+    override suspend fun loadDiscoverArtist(
+        provider: String,
+        externalId: String,
+    ): Result<PonifyDiscoverArtistDetail> = withContext(Dispatchers.IO) {
+        runCatching { requireDiscoverApi().fetchArtist(provider, externalId).toUi() }
+    }
+
+    override suspend fun followArtist(artist: PonifyDiscoverArtistRef): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            requireDiscoverApi().followArtist(
+                artistName = artist.name,
+                deezerId = artist.deezerId ?: if (artist.provider.equals("deezer", ignoreCase = true)) artist.externalId else "",
+                mbid = artist.mbid ?: if (artist.provider.equals("musicbrainz", ignoreCase = true)) artist.externalId else "",
+                itunesId = artist.itunesId ?: if (artist.provider.equals("itunes", ignoreCase = true)) artist.externalId else "",
+                pictureUrl = artist.pictureUrl.orEmpty(),
+            )
+            Unit
+        }
+    }
+
+    override suspend fun unfollowArtist(artistKey: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            requireDiscoverApi().unfollowArtist(artistKey)
+            Unit
+        }
+    }
+
+    override suspend fun searchSources(
+        artist: String,
+        album: String?,
+        title: String?,
+        isrc: String?,
+        durationMs: Long?,
+        full: Boolean,
+    ): Result<List<PonifySourceCandidate>> = withContext(Dispatchers.IO) {
+        runCatching {
+            requireDiscoverApi().searchSources(
+                artist = artist,
+                album = album,
+                title = title,
+                isrc = isrc,
+                durationMs = durationMs,
+                mode = if (full) "full" else "fast",
+            ).map { it.toUi() }
+        }
+    }
+
+    override suspend fun addDiscoverTrackToLibrary(
+        track: PonifyDiscoverTrack,
+        downloadNow: Boolean,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val primaryArtist = track.artists.firstOrNull().orEmpty()
+            val candidates = withTimeoutOrNull(3_000L) {
+                runCatching {
+                    discoverApiOrNull()?.searchSources(
+                        artist = primaryArtist,
+                        album = track.album,
+                        title = track.title,
+                        isrc = track.isrc,
+                        durationMs = track.durationMs.takeIf { it > 0L },
+                        mode = "full",
+                    ).orEmpty()
+                }.getOrDefault(emptyList())
+            }.orEmpty()
+            val ids = enqueueDiscoverTracks(
+                tracks = listOf(track),
+                albumArtistOverride = null,
+                releaseDateOverride = null,
+                candidatesByTrackKey = mapOf(discoverTrackKey(track) to candidates),
+                downloadNow = downloadNow,
+            )
+            ids.firstOrNull() ?: error("track title is empty")
+        }
+    }
+
+    override suspend fun addDiscoverAlbumToLibrary(
+        album: PonifyDiscoverAlbumDetail,
+        downloadNow: Boolean,
+    ): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (album.tracks.isEmpty()) error("album has no tracks")
+            val albumCandidates = withTimeoutOrNull(3_000L) {
+                runCatching {
+                    discoverApiOrNull()?.searchSources(
+                        artist = album.artist,
+                        album = album.title,
+                        title = null,
+                        mode = "full",
+                    ).orEmpty()
+                }.getOrDefault(emptyList())
+            }.orEmpty()
+            val enriched = album.tracks.map { t ->
+                t.copy(
+                    artists = t.artists.ifEmpty { listOfNotNull(album.artist.takeIf(String::isNotBlank)) },
+                    album = t.album?.takeIf(String::isNotBlank) ?: album.title,
+                    artworkUrl = t.artworkUrl?.takeIf(String::isNotBlank) ?: album.artworkUrl,
+                )
+            }
+            enqueueDiscoverTracks(
+                tracks = enriched,
+                albumArtistOverride = album.artist,
+                releaseDateOverride = album.releaseDate,
+                candidatesByTrackKey = enriched.associate { discoverTrackKey(it) to albumCandidates },
+                downloadNow = downloadNow,
+                albumLevelSources = true,
+            )
+        }
+    }
+
+    private fun discoverTrackKey(t: PonifyDiscoverTrack): String =
+        "${t.provider}:${t.externalId}:${t.title}"
+
+    private suspend fun enqueueDiscoverTracks(
+        tracks: List<PonifyDiscoverTrack>,
+        albumArtistOverride: String?,
+        releaseDateOverride: String?,
+        candidatesByTrackKey: Map<String, List<SourceCandidateDto>>,
+        downloadNow: Boolean,
+        albumLevelSources: Boolean = false,
+    ): List<String> {
+        dbPath.parent?.let { Files.createDirectories(it) }
+        val deviceId = currentLocalDeviceId()
+        val nowMs = System.currentTimeMillis()
+        val nowIso = Hlc.format(nowMs)
+        val resultIds = ArrayList<String>(tracks.size)
+        val wantedToAdd = ArrayList<WantedRow>()
+        var addedAnyOp = false
+
+        SqliteSpotikStore(dbPath).use { store ->
+            val hlc = HlcClock { System.currentTimeMillis() }.apply {
+                restore(store.getMeta("hlc_last"), store.getMeta("hlc_offset_ms")?.toLongOrNull() ?: 0L)
+            }
+            val activePool = store.loadTracks().filter { !it.deleted }.toMutableList()
+            for (t in tracks) {
+                val cleanTitle = t.title.trim()
+                if (cleanTitle.isEmpty()) continue
+                val dto = ImportedTrackDto(
+                    title = cleanTitle,
+                    artists = t.artists,
+                    album = t.album,
+                    durationMs = t.durationMs.takeIf { it > 0L },
+                    isrc = t.isrc,
+                    artworkUrl = t.artworkUrl,
+                    externalId = t.externalId.takeIf(String::isNotBlank),
+                    externalSource = t.provider.takeIf(String::isNotBlank),
+                )
+                val existing = PonifyImportMatcher.matchTrack(dto, activePool)?.first
+                if (existing != null) {
+                    resultIds += existing.id
+                    if (downloadNow) {
+                        val recipeJson = CanonicalJson.compact(
+                            DiscoverSourcesPlanner.selectSources(
+                                artist = t.artists.firstOrNull().orEmpty(),
+                                title = cleanTitle,
+                                candidates = candidatesByTrackKey[discoverTrackKey(t)].orEmpty(),
+                                albumLevel = albumLevelSources,
+                            ).primary,
+                        )
+                        wantedToAdd += WantedRow(
+                            trackId = existing.id,
+                            relPath = existing.path ?: "${existing.id}.flac",
+                            state = "pending",
+                            recipeJson = recipeJson,
+                        )
+                    }
+                    continue
+                }
+                val newId = PonifyImportMatcher.generateTrackId(nowMs)
+                val ts = hlc.next()
+                val sourceSelection = DiscoverSourcesPlanner.selectSources(
+                    artist = t.artists.firstOrNull().orEmpty(),
+                    title = cleanTitle,
+                    candidates = candidatesByTrackKey[discoverTrackKey(t)].orEmpty(),
+                    albumLevel = albumLevelSources,
+                )
+                val op = DiscoverSourcesPlanner.buildTrackAddOp(
+                    trackId = newId,
+                    deviceId = deviceId,
+                    ts = ts,
+                    nowIso = nowIso,
+                    title = cleanTitle,
+                    artists = t.artists,
+                    album = t.album,
+                    albumArtist = albumArtistOverride,
+                    releaseDate = releaseDateOverride,
+                    trackNo = t.trackNo,
+                    discNo = t.discNo,
+                    durationMs = t.durationMs,
+                    isrc = t.isrc,
+                    artworkUrl = t.artworkUrl,
+                    sources = sourceSelection,
+                )
+                store.enqueueOutbox(op, nowIso)
+                addedAnyOp = true
+                activePool += Track(
+                    id = newId,
+                    isrc = t.isrc,
+                    title = cleanTitle,
+                    artists = t.artists,
+                    album = t.album,
+                    albumArtist = albumArtistOverride,
+                    releaseDate = releaseDateOverride,
+                    durationMs = t.durationMs.takeIf { it > 0L },
+                    trackNo = t.trackNo.takeIf { it > 0 }?.toLong(),
+                    discNo = t.discNo.takeIf { it > 0 }?.toLong(),
+                    source = sourceSelection.primary,
+                    altSources = sourceSelection.alts,
+                    artworkUrl = t.artworkUrl,
+                    addedAt = nowIso,
+                    updatedAt = ts,
+                    updatedBy = deviceId,
+                )
+                resultIds += newId
+                if (downloadNow) {
+                    wantedToAdd += WantedRow(
+                        trackId = newId,
+                        relPath = "$newId.flac",
+                        state = "pending",
+                        recipeJson = CanonicalJson.compact(sourceSelection.primary),
+                    )
+                }
+            }
+            store.setMeta("hlc_last", hlc.lastTs ?: nowIso)
+            if (wantedToAdd.isNotEmpty()) {
+                val existingWanted = store.loadWanted().associateBy { it.trackId }.toMutableMap()
+                for (w in wantedToAdd) {
+                    existingWanted.putIfAbsent(w.trackId, w)
+                }
+                store.replaceWanted(existingWanted.values.toList())
+            }
+        }
+
+        if (addedAnyOp) {
+            runCatching { syncNow(runFetcher = false, writeM3u = false) }.onFailure { err ->
+                log("discover syncNow failed (kept in outbox): ${SpotikLog.redact(err.message ?: err.javaClass.simpleName)}")
+            }
+        }
+
+        if (downloadNow && resultIds.isNotEmpty()) {
+            if (resultIds.size == 1) {
+                runCatching { downloadTrack(resultIds.first(), writeM3u = true, quality = PonifyDownloadQuality.BEST_AVAILABLE) }
+            } else {
+                val idSet = resultIds.toSet()
+                runCatching {
+                    startDownload(writeM3u = true, quality = PonifyDownloadQuality.BEST_AVAILABLE) { status ->
+                        val selected = status.tracks.filter { it.id in idSet && !it.onDevice }
+                        if (selected.isEmpty()) null
+                        else DownloadTarget(
+                            only = selected.joinToString(",") { it.id },
+                            total = selected.size,
+                            tracks = status.tracks,
+                            targetTracks = selected,
+                            first = selected.firstOrNull(),
+                        )
+                    }
+                }
+            }
+        }
+        return resultIds
+    }
+
+    private fun DiscoverArtistRefDto.toUi() = PonifyDiscoverArtistRef(
+        provider = provider,
+        externalId = externalId,
+        artistKey = artistKey,
+        name = name,
+        pictureUrl = pictureUrl,
+        deezerId = deezerId,
+        mbid = mbid,
+        itunesId = itunesId,
+        inLibrary = inLibrary,
+        isFollowed = isFollowed,
+    )
+
+    private fun DiscoverAlbumSummaryDto.toUi() = PonifyDiscoverAlbumSummary(
+        provider = provider,
+        externalId = externalId,
+        title = title,
+        artist = artist,
+        artistId = artistId,
+        releaseDate = releaseDate,
+        recordType = recordType,
+        artworkUrl = artworkUrl,
+        trackCount = trackCount,
+        inLibrary = inLibrary,
+        inLibraryCount = inLibraryCount,
+    )
+
+    private fun DiscoverTrackSummaryDto.toUi() = PonifyDiscoverTrack(
+        provider = provider,
+        externalId = externalId,
+        trackNo = trackNo,
+        discNo = discNo,
+        title = title,
+        artists = artists,
+        album = album,
+        durationMs = durationMs,
+        isrc = isrc,
+        artworkUrl = artworkUrl,
+        inLibrary = inLibrary,
+        matchedTrackId = matchedTrackId,
+    )
+
+    private fun DiscoverAlbumDetailDto.toUi() = PonifyDiscoverAlbumDetail(
+        provider = provider,
+        externalId = externalId,
+        title = title,
+        artist = artist,
+        releaseDate = releaseDate,
+        recordType = recordType,
+        artworkUrl = artworkUrl,
+        tracks = tracks.map { it.toUi() },
+    )
+
+    private fun DiscoverArtistDetailDto.toUi() = PonifyDiscoverArtistDetail(
+        provider = provider,
+        externalId = externalId,
+        name = name,
+        pictureUrl = pictureUrl,
+        isFollowed = isFollowed,
+        albums = albums.map { it.toUi() },
+        topTracks = topTracks.map { it.toUi() },
+        relatedArtists = relatedArtists.map { it.toUi() },
+    )
+
+    private fun DiscoverSimilarArtistDto.toUi() = PonifyDiscoverSimilarArtist(
+        provider = provider,
+        externalId = externalId,
+        artistKey = artistKey,
+        name = name,
+        pictureUrl = pictureUrl,
+        reasonArtist = reasonArtist,
+        score = score,
+        topTracks = topTracks.map { it.toUi() },
+    )
+
+    private fun DiscoverFeedDto.toUi() = PonifyDiscoverFeed(
+        generatedAt = generatedAt,
+        providerStatus = providerStatus,
+        followedArtists = followedArtists.map { it.toUi() },
+        newReleases = newReleases.map { it.toUi() },
+        missingAlbums = missingAlbums.map { it.toUi() },
+        similarArtists = similarArtists.map { it.toUi() },
+    )
+
+    private fun DiscoverSearchResponseDto.toUi() = PonifyDiscoverSearchResult(
+        query = query,
+        provider = provider,
+        artists = artists.map { it.toUi() },
+        albums = albums.map { it.toUi() },
+        tracks = tracks.map { it.toUi() },
+    )
+
+    private fun SourceCandidateDto.toUi() = PonifySourceCandidate(
+        provider = provider,
+        sourceType = sourceType,
+        quality = quality,
+        url = url,
+        infohash = infohash,
+        magnetUri = magnetUri,
+        query = query,
+        files = files.orEmpty(),
+        seeders = seeders,
+        sizeBytes = sizeBytes,
+        verified = verified,
     )
 }

@@ -423,6 +423,9 @@ class SpotikUiLogicTest {
     @Test
     fun ponifyRouteIndexOrdersTopLevelAndDetailRoutes() {
         assertEquals(0, ponifyRouteIndex(PonifyRoute.Home))
+        assertEquals(1, ponifyRouteIndex(PonifyRoute.Discover))
+        assertEquals(1, ponifyRouteIndex(PonifyRoute.DiscoverAlbum("deezer", "42")))
+        assertEquals(1, ponifyRouteIndex(PonifyRoute.DiscoverArtist("deezer", "27")))
         assertEquals(1, ponifyRouteIndex(PonifyRoute.Search))
         assertEquals(2, ponifyRouteIndex(PonifyRoute.Library))
         assertEquals(2, ponifyRouteIndex(PonifyRoute.LocalAlbumDetail("alb")))
@@ -707,7 +710,13 @@ class SpotikUiLogicTest {
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Library))
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Liked))
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Albums))
-        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Sync))
+        assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Discover))
+        assertEquals(PonifyRoute.Discover, ponifyParentRoute(PonifyRoute.DiscoverAlbum("deezer", "42")))
+        assertEquals(PonifyRoute.Discover, ponifyParentRoute(PonifyRoute.DiscoverArtist("deezer", "27")))
+        assertEquals(PonifyRoute.Settings, ponifyParentRoute(PonifyRoute.Sync))
+        assertEquals("ac dc", normalizeDiscoverArtistKey("AC/DC"))
+        assertEquals("daft punk", normalizeDiscoverArtistKey("  Daft  Punk! "))
+        assertEquals("кино в цой", normalizeDiscoverArtistKey("Кино / В. Цой"))
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.Settings))
         assertEquals(PonifyRoute.Home, ponifyParentRoute(PonifyRoute.NowPlaying))
     }

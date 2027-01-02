@@ -379,6 +379,9 @@ import com.varuna.rustify.ui.resources.settings_title
 
 internal sealed interface PonifyRoute {
     data object Home : PonifyRoute
+    data object Discover : PonifyRoute
+    data class DiscoverAlbum(val provider: String, val externalId: String) : PonifyRoute
+    data class DiscoverArtist(val provider: String, val externalId: String) : PonifyRoute
     data object Search : PonifyRoute
     data object Library : PonifyRoute
     data object Liked : PonifyRoute

@@ -36,6 +36,8 @@ import com.varuna.rustify.ui.resources.ponify_cursor
 import com.varuna.rustify.ui.resources.ponify_default_preset
 import com.varuna.rustify.ui.resources.ponify_device_id
 import com.varuna.rustify.ui.resources.ponify_diagnostics_logs
+import com.varuna.rustify.ui.resources.ponify_discover
+import com.varuna.rustify.ui.resources.ponify_discover_short
 import com.varuna.rustify.ui.resources.ponify_download
 import com.varuna.rustify.ui.resources.ponify_download_album
 import com.varuna.rustify.ui.resources.ponify_download_error
@@ -301,6 +303,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
@@ -316,6 +319,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -485,6 +489,7 @@ fun PonifyShell(
     var route by remember {
         mutableStateOf(
             PonifyRouteMemory.route ?: when (ponifyDebugEnv("PONIFY_UI_START")) {
+                "discover" -> PonifyRoute.Discover
                 "search" -> PonifyRoute.Search
                 "library" -> PonifyRoute.Library
                 "liked" -> PonifyRoute.Liked
@@ -526,6 +531,7 @@ fun PonifyShell(
         } else {
             val next = when (target.route) {
                 "home" -> PonifyRoute.Home
+                "discover" -> PonifyRoute.Discover
                 "search" -> PonifyRoute.Search
                 "library" -> PonifyRoute.Library
                 "liked" -> PonifyRoute.Liked
@@ -792,6 +798,33 @@ fun PonifyShell(
                     onOpenConnect = { showConnectSheet = true },
                     onOpenCreatePlaylist = { showCreatePlaylistDialog = true },
                 )
+                PonifyRoute.Discover -> PonifyDiscoverScreen(
+                    status = status,
+                    bridge = bridge,
+                    onOpenAlbum = { provider, externalId -> navigateTo(PonifyRoute.DiscoverAlbum(provider, externalId)) },
+                    onOpenArtist = { provider, externalId -> navigateTo(PonifyRoute.DiscoverArtist(provider, externalId)) },
+                    onOpenSettings = { navigateTo(PonifyRoute.Settings) },
+                    onReload = { scope.launch { reload() } },
+                    onNotice = { actionNotice = it },
+                )
+                is PonifyRoute.DiscoverAlbum -> PonifyDiscoverAlbumScreen(
+                    provider = r.provider,
+                    externalId = r.externalId,
+                    bridge = bridge,
+                    onBack = { navigateBack() },
+                    onReload = { scope.launch { reload() } },
+                    onNotice = { actionNotice = it },
+                )
+                is PonifyRoute.DiscoverArtist -> PonifyDiscoverArtistScreen(
+                    provider = r.provider,
+                    externalId = r.externalId,
+                    bridge = bridge,
+                    onBack = { navigateBack() },
+                    onOpenAlbum = { provider, externalId -> navigateTo(PonifyRoute.DiscoverAlbum(provider, externalId)) },
+                    onOpenArtist = { provider, externalId -> navigateTo(PonifyRoute.DiscoverArtist(provider, externalId)) },
+                    onReload = { scope.launch { reload() } },
+                    onNotice = { actionNotice = it },
+                )
                 PonifyRoute.Search -> PonifySearchScreen(
                     status = status,
                     localTracks = localTracks,
@@ -887,6 +920,8 @@ fun PonifyShell(
                         com.varuna.rustify.ui.screens.Overlays.setting = null
                         navigateTo(PonifyRoute.LegacySettings(slot))
                     },
+                    onReload = { scope.launch { reload() } },
+                    onNotice = { actionNotice = it },
                 )
                 is PonifyRoute.LegacySettings -> PonifyLegacySettingsScreen(
                     slot = r.slot,
@@ -1147,10 +1182,12 @@ internal const val PONIFY_BACK_STACK_LIMIT = 32
 
 internal fun ponifyParentRoute(route: PonifyRoute): PonifyRoute? = when (route) {
     PonifyRoute.Home -> null
+    is PonifyRoute.DiscoverAlbum, is PonifyRoute.DiscoverArtist -> PonifyRoute.Discover
     is PonifyRoute.AlbumDetail -> PonifyRoute.Albums
     is PonifyRoute.LocalAlbumDetail -> PonifyRoute.Library
     is PonifyRoute.PlaylistDetail -> PonifyRoute.Library
     PonifyRoute.ImportPlaylist -> PonifyRoute.Home
+    PonifyRoute.Sync -> PonifyRoute.Settings
     PonifyRoute.LogViewer -> PonifyRoute.LegacySettings("ADVANCED")
     is PonifyRoute.LegacySettings, PonifyRoute.Appearance -> PonifyRoute.Settings
     else -> PonifyRoute.Home
@@ -1177,7 +1214,7 @@ internal fun ponifyPushBackStack(
 
 internal fun ponifyRouteIndex(route: PonifyRoute): Int = when (route) {
     PonifyRoute.Home -> 0
-    PonifyRoute.Search -> 1
+    PonifyRoute.Discover, is PonifyRoute.DiscoverAlbum, is PonifyRoute.DiscoverArtist, PonifyRoute.Search -> 1
     PonifyRoute.Library, is PonifyRoute.LocalAlbumDetail, is PonifyRoute.PlaylistDetail, PonifyRoute.ImportPlaylist -> 2
     PonifyRoute.Liked -> 3
     PonifyRoute.Albums, is PonifyRoute.AlbumDetail -> 4
@@ -1200,6 +1237,7 @@ internal fun PonifyRail(
     val colors = MaterialTheme.colorScheme
     val railShape = RoundedCornerShape(24.dp)
     val settingsSelected = route == PonifyRoute.Settings ||
+        route == PonifyRoute.Sync ||
         route == PonifyRoute.Appearance ||
         route == PonifyRoute.LogViewer ||
         route is PonifyRoute.LegacySettings
@@ -1273,6 +1311,16 @@ internal fun PonifyRail(
                         selectedIcon = Icons.Rounded.Home,
                     )
                     PonifyNavItem(
+                        icon = Icons.Outlined.Explore,
+                        label = stringResource(Res.string.ponify_discover),
+                        selected = route == PonifyRoute.Discover ||
+                            route is PonifyRoute.DiscoverAlbum ||
+                            route is PonifyRoute.DiscoverArtist,
+                        onClick = { onNavigate(PonifyRoute.Discover) },
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIcon = Icons.Rounded.Explore,
+                    )
+                    PonifyNavItem(
                         icon = Icons.Outlined.Search,
                         label = stringResource(Res.string.ponify_search),
                         selected = route == PonifyRoute.Search,
@@ -1305,13 +1353,6 @@ internal fun PonifyRail(
                         onClick = { onNavigate(PonifyRoute.Albums) },
                         modifier = Modifier.fillMaxWidth(),
                         selectedIcon = Icons.Rounded.Album,
-                    )
-                    PonifyNavItem(
-                        icon = Icons.Rounded.Sync,
-                        label = stringResource(Res.string.ponify_sync),
-                        selected = route == PonifyRoute.Sync,
-                        onClick = { onNavigate(PonifyRoute.Sync) },
-                        modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.weight(1f))
                     Row(
@@ -1373,6 +1414,7 @@ internal fun PonifyBottomBar(
     val colors = MaterialTheme.colorScheme
     val barShape = RoundedCornerShape(28.dp)
     val settingsSelected = route == PonifyRoute.Settings ||
+        route == PonifyRoute.Sync ||
         route == PonifyRoute.Appearance ||
         route == PonifyRoute.LogViewer ||
         route is PonifyRoute.LegacySettings
@@ -1394,14 +1436,16 @@ internal fun PonifyBottomBar(
             ) {
                     if (compactPhone) {
                         val homeSelected = route == PonifyRoute.Home
+                        val discoverSelected = route == PonifyRoute.Discover ||
+                            route is PonifyRoute.DiscoverAlbum ||
+                            route is PonifyRoute.DiscoverArtist
                         val likedSelected = route == PonifyRoute.Liked
                         val albumsSelected = route == PonifyRoute.Albums || route is PonifyRoute.AlbumDetail
-                        val syncSelected = route == PonifyRoute.Sync
                         val tabSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
-                        val homeWeight by animateFloatAsState(if (homeSelected) 2.4f else 1f, tabSpring, label = "homeWeight")
-                        val likedWeight by animateFloatAsState(if (likedSelected) 2.5f else 1f, tabSpring, label = "likedWeight")
-                        val albumsWeight by animateFloatAsState(if (albumsSelected) 2.4f else 1f, tabSpring, label = "albumsWeight")
-                        val syncWeight by animateFloatAsState(if (syncSelected) 2.0f else 1f, tabSpring, label = "syncWeight")
+                        val homeWeight by animateFloatAsState(if (homeSelected) 2.2f else 1f, tabSpring, label = "homeWeight")
+                        val discoverWeight by animateFloatAsState(if (discoverSelected) 2.2f else 1f, tabSpring, label = "discoverWeight")
+                        val likedWeight by animateFloatAsState(if (likedSelected) 2.4f else 1f, tabSpring, label = "likedWeight")
+                        val albumsWeight by animateFloatAsState(if (albumsSelected) 2.3f else 1f, tabSpring, label = "albumsWeight")
                         val settingsWeight by animateFloatAsState(if (settingsSelected) 2.1f else 1f, tabSpring, label = "settingsWeight")
                         PonifyNavItem(
                             Icons.Outlined.Home,
@@ -1410,6 +1454,15 @@ internal fun PonifyBottomBar(
                             { onNavigate(PonifyRoute.Home) },
                             modifier = Modifier.weight(homeWeight),
                             selectedIcon = Icons.Rounded.Home,
+                            compact = true,
+                        )
+                        PonifyNavItem(
+                            Icons.Outlined.Explore,
+                            stringResource(Res.string.ponify_discover_short),
+                            discoverSelected,
+                            { onNavigate(PonifyRoute.Discover) },
+                            modifier = Modifier.weight(discoverWeight),
+                            selectedIcon = Icons.Rounded.Explore,
                             compact = true,
                         )
                         PonifyNavItem(
@@ -1431,14 +1484,6 @@ internal fun PonifyBottomBar(
                             compact = true,
                         )
                         PonifyNavItem(
-                            Icons.Rounded.Sync,
-                            stringResource(Res.string.ponify_sync_short),
-                            syncSelected,
-                            { onNavigate(PonifyRoute.Sync) },
-                            modifier = Modifier.weight(syncWeight),
-                            compact = true,
-                        )
-                        PonifyNavItem(
                             Icons.Outlined.Settings,
                             stringResource(Res.string.ponify_settings_short),
                             settingsSelected,
@@ -1449,10 +1494,14 @@ internal fun PonifyBottomBar(
                         )
                     } else {
                         val homeSelected = route == PonifyRoute.Home
+                        val discoverSelected = route == PonifyRoute.Discover ||
+                            route is PonifyRoute.DiscoverAlbum ||
+                            route is PonifyRoute.DiscoverArtist
                         val searchSelected = route == PonifyRoute.Search
                         val librarySelected = route == PonifyRoute.Library
                         val tabSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
                         val homeWeight by animateFloatAsState(if (homeSelected) 2.2f else 1f, tabSpring, label = "desktopHomeWeight")
+                        val discoverWeight by animateFloatAsState(if (discoverSelected) 2.2f else 1f, tabSpring, label = "desktopDiscoverWeight")
                         val searchWeight by animateFloatAsState(if (searchSelected) 2.2f else 1f, tabSpring, label = "desktopSearchWeight")
                         val libraryWeight by animateFloatAsState(if (librarySelected) 2.4f else 1f, tabSpring, label = "desktopLibraryWeight")
                         val settingsWeight by animateFloatAsState(if (settingsSelected) 2.4f else 1f, tabSpring, label = "desktopSettingsWeight")
@@ -1463,6 +1512,15 @@ internal fun PonifyBottomBar(
                             { onNavigate(PonifyRoute.Home) },
                             modifier = Modifier.weight(homeWeight),
                             selectedIcon = Icons.Rounded.Home,
+                            compact = true,
+                        )
+                        PonifyNavItem(
+                            Icons.Outlined.Explore,
+                            stringResource(Res.string.ponify_discover),
+                            discoverSelected,
+                            { onNavigate(PonifyRoute.Discover) },
+                            modifier = Modifier.weight(discoverWeight),
+                            selectedIcon = Icons.Rounded.Explore,
                             compact = true,
                         )
                         PonifyNavItem(

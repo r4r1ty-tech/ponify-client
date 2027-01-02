@@ -134,6 +134,13 @@ import com.varuna.rustify.ui.resources.ponify_search_library
 import com.varuna.rustify.ui.resources.ponify_search_liked
 import com.varuna.rustify.ui.resources.ponify_search_placeholder
 import com.varuna.rustify.ui.resources.ponify_search_settings
+import com.varuna.rustify.ui.resources.ponify_settings_sync_card_configure
+import com.varuna.rustify.ui.resources.ponify_settings_sync_card_connected
+import com.varuna.rustify.ui.resources.ponify_settings_sync_card_last_fmt
+import com.varuna.rustify.ui.resources.ponify_settings_sync_card_metrics_fmt
+import com.varuna.rustify.ui.resources.ponify_settings_sync_card_never
+import com.varuna.rustify.ui.resources.ponify_settings_sync_card_not_configured
+import com.varuna.rustify.ui.resources.ponify_settings_sync_card_sync_now
 import com.varuna.rustify.ui.resources.ponify_server
 import com.varuna.rustify.ui.resources.ponify_server_fmt
 import com.varuna.rustify.ui.resources.ponify_server_token
@@ -292,6 +299,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -465,6 +473,167 @@ internal fun ponifyShowExternalSourcesRow(
 ): Boolean = !SpotikMode.ENABLED || allowExternalSources
 
 @Composable
+private fun PonifySettingsSyncHeroCard(
+    status: PonifySyncStatus,
+    syncing: Boolean,
+    onSyncNow: () -> Unit,
+    onConfigure: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val connected = status.configured && status.hasToken
+    val badgeContainer = if (connected) colors.primaryContainer else colors.surfaceContainerHigh
+    val badgeContent = if (connected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val dotColor = if (connected) colors.primary else colors.outlineVariant
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (connected) colors.primaryContainer else colors.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Sync,
+                        contentDescription = null,
+                        tint = if (connected) colors.onPrimaryContainer else colors.onSecondaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.ponify_sync_title),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (status.serverUrl.isNotBlank()) {
+                            status.serverUrl
+                        } else {
+                            stringResource(Res.string.ponify_sync_default_desc)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = badgeContainer,
+                    contentColor = badgeContent,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (connected) Res.string.ponify_settings_sync_card_connected
+                                else Res.string.ponify_settings_sync_card_not_configured,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        Res.string.ponify_settings_sync_card_metrics_fmt,
+                        status.cursor.toString(),
+                        status.pendingOps,
+                    ),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = status.lastSyncAt?.takeIf { it.isNotBlank() }?.let {
+                        stringResource(Res.string.ponify_settings_sync_card_last_fmt, it)
+                    } ?: stringResource(Res.string.ponify_settings_sync_card_never),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onSyncNow,
+                    enabled = connected && !syncing,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    if (syncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.onSecondaryContainer,
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(Res.string.ponify_settings_sync_card_sync_now),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Button(
+                    onClick = onConfigure,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.ponify_settings_sync_card_configure),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun PonifySettingsScreen(
     status: PonifySyncStatus,
     onBack: () -> Unit,
@@ -472,10 +641,14 @@ internal fun PonifySettingsScreen(
     onSync: () -> Unit,
     onLegacy: (String) -> Unit,
     bridge: PonifyBridge = EmptyPonifyBridge,
+    onReload: () -> Unit = {},
+    onNotice: (String) -> Unit = {},
 ) {
     val prefs = LocalAppPlatform.current.prefs()
+    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var statsRefreshNonce by remember { mutableStateOf(0) }
+    var syncingNow by remember { mutableStateOf(false) }
     data class RowItem(
         val title: String,
         val subtitle: String,
@@ -501,18 +674,6 @@ internal fun PonifySettingsScreen(
                     iconTone = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                     action = onAppearance,
-                ),
-                RowItem(
-                    title = stringResource(Res.string.ponify_sync_title),
-                    subtitle = if (status.configured) {
-                        stringResource(Res.string.ponify_server_fmt, status.serverUrl)
-                    } else {
-                        stringResource(Res.string.ponify_sync_default_desc)
-                    },
-                    icon = Icons.Rounded.Sync,
-                    iconTone = MaterialTheme.colorScheme.secondaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    action = onSync,
                 ),
             ),
         ),
@@ -597,6 +758,8 @@ internal fun PonifySettingsScreen(
         ),
     )
 
+    val syncTitleLocalized = stringResource(Res.string.ponify_sync_title)
+    val syncDescLocalized = stringResource(Res.string.ponify_sync_default_desc)
     val filteredSections = sections.mapNotNull { section ->
         val matching = if (query.isBlank()) {
             section.rows
@@ -627,6 +790,46 @@ internal fun PonifySettingsScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            val showSyncHero = query.isBlank() ||
+                syncTitleLocalized.contains(query, ignoreCase = true) ||
+                syncDescLocalized.contains(query, ignoreCase = true) ||
+                "sync".contains(query, ignoreCase = true) ||
+                "синхр".contains(query, ignoreCase = true) ||
+                "сервер".contains(query, ignoreCase = true) ||
+                status.serverUrl.contains(query, ignoreCase = true)
+            if (showSyncHero) {
+                item(key = "sync_hero_card") {
+                    PonifySettingsSyncHeroCard(
+                        status = status,
+                        syncing = syncingNow,
+                        onSyncNow = {
+                            if (!syncingNow) {
+                                syncingNow = true
+                                scope.launch {
+                                    val msg = runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            bridge.syncNow(
+                                                runFetcher = false,
+                                                writeM3u = prefs.getBoolean("ponify_write_m3u", true),
+                                            )
+                                        }
+                                    }.fold(
+                                        onSuccess = { it.localized() },
+                                        onFailure = { it.message ?: it.javaClass.simpleName },
+                                    )
+                                    syncingNow = false
+                                    onNotice(msg)
+                                    onReload()
+                                }
+                            }
+                        },
+                        onConfigure = onSync,
+                    )
+                }
+                item(key = "sync_hero_spacer") {
+                    Spacer(Modifier.height(14.dp))
+                }
+            }
             filteredSections.forEachIndexed { sectionIndex, section ->
                 if (sectionIndex > 0) {
                     item(key = "spacer_$sectionIndex") {

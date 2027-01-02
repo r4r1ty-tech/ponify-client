@@ -4,6 +4,11 @@
 )
 package com.varuna.rustify.ui.spotik
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,11 +35,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -43,6 +49,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -65,12 +72,15 @@ import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.bridge.LocalPlaylist
 import com.varuna.rustify.bridge.effectiveCoverUrl
 import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.resources.Res
 import com.varuna.rustify.ui.resources.ponify_albums
 import com.varuna.rustify.ui.resources.ponify_albums_plural
-import com.varuna.rustify.ui.resources.ponify_connect_server_token
 import com.varuna.rustify.ui.resources.ponify_create
 import com.varuna.rustify.ui.resources.ponify_create_playlist_title
+import com.varuna.rustify.ui.resources.ponify_discover
+import com.varuna.rustify.ui.resources.ponify_discover_dismiss_cta
+import com.varuna.rustify.ui.resources.ponify_discover_quick_subtitle
 import com.varuna.rustify.ui.resources.ponify_empty_home_recent_hint
 import com.varuna.rustify.ui.resources.ponify_home
 import com.varuna.rustify.ui.resources.ponify_import
@@ -84,9 +94,7 @@ import com.varuna.rustify.ui.resources.ponify_playlists
 import com.varuna.rustify.ui.resources.ponify_playlists_cta_body
 import com.varuna.rustify.ui.resources.ponify_playlists_cta_title
 import com.varuna.rustify.ui.resources.ponify_recently_added
-import com.varuna.rustify.ui.resources.ponify_server_fmt
 import com.varuna.rustify.ui.resources.ponify_sync_configured_suffix
-import com.varuna.rustify.ui.resources.ponify_sync_title
 import com.varuna.rustify.ui.resources.ponify_tracks_plural
 import com.varuna.rustify.ui.resources.ponify_unknown_artist
 import com.varuna.rustify.ui.resources.ponify_your_mix
@@ -221,10 +229,13 @@ private fun QuickPlayCollage(
     )
 }
 
+const val PONIFY_HOME_IMPORT_CTA_DISMISSED_KEY = "ponify_home_import_cta_dismissed"
+
 @Composable
 private fun PlaylistsEmptyCtaCard(
     onImport: () -> Unit,
     onCreate: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -240,7 +251,7 @@ private fun PlaylistsEmptyCtaCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
@@ -271,6 +282,17 @@ private fun PlaylistsEmptyCtaCard(
                         color = colors.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(Res.string.ponify_discover_dismiss_cta),
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -389,7 +411,11 @@ internal fun PonifyHomeScreen(
     onOpenCreatePlaylist: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
+    val prefs = LocalAppPlatform.current.prefs()
     val scope = rememberCoroutineScope()
+    var importCtaDismissed by remember(prefs) {
+        mutableStateOf(prefs.getBoolean(PONIFY_HOME_IMPORT_CTA_DISMISSED_KEY, false))
+    }
     val unknownArtist = stringResource(Res.string.ponify_unknown_artist)
     val albums = remember(localTracks, status.tracks, unknownArtist) {
         localAlbums(localTracks, unknownArtist, status.tracks)
@@ -549,15 +575,25 @@ internal fun PonifyHomeScreen(
                         }
                     }
                 }
-                if (mergedPlaylists.isEmpty()) {
-                    item {
+                item {
+                    val motionScheme = MaterialTheme.motionScheme
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = mergedPlaylists.isEmpty() && !importCtaDismissed,
+                        enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
+                        exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec()),
+                    ) {
                         PlaylistsEmptyCtaCard(
                             onImport = { onNavigate(PonifyRoute.ImportPlaylist) },
                             onCreate = onOpenCreatePlaylist,
+                            onDismiss = {
+                                prefs.putBoolean(PONIFY_HOME_IMPORT_CTA_DISMISSED_KEY, true)
+                                importCtaDismissed = true
+                            },
                             modifier = contentWidthModifier,
                         )
                     }
-                } else if (isWide) {
+                }
+                if (mergedPlaylists.isNotEmpty() && isWide) {
                     item {
                         LazyRow(
                             modifier = contentWidthModifier,
@@ -572,7 +608,7 @@ internal fun PonifyHomeScreen(
                             }
                         }
                     }
-                } else {
+                } else if (mergedPlaylists.isNotEmpty()) {
                     item {
                         Column(
                             modifier = contentWidthModifier,
@@ -589,13 +625,9 @@ internal fun PonifyHomeScreen(
                     }
                 }
 
-                // Quick links (Favorites, Albums, Sync)
+                // Quick links (Favorites, Albums, Discover)
                 item {
-                    val syncSubtitle = if (status.configured) {
-                        stringResource(Res.string.ponify_server_fmt, status.serverUrl)
-                    } else {
-                        stringResource(Res.string.ponify_connect_server_token)
-                    }
+                    val discoverSubtitle = stringResource(Res.string.ponify_discover_quick_subtitle)
                     if (isWideQuickLinks) {
                         Row(
                             modifier = contentWidthModifier,
@@ -616,11 +648,11 @@ internal fun PonifyHomeScreen(
                                 onClick = { onNavigate(PonifyRoute.Albums) },
                             )
                             QuickLink(
-                                icon = Icons.Rounded.Sync,
-                                title = stringResource(Res.string.ponify_sync_title),
-                                subtitle = syncSubtitle,
+                                icon = Icons.Rounded.Explore,
+                                title = stringResource(Res.string.ponify_discover),
+                                subtitle = discoverSubtitle,
                                 modifier = Modifier.weight(1f),
-                                onClick = { onNavigate(PonifyRoute.Sync) },
+                                onClick = { onNavigate(PonifyRoute.Discover) },
                             )
                         }
                     } else {
@@ -643,11 +675,11 @@ internal fun PonifyHomeScreen(
                                 onClick = { onNavigate(PonifyRoute.Albums) },
                             )
                             QuickLink(
-                                icon = Icons.Rounded.Sync,
-                                title = stringResource(Res.string.ponify_sync_title),
-                                subtitle = syncSubtitle,
+                                icon = Icons.Rounded.Explore,
+                                title = stringResource(Res.string.ponify_discover),
+                                subtitle = discoverSubtitle,
                                 shape = ponifyGroupedRowShape(2, 3),
-                                onClick = { onNavigate(PonifyRoute.Sync) },
+                                onClick = { onNavigate(PonifyRoute.Discover) },
                             )
                         }
                     }
