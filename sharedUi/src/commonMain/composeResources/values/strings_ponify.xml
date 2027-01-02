@@ -330,6 +330,8 @@
     <string name="ponify_download_bytes_fmt">%1$s / %2$s MB</string>
     <string name="ponify_download_bytes_single_fmt">%1$s MB</string>
     <string name="ponify_liked_downloaded_fmt">Downloaded (%1$d)</string>
+    <string name="ponify_liked_downloaded_chip_fmt">Downloaded · %1$d</string>
+    <string name="ponify_sort_label">Sort</string>
     <string name="ponify_liked_downloaded_empty_title">No downloaded liked songs</string>
     <string name="ponify_liked_downloaded_empty_body">None of the matching liked songs are downloaded yet.</string>
     <string name="ponify_show_all">Show all</string>
@@ -449,4 +451,6 @@
     <string name="ponify_onboarding_imported_count_fmt">Imported playlists: %1$d</string>
     <string name="ponify_onboarding_rerun_title">Run setup wizard</string>
     <string name="ponify_onboarding_rerun_desc">Sign in to a server or import playlists again</string>
+    <string name="ponify_onboarding_intro_tagline">Your music library, everywhere</string>
+    <string name="ponify_onboarding_get_started">Get started</string>
 </resources>

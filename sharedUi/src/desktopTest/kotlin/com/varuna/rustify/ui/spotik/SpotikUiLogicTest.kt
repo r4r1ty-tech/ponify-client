@@ -451,6 +451,64 @@ class SpotikUiLogicTest {
         )
         assertEquals(listOf("Beta", "Alpha"), filterAndSortLiked(items, "", PonifyLikedSort.NEWEST).map { it.title })
         assertEquals(listOf("Alpha"), filterAndSortLiked(items, "", PonifyLikedSort.NEWEST, onlyOnDevice = true).map { it.title })
+        // Custom isOnDevice predicate can include tracks matched locally even when manifest flag is false.
+        assertEquals(
+            listOf("Beta", "Alpha"),
+            filterAndSortLiked(items, "", PonifyLikedSort.NEWEST, onlyOnDevice = true) { it.onDevice || it.id == "2" }.map { it.title },
+        )
+    }
+
+    @Test
+    fun filterAndSortLikedPutsNullAddedAtLastAndAppliesTieBreakers() {
+        val items = listOf(
+            track("b", "No Date B", added = null),
+            track("blank", "No Date A", added = "   "),
+            track("2", "Zebra", added = "2026-01-01T00:00:00Z"),
+            track("1", "Alpha", added = "2026-01-01T00:00:00Z"),
+            track("3", "Middle", added = "2026-01-02T00:00:00Z"),
+            track("a", "No Date A", added = null),
+        )
+        assertEquals(
+            listOf("3", "1", "2", "a", "blank", "b"),
+            filterAndSortLiked(items, "", PonifyLikedSort.NEWEST).map { it.id },
+        )
+        assertEquals(
+            listOf("1", "2", "3", "a", "blank", "b"),
+            filterAndSortLiked(items, "", PonifyLikedSort.OLDEST).map { it.id },
+        )
+    }
+
+    @Test
+    fun filterAndSortLikedTopIgnoresNonPositiveAndBreaksTiesByAddedAtTitleId() {
+        val items = listOf(
+            track("n1", "Null Older", added = "2025-01-01T00:00:00Z", top = null),
+            track("z1", "Zero Newer", added = "2026-05-01T00:00:00Z", top = 0L),
+            track("neg", "Negative NoDate", added = null, top = -3L),
+            track("t2_old", "Same Rank Old", added = "2026-01-01T00:00:00Z", top = 2L),
+            track("t2_new_b", "Bravo", added = "2026-03-01T00:00:00Z", top = 2L),
+            track("t2_new_a2", "Alpha", added = "2026-03-01T00:00:00Z", top = 2L),
+            track("t2_new_a1", " alpha ", added = "2026-03-01T00:00:00Z", top = 2L),
+            track("t1", "Top One", added = "2025-01-01T00:00:00Z", top = 1L),
+        )
+        assertEquals(
+            listOf("t1", "t2_new_a1", "t2_new_a2", "t2_new_b", "t2_old", "z1", "n1", "neg"),
+            filterAndSortLiked(items, "", PonifyLikedSort.TOP).map { it.id },
+        )
+    }
+
+    @Test
+    fun filterAndSortLikedTitleBreaksTiesByFirstArtistThenId() {
+        val items = listOf(
+            track("3", "  echo ", artists = listOf("Zed")),
+            track("2", "Echo", artists = listOf("  amy ")),
+            track("1", "echo", artists = listOf("Amy")),
+            track("4", "Echo", artists = emptyList()),
+            track("0", "Alpha", artists = listOf("Zed")),
+        )
+        assertEquals(
+            listOf("0", "4", "1", "2", "3"),
+            filterAndSortLiked(items, "", PonifyLikedSort.TITLE).map { it.id },
+        )
     }
 
     @Test

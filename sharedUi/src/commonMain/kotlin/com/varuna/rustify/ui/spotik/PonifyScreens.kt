@@ -355,6 +355,7 @@ import com.varuna.rustify.ui.AppServices
 import com.varuna.rustify.ui.AppShell
 import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.LocalAppServices
+import com.varuna.rustify.ui.PlatformBackHandler
 import com.varuna.rustify.ui.ShellHost
 import com.varuna.rustify.ui.isLandscape
 import com.varuna.rustify.ui.theme.Look
@@ -1013,6 +1014,7 @@ internal fun PonifyNowPlayingScreen(
             }
         }
     }
+    PlatformBackHandler(enabled = showLyrics) { showLyrics = false }
     PonifyLyricsOverlay(
         visible = showLyrics,
         track = track,

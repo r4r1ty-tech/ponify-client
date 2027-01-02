@@ -28,17 +28,36 @@ fun filterAndSortLiked(
     query: String,
     sort: PonifyLikedSort,
     onlyOnDevice: Boolean = false,
+    isOnDevice: (PonifyTrackInfo) -> Boolean = { it.onDevice },
 ): List<PonifyTrackInfo> {
     val q = query.trim().lowercase()
-    val filtered = items.filter { it.isLiked && (!onlyOnDevice || it.onDevice) }.filter { t ->
-        q.isBlank() || t.title.lowercase().contains(q) ||
-            t.artists.any { it.lowercase().contains(q) } || t.album.orEmpty().lowercase().contains(q)
+    val filtered = items
+        .filter { it.isLiked && (!onlyOnDevice || isOnDevice(it)) }
+        .filter { t ->
+            q.isBlank() ||
+                t.title.lowercase().contains(q) ||
+                t.artists.any { it.lowercase().contains(q) } ||
+                t.album.orEmpty().lowercase().contains(q)
+        }
+    val addedAtDesc = compareBy<PonifyTrackInfo, String?>(nullsLast(reverseOrder())) {
+        it.addedAt?.takeIf { s -> s.isNotBlank() }
     }
+    val addedAtAsc = compareBy<PonifyTrackInfo, String?>(nullsLast()) {
+        it.addedAt?.takeIf { s -> s.isNotBlank() }
+    }
+    val topRankAsc = compareBy<PonifyTrackInfo, Long?>(nullsLast()) {
+        it.topRank?.takeIf { rank -> rank > 0L }
+    }
+    val titleKey = compareBy<PonifyTrackInfo> { it.title.trim().lowercase() }
+    val firstArtistKey = compareBy<PonifyTrackInfo> {
+        it.artists.firstOrNull()?.trim()?.lowercase().orEmpty()
+    }
+    val idKey = compareBy<PonifyTrackInfo> { it.id }
     return when (sort) {
-        PonifyLikedSort.NEWEST -> filtered.sortedByDescending { it.addedAt ?: "" }
-        PonifyLikedSort.OLDEST -> filtered.sortedBy { it.addedAt ?: "" }
-        PonifyLikedSort.TOP -> filtered.sortedWith(compareBy(nullsLast()) { it.topRank })
-        PonifyLikedSort.TITLE -> filtered.sortedBy { it.title.lowercase() }
+        PonifyLikedSort.NEWEST -> filtered.sortedWith(addedAtDesc.then(titleKey).then(idKey))
+        PonifyLikedSort.OLDEST -> filtered.sortedWith(addedAtAsc.then(titleKey).then(idKey))
+        PonifyLikedSort.TOP -> filtered.sortedWith(topRankAsc.then(addedAtDesc).then(titleKey).then(idKey))
+        PonifyLikedSort.TITLE -> filtered.sortedWith(titleKey.then(firstArtistKey).then(idKey))
     }
 }
 

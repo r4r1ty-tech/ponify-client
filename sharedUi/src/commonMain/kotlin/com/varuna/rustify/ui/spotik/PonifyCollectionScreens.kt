@@ -71,6 +71,7 @@ import com.varuna.rustify.ui.resources.ponify_later
 import com.varuna.rustify.ui.resources.ponify_library
 import com.varuna.rustify.ui.resources.ponify_library_title
 import com.varuna.rustify.ui.resources.ponify_liked_count_fmt
+import com.varuna.rustify.ui.resources.ponify_liked_downloaded_chip_fmt
 import com.varuna.rustify.ui.resources.ponify_liked_downloaded_empty_body
 import com.varuna.rustify.ui.resources.ponify_liked_downloaded_empty_title
 import com.varuna.rustify.ui.resources.ponify_liked_downloaded_fmt
@@ -78,6 +79,7 @@ import com.varuna.rustify.ui.resources.ponify_liked_in_manifest
 import com.varuna.rustify.ui.resources.ponify_liked_short
 import com.varuna.rustify.ui.resources.ponify_liked_title
 import com.varuna.rustify.ui.resources.ponify_show_all
+import com.varuna.rustify.ui.resources.ponify_sort_label
 import com.varuna.rustify.ui.resources.ponify_listen
 import com.varuna.rustify.ui.resources.ponify_local_albums
 import com.varuna.rustify.ui.resources.ponify_local_tracks
@@ -274,6 +276,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -305,6 +308,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -840,192 +845,388 @@ internal fun PonifyLikedScreen(
     onBack: () -> Unit,
     onDownload: (String) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(PonifyLikedSort.NEWEST) }
     var onlyDownloaded by remember { mutableStateOf(false) }
-    val sorts = PonifyLikedSort.entries
     val allLiked = remember(status.tracks) { status.tracks.filter { it.isLiked } }
     val downloadedCount = remember(allLiked, localTracks) {
         allLiked.count { it.onDevice || localFor(it, localTracks) != null }
     }
     val selectedSort = sort
     val items = remember(status.tracks, localTracks, query, selectedSort, onlyDownloaded) {
-        val sorted = filterAndSortLiked(status.tracks, query, selectedSort)
-        if (!onlyDownloaded) {
-            sorted
-        } else {
-            sorted.filter { it.onDevice || localFor(it, localTracks) != null }
-        }
+        filterAndSortLiked(
+            items = status.tracks,
+            query = query,
+            sort = selectedSort,
+            onlyOnDevice = onlyDownloaded,
+            isOnDevice = { it.onDevice || localFor(it, localTracks) != null },
+        )
     }
     val playable = remember(items, localTracks) {
         items.mapNotNull { t -> ponifyPlayableTrack(t, localTracks)?.let { t to it } }
     }
-    val isCompactPhone = LocalPonifyCompactPhone.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().fillMaxHeight()) {
             PonifyTopBar(title = stringResource(Res.string.ponify_liked_title), onBack = onBack)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                item {
-                    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            stringResource(
-                                Res.string.ponify_liked_summary_fmt,
-                                pluralStringResource(Res.plurals.ponify_tracks_plural, allLiked.size, allLiked.size),
-                                downloadedCount,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        PonifySearchField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = stringResource(Res.string.ponify_search_liked),
-                            modifier = Modifier.widthIn(max = 560.dp),
-                        )
-                        val sortLabel: @Composable (PonifyLikedSort) -> String = { s ->
-                            when (s) {
-                                PonifyLikedSort.NEWEST -> stringResource(Res.string.ponify_sort_newest)
-                                PonifyLikedSort.OLDEST -> stringResource(Res.string.ponify_sort_oldest)
-                                PonifyLikedSort.TOP -> stringResource(Res.string.ponify_sort_top)
-                                PonifyLikedSort.TITLE -> stringResource(Res.string.ponify_sort_title)
-                            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    stringResource(
+                        Res.string.ponify_liked_summary_fmt,
+                        pluralStringResource(Res.plurals.ponify_tracks_plural, allLiked.size, allLiked.size),
+                        downloadedCount,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                )
+                PonifySearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(Res.string.ponify_search_liked),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PonifyLikedSortChip(
+                        sort = sort,
+                        onSelect = { sort = it },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    PonifyLikedDownloadedChip(
+                        checked = onlyDownloaded,
+                        count = downloadedCount,
+                        onToggle = { onlyDownloaded = !onlyDownloaded },
+                    )
+                }
+                PonifyPlayShuffleButtons(
+                    onPlay = { playable.firstOrNull()?.let { (_, local) -> player.loadPlaylist(playable.map { it.second }, playable.indexOfFirst { it.second == local }) } },
+                    onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable.map { it.second }) },
+                    enabled = playable.isNotEmpty(),
+                    modifier = Modifier.widthIn(max = 360.dp),
+                )
+            }
+            val contentState = when {
+                items.isNotEmpty() -> PonifyLikedContentState.LIST
+                onlyDownloaded -> PonifyLikedContentState.EMPTY_DOWNLOADED
+                else -> PonifyLikedContentState.EMPTY_ALL
+            }
+            AnimatedContent(
+                targetState = contentState,
+                transitionSpec = {
+                    fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                },
+                label = "likedListState",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { state ->
+                when (state) {
+                    PonifyLikedContentState.EMPTY_DOWNLOADED -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PonifyEmptyState(
+                                icon = Icons.Rounded.Download,
+                                title = stringResource(Res.string.ponify_liked_downloaded_empty_title),
+                                body = stringResource(Res.string.ponify_liked_downloaded_empty_body),
+                                action = {
+                                    FilledTonalButton(
+                                        onClick = { onlyDownloaded = false },
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(Res.string.ponify_show_all))
+                                    }
+                                },
+                            )
                         }
-                        val downloadedLabel = stringResource(Res.string.ponify_liked_downloaded_fmt, downloadedCount)
-                        if (isCompactPhone) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PonifyPillSelector(
-                                    items = sorts,
-                                    selected = sort,
-                                    onSelect = { sort = it },
-                                    label = sortLabel,
+                    }
+                    PonifyLikedContentState.EMPTY_ALL -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PonifyEmptyState(
+                                icon = Icons.Rounded.MusicNote,
+                                title = stringResource(Res.string.ponify_no_liked_title),
+                                body = stringResource(Res.string.ponify_no_liked_body),
+                            )
+                        }
+                    }
+                    PonifyLikedContentState.LIST -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        itemsIndexed(items, key = { _, it -> it.id }) { index, t ->
+                            val playableTrack = ponifyPlayableTrack(t, localTracks)
+                            val wanted = status.wanted.firstOrNull { it.trackId == t.id }
+                            val trackItem = downloadProgress.items.firstOrNull { it.trackId == t.id }
+                            val downloadItem = trackItem?.takeIf { it.phase in activeDownloadPhases(downloadProgress.running) }
+                            val isError = !t.onDevice && (
+                                wanted?.state == "failed" || wanted?.state == "needs_manual" ||
+                                    trackItem?.phase == PonifyDownloadItemPhase.FAILED ||
+                                    trackItem?.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
                                 )
-                                PonifyTogglePill(
-                                    checked = onlyDownloaded,
-                                    onToggle = { onlyDownloaded = !onlyDownloaded },
-                                    text = downloadedLabel,
-                                    icon = Icons.Rounded.Download,
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            val errorRaw = wanted?.lastError ?: trackItem?.error
+                            Surface(
+                                shape = ponifyGroupedRowShape(index, items.size),
+                                color = colors.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = motionScheme.defaultEffectsSpec(),
+                                        placementSpec = motionScheme.defaultSpatialSpec(),
+                                        fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                    )
+                                    .clickable(enabled = playableTrack != null) {
+                                        playableTrack?.let { l ->
+                                            val list = items.mapNotNull { ponifyPlayableTrack(it, localTracks) }
+                                            val idx = list.indexOf(l).coerceAtLeast(0)
+                                            if (list.isNotEmpty()) player.loadPlaylist(list, idx)
+                                        }
+                                    },
                             ) {
-                                PonifyPillSelector(
-                                    items = sorts,
-                                    selected = sort,
-                                    onSelect = { sort = it },
-                                    label = sortLabel,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                PonifyTogglePill(
-                                    checked = onlyDownloaded,
-                                    onToggle = { onlyDownloaded = !onlyDownloaded },
-                                    text = downloadedLabel,
-                                    icon = Icons.Rounded.Download,
-                                )
-                            }
-                        }
-                        PonifyPlayShuffleButtons(
-                            onPlay = { playable.firstOrNull()?.let { (_, local) -> player.loadPlaylist(playable.map { it.second }, playable.indexOfFirst { it.second == local }) } },
-                            onShuffle = { if (playable.isNotEmpty()) player.shufflePlay(playable.map { it.second }) },
-                            enabled = playable.isNotEmpty(),
-                            modifier = Modifier.widthIn(max = 360.dp),
-                        )
-                    }
-                }
-            if (items.isEmpty()) {
-                item {
-                    if (onlyDownloaded) {
-                        PonifyEmptyState(
-                            icon = Icons.Rounded.Download,
-                            title = stringResource(Res.string.ponify_liked_downloaded_empty_title),
-                            body = stringResource(Res.string.ponify_liked_downloaded_empty_body),
-                            action = {
-                                FilledTonalButton(
-                                    onClick = { onlyDownloaded = false },
-                                    shapes = ButtonDefaults.shapes(),
-                                ) {
-                                    Text(stringResource(Res.string.ponify_show_all))
-                                }
-                            },
-                        )
-                    } else {
-                        PonifyEmptyState(
-                            icon = Icons.Rounded.MusicNote,
-                            title = stringResource(Res.string.ponify_no_liked_title),
-                            body = stringResource(Res.string.ponify_no_liked_body),
-                        )
-                    }
-                }
-            } else {
-                itemsIndexed(items, key = { _, it -> it.id }) { index, t ->
-                    val playableTrack = ponifyPlayableTrack(t, localTracks)
-                    val wanted = status.wanted.firstOrNull { it.trackId == t.id }
-                    val trackItem = downloadProgress.items.firstOrNull { it.trackId == t.id }
-                    val downloadItem = trackItem?.takeIf { it.phase in activeDownloadPhases(downloadProgress.running) }
-                    val isError = !t.onDevice && (
-                        wanted?.state == "failed" || wanted?.state == "needs_manual" ||
-                            trackItem?.phase == PonifyDownloadItemPhase.FAILED ||
-                            trackItem?.phase == PonifyDownloadItemPhase.NEEDS_MANUAL
-                        )
-                    val errorRaw = wanted?.lastError ?: trackItem?.error
-                    Surface(shape = ponifyGroupedRowShape(index, items.size), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(enabled = playableTrack != null) {
-                        playableTrack?.let { l ->
-                            val list = items.mapNotNull { ponifyPlayableTrack(it, localTracks) }
-                            val idx = list.indexOf(l).coerceAtLeast(0)
-                            if (list.isNotEmpty()) player.loadPlaylist(list, idx)
-                        }
-                    }) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PonifyCover(ponifyCoverUrl(playableTrack?.album?.images?.lastOrNull()?.url, t.artworkUrl), 52.dp, 12.dp)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                t.album?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                if (downloadItem != null) {
-                                    PonifyTrackInlineDownloadStatus(downloadItem, Modifier.padding(top = 4.dp))
-                                } else {
-                                    PonifyTrackStatusOrError(
-                                        onDevice = t.onDevice,
-                                        wanted = wanted,
-                                        isError = isError,
-                                        errorRaw = errorRaw,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                }
-                            }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-                                Text(
-                                    formatPonifyDuration(t.durationMs ?: 0L),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                                if (playableTrack != null) {
-                                    Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp).size(20.dp))
-                                } else if (downloadItem != null) {
-                                    androidx.compose.material3.CircularProgressIndicator(
-                                        modifier = Modifier.padding(top = 6.dp).size(20.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else if (!t.onDevice) {
-                                    IconButton(onClick = { onDownload(t.id) }) {
-                                        Icon(
-                                            imageVector = if (isError) Icons.Rounded.Refresh else Icons.Rounded.Download,
-                                            contentDescription = stringResource(if (isError) Res.string.ponify_retry else Res.string.ponify_download),
-                                            tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    PonifyCover(ponifyCoverUrl(playableTrack?.album?.images?.lastOrNull()?.url, t.artworkUrl), 52.dp, 12.dp)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(t.title.ifBlank { stringResource(Res.string.ponify_untitled) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(t.artists.joinToString(", ").ifBlank { stringResource(Res.string.ponify_unknown_artist) }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        t.album?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        if (downloadItem != null) {
+                                            PonifyTrackInlineDownloadStatus(downloadItem, Modifier.padding(top = 4.dp))
+                                        } else {
+                                            PonifyTrackStatusOrError(
+                                                onDevice = t.onDevice,
+                                                wanted = wanted,
+                                                isError = isError,
+                                                errorRaw = errorRaw,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                        }
+                                    }
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+                                        Text(
+                                            formatPonifyDuration(t.durationMs ?: 0L),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
+                                        if (playableTrack != null) {
+                                            Icon(Icons.Rounded.PlayArrow, null, tint = colors.primary, modifier = Modifier.padding(top = 4.dp).size(20.dp))
+                                        } else if (downloadItem != null) {
+                                            androidx.compose.material3.CircularProgressIndicator(
+                                                modifier = Modifier.padding(top = 6.dp).size(20.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else if (!t.onDevice) {
+                                            IconButton(onClick = { onDownload(t.id) }) {
+                                                Icon(
+                                                    imageVector = if (isError) Icons.Rounded.Refresh else Icons.Rounded.Download,
+                                                    contentDescription = stringResource(if (isError) Res.string.ponify_retry else Res.string.ponify_download),
+                                                    tint = if (isError) colors.error else colors.primary,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                    }
                 }
             }
         }
+    }
+}
+
+private enum class PonifyLikedContentState { LIST, EMPTY_DOWNLOADED, EMPTY_ALL }
+
+@Composable
+private fun ponifyLikedSortLabel(sort: PonifyLikedSort): String = when (sort) {
+    PonifyLikedSort.NEWEST -> stringResource(Res.string.ponify_sort_newest)
+    PonifyLikedSort.OLDEST -> stringResource(Res.string.ponify_sort_oldest)
+    PonifyLikedSort.TOP -> stringResource(Res.string.ponify_sort_top)
+    PonifyLikedSort.TITLE -> stringResource(Res.string.ponify_sort_title)
+}
+
+@Composable
+private fun PonifyLikedSortChip(
+    sort: PonifyLikedSort,
+    onSelect: (PonifyLikedSort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+    val isCompact = LocalPonifyCompactPhone.current
+    var expanded by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(modifier = modifier) {
+        Surface(
+            shape = CircleShape,
+            color = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+            modifier = Modifier
+                .ponifyPressScale(interactionSource)
+                .heightIn(min = 38.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = { expanded = true },
+                ),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = if (isCompact) 10.dp else 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapVert,
+                    contentDescription = stringResource(Res.string.ponify_sort_label),
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                AnimatedContent(
+                    targetState = sort,
+                    transitionSpec = {
+                        fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                    },
+                    label = "likedSortLabel",
+                    modifier = Modifier.weight(1f, fill = false),
+                ) { currentSort ->
+                    Text(
+                        text = ponifyLikedSortLabel(currentSort),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = colors.surfaceContainerHigh,
+        ) {
+            PonifyLikedSort.entries.forEach { option ->
+                val isSelected = option == sort
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = ponifyLikedSortLabel(option),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) colors.primary else colors.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PonifyLikedDownloadedChip(
+    checked: Boolean,
+    count: Int,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+    val isCompact = LocalPonifyCompactPhone.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val corner by animateDpAsState(
+        targetValue = if (checked) 12.dp else 20.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "likedFilterCorner",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (checked) colors.secondaryContainer else colors.surfaceContainerHigh,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "likedFilterContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (checked) colors.onSecondaryContainer else colors.onSurface,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "likedFilterContent",
+    )
+    val shape = RoundedCornerShape(corner)
+    Surface(
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier
+            .ponifyPressScale(interactionSource)
+            .heightIn(min = 38.dp)
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onToggle,
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = if (isCompact) 10.dp else 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp),
+        ) {
+            AnimatedContent(
+                targetState = checked,
+                transitionSpec = {
+                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                },
+                label = "likedFilterIcon",
+            ) { isChecked ->
+                Icon(
+                    imageVector = if (isChecked) Icons.Rounded.Check else Icons.Rounded.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = stringResource(Res.string.ponify_liked_downloaded_chip_fmt, count),
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

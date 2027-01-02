@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varuna.rustify.ui.LocalAppServices
+import com.varuna.rustify.ui.PlatformBackHandler
 import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.bridge.LocalFileLyrics
 import com.varuna.rustify.bridge.TrackRef
@@ -106,6 +107,7 @@ fun PonifyLyricsOverlay(
     onDismiss: () -> Unit,
 ) {
     val motionScheme = MaterialTheme.motionScheme
+    PlatformBackHandler(enabled = visible) { onDismiss() }
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.slowSpatialSpec()) { it / 8 },

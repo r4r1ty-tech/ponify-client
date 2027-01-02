@@ -334,6 +334,8 @@
     <string name="ponify_download_bytes_fmt">%1$s / %2$s МБ</string>
     <string name="ponify_download_bytes_single_fmt">%1$s МБ</string>
     <string name="ponify_liked_downloaded_fmt">Скачанные (%1$d)</string>
+    <string name="ponify_liked_downloaded_chip_fmt">Скачанные · %1$d</string>
+    <string name="ponify_sort_label">Сортировка</string>
     <string name="ponify_liked_downloaded_empty_title">Нет скачанных любимых песен</string>
     <string name="ponify_liked_downloaded_empty_body">Среди подходящих любимых песен пока нет скачанных.</string>
     <string name="ponify_show_all">Показать все</string>
@@ -453,4 +455,6 @@
     <string name="ponify_onboarding_imported_count_fmt">Импортировано плейлистов: %1$d</string>
     <string name="ponify_onboarding_rerun_title">Запустить мастер первоначальной настройки</string>
     <string name="ponify_onboarding_rerun_desc">Повторно настроить подключение к серверу или импортировать плейлисты</string>
+    <string name="ponify_onboarding_intro_tagline">Вся ваша музыка — на каждом устройстве</string>
+    <string name="ponify_onboarding_get_started">Начать</string>
 </resources>
