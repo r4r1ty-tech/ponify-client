@@ -16,6 +16,14 @@ import com.varuna.rustify.spotik.core.ConnectEvent
 import com.varuna.rustify.spotik.core.ConnectPlaybackState
 import com.varuna.rustify.spotik.core.ConnectTransferRequest
 import com.varuna.rustify.spotik.core.CreatePlaylistRequest
+import com.varuna.rustify.spotik.core.DeezerImportClient
+import com.varuna.rustify.spotik.core.ExternalAuthCredential
+import com.varuna.rustify.spotik.core.ExternalBatchImportPlanner
+import com.varuna.rustify.spotik.core.ExternalImportException
+import com.varuna.rustify.spotik.core.ExternalMusicService
+import com.varuna.rustify.spotik.core.ExternalPlaylistSummary
+import com.varuna.rustify.spotik.core.ExternalPlaylistTracks
+import com.varuna.rustify.spotik.core.ExternalServiceClient
 import com.varuna.rustify.spotik.core.Hlc
 import com.varuna.rustify.spotik.core.HlcClock
 import com.varuna.rustify.spotik.core.ImportInputKind
@@ -29,6 +37,8 @@ import com.varuna.rustify.spotik.core.PonifyConnectClient
 import com.varuna.rustify.spotik.core.PonifyImportMatcher
 import com.varuna.rustify.spotik.core.PonifyImportParser
 import com.varuna.rustify.spotik.core.PonifyPlaylistApi
+import com.varuna.rustify.spotik.core.Reducer
+import com.varuna.rustify.spotik.core.Snapshot
 import com.varuna.rustify.spotik.core.SpotikApi
 import com.varuna.rustify.spotik.core.SpotikConfig
 import com.varuna.rustify.spotik.core.SpotikConfigFile
@@ -37,12 +47,16 @@ import com.varuna.rustify.spotik.core.SpotikJson
 import com.varuna.rustify.spotik.core.SpotikLog
 import com.varuna.rustify.spotik.core.SpotikPaths
 import com.varuna.rustify.spotik.core.SpotikSyncRunner
+import com.varuna.rustify.spotik.core.SpotifyImportClient
 import com.varuna.rustify.spotik.core.SqliteSpotikStore
 import com.varuna.rustify.spotik.core.StatsPeriod
+import com.varuna.rustify.spotik.core.StoredOp
 import com.varuna.rustify.spotik.core.TokenStore
 import com.varuna.rustify.spotik.core.UpdatePlaylistRequest
+import com.varuna.rustify.spotik.core.YandexImportClient
 import com.varuna.rustify.spotik.core.defaultRuntimePaths
 import com.varuna.rustify.spotik.core.newSpotikHttpClient
+import com.varuna.rustify.spotik.core.registerExternalCredentialSecrets
 import com.varuna.rustify.spotik.core.RuntimeOptions
 import com.varuna.rustify.spotik.core.RuntimePaths
 import com.varuna.rustify.spotik.core.RunOutcome
@@ -278,6 +292,7 @@ class DesktopPonifyBridge(
         const val META_AUTH_DISPLAY_NAME = "auth_display_name"
         const val META_AUTH_ROLE = "auth_role"
         const val IMPORT_OPS_BATCH_SIZE = 200
+        const val EXTERNAL_IMPORT_OPS_BATCH_SIZE = 500
     }
 
     private suspend fun refreshAuthMe(
@@ -1924,4 +1939,356 @@ class DesktopPonifyBridge(
             true
         }.getOrDefault(false)
     }
+
+    override suspend fun fetchExternalPlaylists(
+        auth: PonifyExternalAuthResult,
+    ): Result<Pair<PonifyExternalAccount, List<PonifyExternalPlaylistItem>>> = withContext(Dispatchers.IO) {
+        val credential = auth.toCoreCredential()
+        registerExternalCredentialSecrets(credential)
+        val serviceClient = newExternalServiceClient(credential.service)
+        try {
+            val client = newSpotikHttpClient()
+            try {
+                val (account, playlists) = serviceClient.fetchAccountAndPlaylists(client, credential)
+                val uiAccount = PonifyExternalAccount(
+                    service = account.service.toUiService(),
+                    userId = account.userId,
+                    displayName = account.displayName,
+                )
+                val uiPlaylists = playlists.map { it.toUiItem() }
+                Result.success(uiAccount to uiPlaylists)
+            } finally {
+                runCatching { client.close() }
+            }
+        } catch (err: Throwable) {
+            val safeMsg = SpotikLog.redact(err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName)
+            log("fetchExternalPlaylists failed service=${credential.service.wireName}: $safeMsg")
+            val sanitized = if (err is ExternalImportException) {
+                ExternalImportException(
+                    code = err.code,
+                    message = safeMsg,
+                    recoverableHint = err.recoverableHint?.let { SpotikLog.redact(it) },
+                )
+            } else {
+                IllegalStateException(safeMsg)
+            }
+            Result.failure(sanitized)
+        }
+    }
+
+    override suspend fun importExternalPlaylists(
+        auth: PonifyExternalAuthResult,
+        playlists: List<PonifyExternalPlaylistItem>,
+        addLikedToFavorites: Boolean,
+        downloadAfterImport: Boolean,
+        onProgress: (PonifyBatchImportProgress) -> Unit,
+    ): Result<PonifyBatchImportResult> = withContext(Dispatchers.IO) {
+        if (playlists.isEmpty()) {
+            return@withContext Result.success(PonifyBatchImportResult(emptyList()))
+        }
+        val credential = auth.toCoreCredential()
+        registerExternalCredentialSecrets(credential)
+        val serviceClient = newExternalServiceClient(credential.service)
+        val sourceKind = credential.service.wireName
+        val url = resolveServerUrl()
+        val token = readTokenOrNull()
+        val deviceId = currentLocalDeviceId()
+        val nowMs = System.currentTimeMillis()
+        val nowIso = Hlc.format(nowMs)
+
+        runCatching {
+            dbPath.parent?.let { Files.createDirectories(it) }
+            val fetched = ArrayList<ExternalPlaylistTracks>(playlists.size)
+            val failures = ArrayList<Pair<String, String>>()
+            val extHttpClient = newSpotikHttpClient()
+            try {
+                playlists.forEachIndexed { idx, item ->
+                    val currentIndex = idx + 1
+                    onProgress(
+                        PonifyBatchImportProgress(
+                            currentIndex = currentIndex,
+                            totalPlaylists = playlists.size,
+                            currentPlaylistName = item.name,
+                            stage = "fetching",
+                            loadedTracks = 0,
+                            totalTracks = item.trackCount,
+                            createdCount = fetched.size,
+                            failedCount = failures.size,
+                        ),
+                    )
+                    runCatching {
+                        serviceClient.fetchPlaylistTracks(
+                            client = extHttpClient,
+                            credential = credential,
+                            playlist = item.toCoreSummary(),
+                            onProgress = { loaded, total ->
+                                onProgress(
+                                    PonifyBatchImportProgress(
+                                        currentIndex = currentIndex,
+                                        totalPlaylists = playlists.size,
+                                        currentPlaylistName = item.name,
+                                        stage = "fetching",
+                                        loadedTracks = loaded,
+                                        totalTracks = total ?: item.trackCount,
+                                        createdCount = fetched.size,
+                                        failedCount = failures.size,
+                                    ),
+                                )
+                            },
+                        )
+                    }.fold(
+                        onSuccess = { loadedPlaylist -> fetched += loadedPlaylist },
+                        onFailure = { err ->
+                            val safeMsg = SpotikLog.redact(err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName)
+                            log("external import fetch failed service=$sourceKind playlist=${item.id}: $safeMsg")
+                            failures += (item.name to safeMsg)
+                        },
+                    )
+                }
+            } finally {
+                runCatching { extHttpClient.close() }
+            }
+
+            if (fetched.isEmpty()) {
+                return@runCatching PonifyBatchImportResult(
+                    createdPlaylists = emptyList(),
+                    failures = failures,
+                    totalTracksAdded = 0,
+                )
+            }
+
+            onProgress(
+                PonifyBatchImportProgress(
+                    currentIndex = playlists.size,
+                    totalPlaylists = playlists.size,
+                    currentPlaylistName = fetched.last().summary.name,
+                    stage = "matching",
+                    createdCount = fetched.size,
+                    failedCount = failures.size,
+                ),
+            )
+
+            val plan = SqliteSpotikStore(dbPath).use { store ->
+                val hlc = HlcClock { System.currentTimeMillis() }.apply {
+                    restore(store.getMeta("hlc_last"), store.getMeta("hlc_offset_ms")?.toLongOrNull() ?: 0L)
+                }
+                val existing = store.loadTracks()
+                val built = ExternalBatchImportPlanner.plan(
+                    playlists = fetched,
+                    existingTracks = existing,
+                    deviceId = deviceId,
+                    hlc = hlc,
+                    sourceKind = sourceKind,
+                    addLikedToFavorites = addLikedToFavorites,
+                    nowMs = nowMs,
+                )
+                store.setMeta("hlc_last", hlc.lastTs ?: nowIso)
+                built.ops.forEach { op -> store.enqueueOutbox(op, nowIso) }
+                if (built.ops.isNotEmpty()) {
+                    runCatching {
+                        val cursor = store.cursorValue()
+                        val clocks = store.loadFieldClocks()
+                        val reducer = Reducer.stateFromSnapshot(Snapshot(seq = cursor, tracks = existing), clocks)
+                        reducer.applyAll(
+                            built.ops.map { op ->
+                                StoredOp(
+                                    seq = cursor,
+                                    opId = op.opId,
+                                    deviceId = op.deviceId ?: deviceId,
+                                    trackId = op.trackId,
+                                    ts = op.ts,
+                                    set = op.set,
+                                    receivedAt = nowIso,
+                                )
+                            },
+                        )
+                        store.saveState(reducer.snapshot().tracks, reducer.fieldClocks(), cursor)
+                    }.onFailure { err ->
+                        log("external batch import local materialize failed: ${SpotikLog.redact(err.message ?: err.javaClass.simpleName)}")
+                    }
+                }
+                built
+            }
+
+            onProgress(
+                PonifyBatchImportProgress(
+                    currentIndex = playlists.size,
+                    totalPlaylists = playlists.size,
+                    currentPlaylistName = "",
+                    stage = "syncing",
+                    createdCount = 0,
+                    failedCount = failures.size,
+                ),
+            )
+
+            if (plan.ops.isNotEmpty() && url != null && token != null) {
+                val client = newSpotikHttpClient()
+                try {
+                    val api = SpotikApi(client, url, { token }, maxAttempts = 2, allowInsecureHttp = allowInsecureFor(url))
+                    for (batch in plan.ops.chunked(EXTERNAL_IMPORT_OPS_BATCH_SIZE)) {
+                        runCatching {
+                            val resp = api.postOps(batch)
+                            val acked = (resp.accepted + resp.duplicates).distinct()
+                            if (acked.isNotEmpty()) {
+                                SqliteSpotikStore(dbPath).use { it.markOutboxAcked(acked, nowIso) }
+                            }
+                        }.onFailure { err ->
+                            log("external batch import push ops failed: ${SpotikLog.redact(err.message ?: err.javaClass.simpleName)}")
+                        }
+                    }
+                } finally {
+                    runCatching { client.close() }
+                }
+            }
+
+            val createdRows = ArrayList<PlaylistRow>(plan.playlistItems.size)
+            val createdInfos = ArrayList<PonifyPlaylistInfo>(plan.playlistItems.size)
+            val tracksById = lastLoadedTracks.associateBy { it.id }
+            val remoteClient = if (url != null && token != null) newSpotikHttpClient() else null
+            try {
+                val playlistApi = if (remoteClient != null && url != null && token != null) {
+                    PonifyPlaylistApi(remoteClient, url, { token }, allowInsecureFor(url))
+                } else {
+                    null
+                }
+                plan.playlistItems.forEachIndexed { idx, planned ->
+                    val playlistId = "pl_${PonifyImportMatcher.generateUlid26(nowMs + idx)}"
+                    var row = PlaylistRow(
+                        playlistId = playlistId,
+                        name = planned.name,
+                        description = planned.description,
+                        coverUrl = planned.coverUrl,
+                        sourceType = planned.sourceKind.ifBlank { null },
+                        sourceUrl = planned.sourceUrl,
+                        trackIds = planned.trackIds,
+                        updatedAt = nowIso,
+                        updatedBy = deviceId,
+                        deleted = false,
+                        syncState = PlaylistRow.SYNC_STATE_PENDING_UPSERT,
+                    )
+                    SqliteSpotikStore(dbPath).use { it.upsertPlaylist(row) }
+                    if (playlistApi != null && token != null) {
+                        runCatching {
+                            val saved = playlistApi.createPlaylist(
+                                CreatePlaylistRequest(
+                                    playlistId = row.playlistId,
+                                    name = row.name,
+                                    description = row.description,
+                                    coverUrl = row.coverUrl,
+                                    sourceKind = row.sourceType,
+                                    sourceUrl = row.sourceUrl,
+                                    trackIds = row.trackIds,
+                                ),
+                                token = token,
+                            )
+                            val updatedAt = saved.updatedAt.ifBlank { nowIso }
+                            SqliteSpotikStore(dbPath).use { it.markPlaylistSynced(row.playlistId, updatedAt) }
+                            row = row.copy(syncState = PlaylistRow.SYNC_STATE_SYNCED, updatedAt = updatedAt)
+                        }.onFailure { err ->
+                            log("external batch import createPlaylist failed id=$playlistId: ${SpotikLog.redact(err.message ?: err.javaClass.simpleName)}")
+                        }
+                    }
+                    createdRows += row
+                    createdInfos += row.toInfo(tracksById)
+                    onProgress(
+                        PonifyBatchImportProgress(
+                            currentIndex = idx + 1,
+                            totalPlaylists = plan.playlistItems.size,
+                            currentPlaylistName = planned.name,
+                            stage = "syncing",
+                            createdCount = createdInfos.size,
+                            failedCount = failures.size,
+                        ),
+                    )
+                }
+            } finally {
+                remoteClient?.let { runCatching { it.close() } }
+            }
+
+            if (downloadAfterImport && createdRows.isNotEmpty()) {
+                onProgress(
+                    PonifyBatchImportProgress(
+                        currentIndex = createdRows.size,
+                        totalPlaylists = createdRows.size,
+                        currentPlaylistName = "",
+                        stage = "downloading",
+                        createdCount = createdInfos.size,
+                        failedCount = failures.size,
+                    ),
+                )
+                val allIds = createdRows.flatMapTo(LinkedHashSet()) { it.trackIds }
+                runCatching {
+                    startDownload(writeM3u = true, quality = PonifyDownloadQuality.BEST_AVAILABLE) { status ->
+                        val plTracks = status.tracks.filter { it.id in allIds }
+                        val selected = plTracks.filter { !it.onDevice }
+                        if (selected.isEmpty()) null
+                        else DownloadTarget(
+                            only = selected.joinToString(",") { it.id },
+                            total = selected.size,
+                            tracks = status.tracks,
+                            targetTracks = selected,
+                            first = selected.firstOrNull(),
+                        )
+                    }
+                }.onFailure { err ->
+                    log("external batch import enqueue downloads failed: ${SpotikLog.redact(err.message ?: err.javaClass.simpleName)}")
+                }
+            }
+
+            val totalTracksAdded = plan.playlistItems.flatMapTo(LinkedHashSet()) { it.newTrackIds }.size
+            runCatching { load() }
+
+            PonifyBatchImportResult(
+                createdPlaylists = createdInfos,
+                failures = failures,
+                totalTracksAdded = totalTracksAdded,
+            )
+        }
+    }
+
+    private fun PonifyExternalAuthResult.toCoreCredential(): ExternalAuthCredential = when (this) {
+        is PonifyExternalAuthResult.Spotify -> ExternalAuthCredential.SpotifySession(
+            bearerToken = bearerToken,
+            clientToken = clientToken,
+            spDc = spDc,
+        )
+        is PonifyExternalAuthResult.Yandex -> ExternalAuthCredential.YandexOAuth(accessToken = accessToken)
+        is PonifyExternalAuthResult.Deezer -> ExternalAuthCredential.DeezerArl(arl = arl)
+    }
+
+    private fun newExternalServiceClient(service: ExternalMusicService): ExternalServiceClient = when (service) {
+        ExternalMusicService.SPOTIFY -> SpotifyImportClient()
+        ExternalMusicService.YANDEX -> YandexImportClient()
+        ExternalMusicService.DEEZER -> DeezerImportClient()
+    }
+
+    private fun ExternalMusicService.toUiService(): PonifyExternalService = when (this) {
+        ExternalMusicService.SPOTIFY -> PonifyExternalService.SPOTIFY
+        ExternalMusicService.YANDEX -> PonifyExternalService.YANDEX
+        ExternalMusicService.DEEZER -> PonifyExternalService.DEEZER
+    }
+
+    private fun ExternalPlaylistSummary.toUiItem(): PonifyExternalPlaylistItem = PonifyExternalPlaylistItem(
+        id = id,
+        name = name,
+        description = description,
+        coverUrl = coverUrl,
+        trackCount = trackCount,
+        isPrivate = isPrivate,
+        isLiked = isLiked,
+        ownerName = ownerName,
+        sourceUrl = sourceUrl,
+    )
+
+    private fun PonifyExternalPlaylistItem.toCoreSummary(): ExternalPlaylistSummary = ExternalPlaylistSummary(
+        id = id,
+        name = name,
+        description = description,
+        coverUrl = coverUrl,
+        trackCount = trackCount,
+        isPrivate = isPrivate,
+        isLiked = isLiked,
+        ownerName = ownerName,
+        sourceUrl = sourceUrl,
+    )
 }

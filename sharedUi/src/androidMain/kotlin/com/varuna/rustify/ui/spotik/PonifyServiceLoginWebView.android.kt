@@ -1,9 +1,11 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.varuna.rustify.ui.spotik
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.os.Build
+import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -32,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,9 +64,21 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.varuna.rustify.ui.PlatformBackHandler
+import com.varuna.rustify.ui.resources.Res
+import com.varuna.rustify.ui.resources.ponify_import_provider_deezer
+import com.varuna.rustify.ui.resources.ponify_import_provider_spotify
+import com.varuna.rustify.ui.resources.ponify_import_provider_yandex
+import com.varuna.rustify.ui.resources.ponify_webview_cancel
+import com.varuna.rustify.ui.resources.ponify_webview_missing_body
+import com.varuna.rustify.ui.resources.ponify_webview_missing_title_fmt
+import com.varuna.rustify.ui.resources.ponify_webview_render_gone
+import com.varuna.rustify.ui.resources.ponify_webview_retry
+import com.varuna.rustify.ui.resources.ponify_webview_ssl_error_fmt
 import com.varuna.rustify.webplayer.WebUserAgents
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import org.jetbrains.compose.resources.stringResource
 
 actual val ponifySupportsInAppWebView: Boolean = true
 
@@ -85,6 +100,12 @@ interface PonifyWebViewLoginStrategy {
 
 object PonifyWebViewStrategies {
     private val strategies = ConcurrentHashMap<PonifyExternalService, PonifyWebViewLoginStrategy>()
+
+    init {
+        register(SpotifyWebViewStrategy())
+        register(YandexWebViewStrategy())
+        register(DeezerWebViewStrategy())
+    }
 
     fun register(strategy: PonifyWebViewLoginStrategy) {
         strategies[strategy.service] = strategy
@@ -114,16 +135,24 @@ actual fun PonifyServiceLoginWebView(
         return
     }
 
+    val cancelLabel = stringResource(Res.string.ponify_webview_cancel)
+    val retryLabel = stringResource(Res.string.ponify_webview_retry)
+    val renderGoneMessage = stringResource(Res.string.ponify_webview_render_gone)
+    val sslErrorTemplate = stringResource(Res.string.ponify_webview_ssl_error_fmt, "__ERR__")
+
     key(service, strategy) {
         var loadProgress by remember { mutableIntStateOf(0) }
         var failure by remember { mutableStateOf<String?>(null) }
         var webView by remember { mutableStateOf<WebView?>(null) }
+        var safeChromeClient by remember { mutableStateOf<SafeWebChromeClient?>(null) }
         val captured = remember { AtomicBoolean(false) }
         val disposed = remember { AtomicBoolean(false) }
 
         DisposableEffect(Unit) {
             onDispose {
                 disposed.set(true)
+                safeChromeClient?.destroyAllPopups()
+                safeChromeClient = null
                 webView?.let { view ->
                     cleanupWebView(view, strategy.cleanupDomains)
                     view.destroy()
@@ -151,7 +180,7 @@ actual fun PonifyServiceLoginWebView(
                         IconButton(onClick = { currentOnCancel() }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Отмена",
+                                contentDescription = cancelLabel,
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -224,7 +253,7 @@ actual fun PonifyServiceLoginWebView(
                                 },
                             ) {
                                 Text(
-                                    text = "Повторить",
+                                    text = retryLabel,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                             }
@@ -251,13 +280,16 @@ actual fun PonifyServiceLoginWebView(
                             jar.setAcceptCookie(true)
                             jar.setAcceptThirdPartyCookies(this, true)
 
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                            val chrome = SafeWebChromeClient(
+                                onProgress = { newProgress ->
                                     if (!disposed.get()) {
                                         loadProgress = newProgress
                                     }
-                                }
-                            }
+                                },
+                                isActive = { !disposed.get() && !captured.get() },
+                            )
+                            safeChromeClient = chrome
+                            webChromeClient = chrome
 
                             val self = this
                             val reportError: (String) -> Unit = { reason ->
@@ -284,6 +316,8 @@ actual fun PonifyServiceLoginWebView(
                             webViewClient = SafeWebViewClientDelegate(
                                 delegate = delegate,
                                 onError = reportError,
+                                sslErrorMessage = { code -> sslErrorTemplate.replace("__ERR__", code) },
+                                renderGoneMessage = renderGoneMessage,
                             )
 
                             loadUrl(strategy.loginUrl)
@@ -305,10 +339,11 @@ private fun MissingStrategyScreen(
     onCancel: () -> Unit,
 ) {
     val label = when (service) {
-        PonifyExternalService.SPOTIFY -> "Spotify"
-        PonifyExternalService.YANDEX -> "Яндекс Музыка"
-        PonifyExternalService.DEEZER -> "Deezer"
+        PonifyExternalService.SPOTIFY -> stringResource(Res.string.ponify_import_provider_spotify)
+        PonifyExternalService.YANDEX -> stringResource(Res.string.ponify_import_provider_yandex)
+        PonifyExternalService.DEEZER -> stringResource(Res.string.ponify_import_provider_deezer)
     }
+    val cancelLabel = stringResource(Res.string.ponify_webview_cancel)
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
@@ -328,7 +363,7 @@ private fun MissingStrategyScreen(
                     IconButton(onClick = onCancel) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Отмена",
+                            contentDescription = cancelLabel,
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -370,20 +405,23 @@ private fun MissingStrategyScreen(
                             modifier = Modifier.size(32.dp),
                         )
                         Text(
-                            text = "Вход через $label пока недоступен",
+                            text = stringResource(Res.string.ponify_webview_missing_title_fmt, label),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            text = "Стратегия авторизации для этого сервиса ещё не подключена в этой сборке.",
+                            text = stringResource(Res.string.ponify_webview_missing_body),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(4.dp))
-                        FilledTonalButton(onClick = onCancel) {
-                            Text("Отмена")
+                        FilledTonalButton(
+                            onClick = onCancel,
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(cancelLabel)
                         }
                     }
                 }
@@ -407,9 +445,97 @@ private fun applyIsolatedProfile(view: WebView, profileName: String) {
 private fun jarOf(view: WebView): CookieManager =
     if (hasProfiles()) WebViewCompat.getProfile(view).cookieManager else CookieManager.getInstance()
 
+private class SafeWebChromeClient(
+    private val onProgress: (Int) -> Unit,
+    private val isActive: () -> Boolean,
+) : WebChromeClient() {
+    private val activePopups: MutableSet<WebView> =
+        Collections.newSetFromMap(ConcurrentHashMap())
+
+    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+        onProgress(newProgress)
+    }
+
+    override fun onCloseWindow(window: WebView?) {
+        if (window != null) {
+            destroyPopup(window)
+        }
+    }
+
+    fun destroyAllPopups() {
+        val snapshot = activePopups.toList()
+        activePopups.clear()
+        for (popup in snapshot) {
+            runCatching {
+                popup.stopLoading()
+                popup.destroy()
+            }
+        }
+    }
+
+    private fun destroyPopup(popup: WebView) {
+        if (!activePopups.remove(popup)) return
+        popup.post {
+            runCatching {
+                popup.stopLoading()
+                popup.destroy()
+            }
+        }
+    }
+
+    override fun onCreateWindow(
+        mainView: WebView?,
+        isDialog: Boolean,
+        isUserGesture: Boolean,
+        resultMsg: Message?,
+    ): Boolean {
+        val targetMain = mainView ?: return false
+        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+        val popupDestroyed = AtomicBoolean(false)
+        val popup = WebView(targetMain.context).apply {
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = object : WebViewClient() {
+                private fun handlePopupUrl(popupView: WebView?, rawUrl: String?): Boolean {
+                    if (rawUrl != null && rawUrl.startsWith("https://", ignoreCase = true) && isActive()) {
+                        targetMain.post {
+                            if (isActive()) {
+                                targetMain.loadUrl(rawUrl)
+                            }
+                        }
+                    }
+                    if (popupDestroyed.compareAndSet(false, true) && popupView != null) {
+                        destroyPopup(popupView)
+                    }
+                    return true
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    popupView: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean = handlePopupUrl(popupView, request?.url?.toString())
+
+                @Deprecated("Deprecated in Java")
+                @Suppress("DEPRECATION")
+                override fun shouldOverrideUrlLoading(
+                    popupView: WebView?,
+                    url: String?,
+                ): Boolean = handlePopupUrl(popupView, url)
+            }
+        }
+        activePopups.add(popup)
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        return true
+    }
+}
+
 private class SafeWebViewClientDelegate(
     private val delegate: WebViewClient,
     private val onError: (String) -> Unit,
+    private val sslErrorMessage: (String) -> String,
+    private val renderGoneMessage: String,
 ) : WebViewClient() {
 
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
@@ -463,14 +589,14 @@ private class SafeWebViewClientDelegate(
         error: SslError?,
     ) {
         handler?.cancel()
-        onError("Ошибка защищённого соединения (TLS ${error?.primaryError}). Проверьте дату и время на устройстве.")
+        onError(sslErrorMessage(error?.primaryError?.toString().orEmpty()))
     }
 
     override fun onRenderProcessGone(
         view: WebView?,
         detail: RenderProcessGoneDetail?,
     ): Boolean {
-        onError("Системный WebView завершил работу с ошибкой. Попробуйте обновить Android System WebView.")
+        onError(renderGoneMessage)
         return true
     }
 }

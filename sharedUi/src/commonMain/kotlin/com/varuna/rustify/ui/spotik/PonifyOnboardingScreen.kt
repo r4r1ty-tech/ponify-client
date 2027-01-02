@@ -238,12 +238,16 @@ internal fun PonifyOnboardingScreen(
                         )
                         else -> PonifyOnboardingImportStep(
                             bridge = bridge,
+                            platform = platform,
                             importedCount = importedCount,
                             onBack = { step = 1 },
                             onFinish = onCompleted,
                             onImported = { playlist ->
                                 importedCount += 1
                                 onPlaylistImported(playlist)
+                            },
+                            onBatchFinished = { result ->
+                                importedCount += result.createdPlaylists.size
                             },
                         )
                     }
@@ -905,10 +909,12 @@ private fun PonifyOnboardingAuthSuccessBadge(
 @Composable
 private fun PonifyOnboardingImportStep(
     bridge: PonifyBridge,
+    platform: AppPlatform,
     importedCount: Int,
     onBack: () -> Unit,
     onFinish: () -> Unit,
     onImported: (PonifyPlaylistInfo) -> Unit,
+    onBatchFinished: (PonifyBatchImportResult) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxSize()) {
@@ -956,6 +962,8 @@ private fun PonifyOnboardingImportStep(
                     showInlineSuccess = true,
                     onImported = onImported,
                     onDone = onFinish,
+                    platform = platform,
+                    onBatchFinished = onBatchFinished,
                     modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
                 )
             }

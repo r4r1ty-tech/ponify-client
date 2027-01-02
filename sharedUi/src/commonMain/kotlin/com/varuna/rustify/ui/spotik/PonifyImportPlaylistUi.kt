@@ -34,24 +34,37 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +74,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,14 +87,46 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.varuna.rustify.ui.AppPlatform
+import com.varuna.rustify.ui.LocalAppPlatform
 import com.varuna.rustify.ui.resources.Res
+import com.varuna.rustify.ui.resources.ponify_import_account_no_matches
+import com.varuna.rustify.ui.resources.ponify_import_account_no_playlists
+import com.varuna.rustify.ui.resources.ponify_import_account_search_hint
+import com.varuna.rustify.ui.resources.ponify_import_account_section_desc
+import com.varuna.rustify.ui.resources.ponify_import_account_section_title
+import com.varuna.rustify.ui.resources.ponify_import_account_sign_in_fmt
+import com.varuna.rustify.ui.resources.ponify_import_account_sign_out
+import com.varuna.rustify.ui.resources.ponify_import_add_liked_favorites
+import com.varuna.rustify.ui.resources.ponify_import_add_liked_favorites_desc
 import com.varuna.rustify.ui.resources.ponify_import_another
 import com.varuna.rustify.ui.resources.ponify_import_badge_in_catalog
+import com.varuna.rustify.ui.resources.ponify_import_badge_liked
 import com.varuna.rustify.ui.resources.ponify_import_badge_new
+import com.varuna.rustify.ui.resources.ponify_import_badge_private
+import com.varuna.rustify.ui.resources.ponify_import_batch_failures_title
+import com.varuna.rustify.ui.resources.ponify_import_batch_progress_fmt
+import com.varuna.rustify.ui.resources.ponify_import_batch_stage_downloading
+import com.varuna.rustify.ui.resources.ponify_import_batch_stage_fetching
+import com.varuna.rustify.ui.resources.ponify_import_batch_stage_matching
+import com.varuna.rustify.ui.resources.ponify_import_batch_stage_syncing
+import com.varuna.rustify.ui.resources.ponify_import_batch_submit_fmt
+import com.varuna.rustify.ui.resources.ponify_import_batch_success_body_fmt
+import com.varuna.rustify.ui.resources.ponify_import_batch_success_partial_title
+import com.varuna.rustify.ui.resources.ponify_import_batch_success_title
+import com.varuna.rustify.ui.resources.ponify_import_batch_title
+import com.varuna.rustify.ui.resources.ponify_import_batch_tracks_fmt
+import com.varuna.rustify.ui.resources.ponify_import_batch_tracks_of_fmt
 import com.varuna.rustify.ui.resources.ponify_import_change_source
+import com.varuna.rustify.ui.resources.ponify_import_clear_selection
 import com.varuna.rustify.ui.resources.ponify_import_commit_btn
 import com.varuna.rustify.ui.resources.ponify_import_committing
 import com.varuna.rustify.ui.resources.ponify_import_done
@@ -91,14 +138,32 @@ import com.varuna.rustify.ui.resources.ponify_import_error_spotify_server
 import com.varuna.rustify.ui.resources.ponify_import_error_title
 import com.varuna.rustify.ui.resources.ponify_import_error_yandex_captcha
 import com.varuna.rustify.ui.resources.ponify_import_find_tracks
+import com.varuna.rustify.ui.resources.ponify_import_load_playlists
 import com.varuna.rustify.ui.resources.ponify_import_loading
+import com.varuna.rustify.ui.resources.ponify_import_loading_playlists
+import com.varuna.rustify.ui.resources.ponify_import_manual_empty_token
+import com.varuna.rustify.ui.resources.ponify_import_manual_hint_deezer
+import com.varuna.rustify.ui.resources.ponify_import_manual_hint_spotify
+import com.varuna.rustify.ui.resources.ponify_import_manual_hint_yandex
+import com.varuna.rustify.ui.resources.ponify_import_manual_invalid_yandex
+import com.varuna.rustify.ui.resources.ponify_import_manual_label_deezer
+import com.varuna.rustify.ui.resources.ponify_import_manual_label_spotify
+import com.varuna.rustify.ui.resources.ponify_import_manual_label_yandex
+import com.varuna.rustify.ui.resources.ponify_import_manual_toggle
+import com.varuna.rustify.ui.resources.ponify_import_open_login_page
+import com.varuna.rustify.ui.resources.ponify_import_open_playlist
+import com.varuna.rustify.ui.resources.ponify_import_or_public_link
 import com.varuna.rustify.ui.resources.ponify_import_paste
 import com.varuna.rustify.ui.resources.ponify_import_paste_clipboard
 import com.varuna.rustify.ui.resources.ponify_import_playlist_title
+import com.varuna.rustify.ui.resources.ponify_import_playlist_tracks_fmt
+import com.varuna.rustify.ui.resources.ponify_import_playlist_tracks_unknown
 import com.varuna.rustify.ui.resources.ponify_import_provider_csv_text
 import com.varuna.rustify.ui.resources.ponify_import_provider_deezer
 import com.varuna.rustify.ui.resources.ponify_import_provider_spotify
 import com.varuna.rustify.ui.resources.ponify_import_provider_yandex
+import com.varuna.rustify.ui.resources.ponify_import_select_all
+import com.varuna.rustify.ui.resources.ponify_import_selected_count_fmt
 import com.varuna.rustify.ui.resources.ponify_import_show_all_fmt
 import com.varuna.rustify.ui.resources.ponify_import_spotify_hint
 import com.varuna.rustify.ui.resources.ponify_import_stat_matched_fmt
@@ -109,6 +174,8 @@ import com.varuna.rustify.ui.resources.ponify_import_success_title
 import com.varuna.rustify.ui.resources.ponify_import_switch_to_csv
 import com.varuna.rustify.ui.resources.ponify_import_text_label
 import com.varuna.rustify.ui.resources.ponify_import_text_placeholder
+import com.varuna.rustify.ui.resources.ponify_import_token_hide
+import com.varuna.rustify.ui.resources.ponify_import_token_show
 import com.varuna.rustify.ui.resources.ponify_import_tracks_preview_title
 import com.varuna.rustify.ui.resources.ponify_import_url_label
 import com.varuna.rustify.ui.resources.ponify_import_url_placeholder_deezer
@@ -124,6 +191,8 @@ import com.varuna.rustify.ui.resources.ponify_playlist_name_placeholder
 import com.varuna.rustify.ui.resources.ponify_unknown_artist
 import com.varuna.rustify.ui.resources.ponify_untitled
 import com.varuna.rustify.ui.theme.RustifySwitch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -135,10 +204,61 @@ internal enum class PonifyImportProvider(val sourceHint: String?) {
     CSV_TEXT(null),
 }
 
+private fun PonifyImportProvider.toExternalService(): PonifyExternalService? = when (this) {
+    PonifyImportProvider.SPOTIFY -> PonifyExternalService.SPOTIFY
+    PonifyImportProvider.DEEZER -> PonifyExternalService.DEEZER
+    PonifyImportProvider.YANDEX -> PonifyExternalService.YANDEX
+    PonifyImportProvider.CSV_TEXT -> null
+}
+
+private fun PonifyExternalService.loginPageUrl(): String = when (this) {
+    PonifyExternalService.SPOTIFY -> "https://open.spotify.com/"
+    PonifyExternalService.YANDEX ->
+        "https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d"
+    PonifyExternalService.DEEZER -> "https://www.deezer.com/login"
+}
+
+private fun extractYandexAccessToken(rawInput: String): String? {
+    val trimmed = rawInput.trim()
+    if (trimmed.isEmpty()) return null
+    val looksLikeUrl = trimmed.contains("://") || trimmed.contains("access_token=")
+    if (!looksLikeUrl) {
+        return trimmed.takeIf { token -> token.none { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F } }
+    }
+    val fragmentOrQuery = when {
+        '#' in trimmed -> trimmed.substringAfter('#')
+        '?' in trimmed -> trimmed.substringAfter('?')
+        else -> trimmed
+    }
+    for (part in fragmentOrQuery.split('&')) {
+        val eq = part.indexOf('=')
+        if (eq <= 0) continue
+        val key = part.substring(0, eq).trim()
+        if (key == "access_token") {
+            val value = part.substring(eq + 1).substringBefore('#').trim()
+            if (value.isNotEmpty() && value.none { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }) {
+                return value
+            }
+        }
+    }
+    return null
+}
+
 private sealed interface ImportUiState {
     data object Input : ImportUiState
     data object Loading : ImportUiState
+    data object LoadingAccountPlaylists : ImportUiState
     data class Preview(val preview: PonifyImportPreview) : ImportUiState
+    data class AccountPlaylists(
+        val account: PonifyExternalAccount,
+        val playlists: List<PonifyExternalPlaylistItem>,
+    ) : ImportUiState
+    data class BatchImporting(
+        val progress: PonifyBatchImportProgress,
+    ) : ImportUiState
+    data class BatchSuccess(
+        val result: PonifyBatchImportResult,
+    ) : ImportUiState
     data class Success(val playlist: PonifyPlaylistInfo) : ImportUiState
 }
 
@@ -211,6 +331,7 @@ internal fun PonifyImportPlaylistScreen(
                         bridge = bridge,
                         showInlineSuccess = false,
                         onImported = onImported,
+                        onDone = onBack,
                     )
                 }
             }
@@ -230,21 +351,160 @@ internal fun PonifyImportPlaylistContent(
     modifier: Modifier = Modifier,
     showInlineSuccess: Boolean = false,
     onDone: (() -> Unit)? = null,
+    platform: AppPlatform? = null,
+    onBatchFinished: ((PonifyBatchImportResult) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val motionScheme = MaterialTheme.motionScheme
     val clipboard = LocalClipboardManager.current
+    val activePlatform = platform ?: LocalAppPlatform.current
 
     var provider by remember { mutableStateOf(PonifyImportProvider.SPOTIFY) }
     var inputText by remember { mutableStateOf("") }
     var uiState by remember { mutableStateOf<ImportUiState>(ImportUiState.Input) }
     var editableName by remember { mutableStateOf("") }
     var downloadAfterImport by remember { mutableStateOf(false) }
+    var addLikedToFavorites by remember { mutableStateOf(true) }
     var committing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var suggestCsvFallback by remember { mutableStateOf(false) }
     var showAllPreviewTracks by remember { mutableStateOf(false) }
+
+    // Account import state (in-memory only; cleared on sign-out or dispose).
+    var webViewLoginService by remember { mutableStateOf<PonifyExternalService?>(null) }
+    var activeAuth by remember { mutableStateOf<PonifyExternalAuthResult?>(null) }
+    var manualExpanded by remember { mutableStateOf(!ponifySupportsInAppWebView) }
+    var manualTokenInput by remember { mutableStateOf("") }
+    var manualTokenVisible by remember { mutableStateOf(false) }
+    var manualError by remember { mutableStateOf<String?>(null) }
+    var accountSearchQuery by remember { mutableStateOf("") }
+    var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val batchProgressFlow = remember { MutableStateFlow<PonifyBatchImportProgress?>(null) }
+
+    LaunchedEffect(batchProgressFlow) {
+        batchProgressFlow.filterNotNull().collect { progress ->
+            if (uiState is ImportUiState.BatchImporting) {
+                uiState = ImportUiState.BatchImporting(progress)
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeAuth = null
+            manualTokenInput = ""
+            webViewLoginService = null
+        }
+    }
+
+    val clearAccountSession: () -> Unit = {
+        activeAuth = null
+        manualTokenInput = ""
+        manualError = null
+        accountSearchQuery = ""
+        selectedPlaylistIds = emptySet()
+        errorMessage = null
+        suggestCsvFallback = false
+        uiState = ImportUiState.Input
+    }
+
+    val fetchWithAuth: (PonifyExternalAuthResult) -> Unit = { auth ->
+        scope.launch {
+            activeAuth = auth
+            manualError = null
+            errorMessage = null
+            suggestCsvFallback = false
+            uiState = ImportUiState.LoadingAccountPlaylists
+            val result = bridge.fetchExternalPlaylists(auth)
+            result.fold(
+                onSuccess = { (account, playlists) ->
+                    accountSearchQuery = ""
+                    selectedPlaylistIds = playlists.filter { it.isLiked }.mapTo(LinkedHashSet()) { it.id }
+                    uiState = ImportUiState.AccountPlaylists(account, playlists)
+                },
+                onFailure = { err ->
+                    activeAuth = null
+                    val (msg, showCsvBtn) = resolveImportErrorMessage(err, provider)
+                    errorMessage = msg
+                    suggestCsvFallback = showCsvBtn
+                    uiState = ImportUiState.Input
+                },
+            )
+        }
+    }
+
+    val submitManualToken: (PonifyExternalService) -> Unit = { service ->
+        val raw = manualTokenInput.trim()
+        if (raw.isEmpty()) {
+            scope.launch {
+                manualError = getString(Res.string.ponify_import_manual_empty_token)
+            }
+        } else {
+            val authResult: PonifyExternalAuthResult? = when (service) {
+                PonifyExternalService.SPOTIFY -> PonifyExternalAuthResult.Spotify(spDc = raw)
+                PonifyExternalService.DEEZER -> PonifyExternalAuthResult.Deezer(arl = raw)
+                PonifyExternalService.YANDEX -> extractYandexAccessToken(raw)?.let {
+                    PonifyExternalAuthResult.Yandex(accessToken = it)
+                }
+            }
+            if (authResult == null) {
+                scope.launch {
+                    manualError = getString(Res.string.ponify_import_manual_invalid_yandex)
+                }
+            } else {
+                manualTokenInput = ""
+                fetchWithAuth(authResult)
+            }
+        }
+    }
+
+    val startBatchImport: (PonifyExternalAccount, List<PonifyExternalPlaylistItem>) -> Unit = { account, allPlaylists ->
+        val auth = activeAuth
+        val chosen = allPlaylists.filter { it.id in selectedPlaylistIds }
+        if (auth != null && chosen.isNotEmpty()) {
+            scope.launch {
+                errorMessage = null
+                val initialProgress = PonifyBatchImportProgress(
+                    currentIndex = 1,
+                    totalPlaylists = chosen.size,
+                    currentPlaylistName = chosen.first().name,
+                    stage = "fetching",
+                    totalTracks = chosen.first().trackCount,
+                )
+                batchProgressFlow.value = initialProgress
+                uiState = ImportUiState.BatchImporting(initialProgress)
+                val result = bridge.importExternalPlaylists(
+                    auth = auth,
+                    playlists = chosen,
+                    addLikedToFavorites = addLikedToFavorites,
+                    downloadAfterImport = downloadAfterImport,
+                    onProgress = { progress ->
+                        batchProgressFlow.value = progress
+                    },
+                )
+                batchProgressFlow.value = null
+                result.fold(
+                    onSuccess = { batchResult ->
+                        activeAuth = null
+                        manualTokenInput = ""
+                        selectedPlaylistIds = emptySet()
+                        onBatchFinished?.invoke(batchResult)
+                        uiState = ImportUiState.BatchSuccess(batchResult)
+                    },
+                    onFailure = { err ->
+                        val (msg, showCsvBtn) = resolveImportErrorMessage(err, provider)
+                        errorMessage = msg
+                        suggestCsvFallback = showCsvBtn
+                        uiState = ImportUiState.AccountPlaylists(
+                            account = account,
+                            playlists = allPlaylists,
+                        )
+                    },
+                )
+            }
+        }
+    }
 
     val startParse: () -> Unit = {
         val trimmed = inputText.trim()
@@ -306,6 +566,24 @@ internal fun PonifyImportPlaylistContent(
         }
     }
 
+    webViewLoginService?.let { service ->
+        Dialog(
+            onDismissRequest = { webViewLoginService = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            PonifyServiceLoginWebView(
+                service = service,
+                onAuthSuccess = { auth ->
+                    webViewLoginService = null
+                    fetchWithAuth(auth)
+                },
+                onCancel = {
+                    webViewLoginService = null
+                },
+            )
+        }
+    }
+
     AnimatedContent(
         targetState = uiState,
         transitionSpec = {
@@ -334,6 +612,8 @@ internal fun PonifyImportPlaylistContent(
                                 if (provider != PonifyImportProvider.SPOTIFY) {
                                     provider = PonifyImportProvider.SPOTIFY
                                     errorMessage = null
+                                    manualError = null
+                                    manualTokenInput = ""
                                     suggestCsvFallback = false
                                 }
                             },
@@ -347,6 +627,8 @@ internal fun PonifyImportPlaylistContent(
                                 if (provider != PonifyImportProvider.DEEZER) {
                                     provider = PonifyImportProvider.DEEZER
                                     errorMessage = null
+                                    manualError = null
+                                    manualTokenInput = ""
                                     suggestCsvFallback = false
                                 }
                             },
@@ -360,6 +642,8 @@ internal fun PonifyImportPlaylistContent(
                                 if (provider != PonifyImportProvider.YANDEX) {
                                     provider = PonifyImportProvider.YANDEX
                                     errorMessage = null
+                                    manualError = null
+                                    manualTokenInput = ""
                                     suggestCsvFallback = false
                                 }
                             },
@@ -377,11 +661,51 @@ internal fun PonifyImportPlaylistContent(
                             onToggle = {
                                 provider = PonifyImportProvider.CSV_TEXT
                                 errorMessage = null
+                                manualError = null
                                 suggestCsvFallback = false
                             },
                             text = stringResource(Res.string.ponify_import_provider_csv_text),
                             icon = Icons.Rounded.Description,
                         )
+                    }
+
+                    // Prominent M3E Account transfer card for Spotify / Deezer / Yandex
+                    val externalService = provider.toExternalService()
+                    AnimatedVisibility(
+                        visible = externalService != null,
+                        enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
+                        exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec()),
+                    ) {
+                        externalService?.let { service ->
+                            PonifyAccountTransferCard(
+                                service = service,
+                                manualExpanded = manualExpanded,
+                                onToggleManual = { manualExpanded = !manualExpanded },
+                                manualTokenInput = manualTokenInput,
+                                onManualTokenChange = {
+                                    manualTokenInput = it
+                                    manualError = null
+                                },
+                                manualTokenVisible = manualTokenVisible,
+                                onToggleTokenVisibility = { manualTokenVisible = !manualTokenVisible },
+                                manualError = manualError,
+                                onSignInInApp = { webViewLoginService = service },
+                                onOpenLoginPage = { activePlatform.openUrl(service.loginPageUrl()) },
+                                onPasteToken = {
+                                    val pasted = clipboard.getText()?.text
+                                    if (!pasted.isNullOrBlank()) {
+                                        manualTokenInput = pasted.trim()
+                                        manualError = null
+                                    }
+                                },
+                                onSubmitManual = { submitManualToken(service) },
+                            )
+                        }
+                    }
+
+                    // Section divider title for legacy public link / CSV path when a service is active
+                    if (externalService != null) {
+                        PonifySectionTitle(stringResource(Res.string.ponify_import_or_public_link))
                     }
 
                     // Input card
@@ -552,6 +876,489 @@ internal fun PonifyImportPlaylistContent(
                             color = colors.onSurface,
                             textAlign = TextAlign.Center,
                         )
+                    }
+                }
+            }
+
+            ImportUiState.LoadingAccountPlaylists -> {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = colors.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        ContainedLoadingIndicator(Modifier.size(48.dp))
+                        Text(
+                            text = stringResource(Res.string.ponify_import_loading_playlists),
+                            style = MaterialTheme.typography.titleSmallEmphasized,
+                            color = colors.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            is ImportUiState.AccountPlaylists -> {
+                val filteredPlaylists = remember(state.playlists, accountSearchQuery) {
+                    val q = accountSearchQuery.trim()
+                    if (q.isEmpty()) state.playlists
+                    else state.playlists.filter { pl ->
+                        pl.name.contains(q, ignoreCase = true) ||
+                            pl.ownerName?.contains(q, ignoreCase = true) == true
+                    }
+                }
+                val hasSelectedLiked = state.playlists.any { it.isLiked && it.id in selectedPlaylistIds }
+                val selectedCount = selectedPlaylistIds.size
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    // Account header card
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = colors.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.AccountCircle, null, Modifier.size(26.dp))
+                                }
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = state.account.displayName.ifBlank { serviceLabel(state.account.service) },
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = serviceLabel(state.account.service),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                            TextButton(
+                                onClick = clearAccountSession,
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.Rounded.Logout, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(Res.string.ponify_import_account_sign_out))
+                            }
+                        }
+                    }
+
+                    // Search + selection controls
+                    PonifySearchField(
+                        value = accountSearchQuery,
+                        onValueChange = { accountSearchQuery = it },
+                        placeholder = stringResource(Res.string.ponify_import_account_search_hint),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                selectedPlaylistIds = selectedPlaylistIds + filteredPlaylists.map { it.id }
+                            },
+                            enabled = filteredPlaylists.isNotEmpty(),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.ponify_import_select_all),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                selectedPlaylistIds = emptySet()
+                            },
+                            enabled = selectedPlaylistIds.isNotEmpty(),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.ponify_import_clear_selection),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        PonifyImportStatPill(
+                            text = stringResource(Res.string.ponify_import_selected_count_fmt, selectedCount),
+                            containerColor = if (selectedCount > 0) colors.secondaryContainer else colors.surfaceContainerHigh,
+                            contentColor = if (selectedCount > 0) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                        )
+                    }
+
+                    // Grouped playlists list
+                    if (filteredPlaylists.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (state.playlists.isEmpty()) {
+                                        Res.string.ponify_import_account_no_playlists
+                                    } else {
+                                        Res.string.ponify_import_account_no_matches
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            filteredPlaylists.forEachIndexed { idx, playlist ->
+                                val isChecked = playlist.id in selectedPlaylistIds
+                                PonifyExternalPlaylistRow(
+                                    playlist = playlist,
+                                    checked = isChecked,
+                                    index = idx,
+                                    count = filteredPlaylists.size,
+                                    onToggle = {
+                                        selectedPlaylistIds = if (isChecked) {
+                                            selectedPlaylistIds - playlist.id
+                                        } else {
+                                            selectedPlaylistIds + playlist.id
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    // Options
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val showLikedToggle = hasSelectedLiked || state.playlists.any { it.isLiked }
+                        if (showLikedToggle) {
+                            Surface(
+                                shape = ponifyGroupedRowShape(0, 2),
+                                color = colors.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Favorite,
+                                        contentDescription = null,
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = stringResource(Res.string.ponify_import_add_liked_favorites),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.onSurface,
+                                        )
+                                        Text(
+                                            text = stringResource(Res.string.ponify_import_add_liked_favorites_desc),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = addLikedToFavorites,
+                                        onCheckedChange = { addLikedToFavorites = it },
+                                        colors = RustifySwitch.colors(),
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            shape = if (showLikedToggle) ponifyGroupedRowShape(1, 2) else RoundedCornerShape(20.dp),
+                            color = colors.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(Res.string.ponify_import_download_after),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(Res.string.ponify_import_download_after_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = downloadAfterImport,
+                                    onCheckedChange = { downloadAfterImport = it },
+                                    colors = RustifySwitch.colors(),
+                                )
+                            }
+                        }
+                    }
+
+                    // Primary submit button
+                    val submitInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = { startBatchImport(state.account, state.playlists) },
+                        enabled = selectedCount > 0,
+                        interactionSource = submitInteraction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .ponifyPressScale(submitInteraction),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.ponify_import_batch_submit_fmt, selectedCount),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+
+            is ImportUiState.BatchImporting -> {
+                val p = state.progress
+                val stageText = when (p.stage.lowercase()) {
+                    "fetching" -> stringResource(Res.string.ponify_import_batch_stage_fetching)
+                    "matching" -> stringResource(Res.string.ponify_import_batch_stage_matching)
+                    "syncing" -> stringResource(Res.string.ponify_import_batch_stage_syncing)
+                    "downloading" -> stringResource(Res.string.ponify_import_batch_stage_downloading)
+                    else -> p.stage
+                }
+                val fraction = if (p.totalPlaylists > 0) {
+                    (p.currentIndex.toFloat() / p.totalPlaylists.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = colors.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 36.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        ContainedLoadingIndicator(Modifier.size(48.dp))
+                        Text(
+                            text = stringResource(Res.string.ponify_import_batch_title),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = colors.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (p.currentPlaylistName.isNotBlank()) {
+                            Text(
+                                text = p.currentPlaylistName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Text(
+                            text = stageText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        LinearWavyProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    Res.string.ponify_import_batch_progress_fmt,
+                                    p.currentIndex.coerceAtMost(p.totalPlaylists.coerceAtLeast(1)),
+                                    p.totalPlaylists.coerceAtLeast(1),
+                                ),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onSurfaceVariant,
+                            )
+                            if (p.loadedTracks > 0 || p.totalTracks != null) {
+                                Text(
+                                    text = if (p.totalTracks != null && p.totalTracks > 0) {
+                                        stringResource(Res.string.ponify_import_batch_tracks_of_fmt, p.loadedTracks, p.totalTracks)
+                                    } else {
+                                        stringResource(Res.string.ponify_import_batch_tracks_fmt, p.loadedTracks)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            is ImportUiState.BatchSuccess -> {
+                val res = state.result
+                val hasFailures = res.failures.isNotEmpty()
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = if (res.createdPlaylists.isNotEmpty()) colors.primaryContainer else colors.errorContainer,
+                        contentColor = if (res.createdPlaylists.isNotEmpty()) colors.onPrimaryContainer else colors.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (res.createdPlaylists.isNotEmpty() && !hasFailures) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.WarningAmber
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp),
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (hasFailures) {
+                                        Res.string.ponify_import_batch_success_partial_title
+                                    } else {
+                                        Res.string.ponify_import_batch_success_title
+                                    },
+                                ),
+                                style = MaterialTheme.typography.headlineSmallEmphasized,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                text = stringResource(
+                                    Res.string.ponify_import_batch_success_body_fmt,
+                                    res.createdPlaylists.size,
+                                    res.totalTracksAdded,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                textAlign = TextAlign.Center,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilledTonalButton(
+                                    onClick = clearAccountSession,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Text(stringResource(Res.string.ponify_import_another))
+                                }
+                                if (res.createdPlaylists.size == 1 && !showInlineSuccess) {
+                                    FilledTonalButton(
+                                        onClick = { onImported(res.createdPlaylists.first()) },
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(Res.string.ponify_import_open_playlist))
+                                    }
+                                }
+                                if (onDone != null) {
+                                    Button(
+                                        onClick = onDone,
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(Res.string.ponify_import_done))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hasFailures) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.errorContainer,
+                            contentColor = colors.onErrorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.ponify_import_batch_failures_title),
+                                    style = MaterialTheme.typography.titleSmallEmphasized,
+                                )
+                                res.failures.forEach { (name, err) ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ErrorOutline,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp).padding(top = 1.dp),
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            Text(
+                                                text = err,
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1032,6 +1839,307 @@ private fun PonifyImportTrackRow(
                 ),
                 containerColor = if (inCatalog) colors.primaryContainer else colors.surfaceContainerHigh,
                 contentColor = if (inCatalog) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun serviceLabel(service: PonifyExternalService): String = when (service) {
+    PonifyExternalService.SPOTIFY -> stringResource(Res.string.ponify_import_provider_spotify)
+    PonifyExternalService.YANDEX -> stringResource(Res.string.ponify_import_provider_yandex)
+    PonifyExternalService.DEEZER -> stringResource(Res.string.ponify_import_provider_deezer)
+}
+
+@Composable
+private fun PonifyAccountTransferCard(
+    service: PonifyExternalService,
+    manualExpanded: Boolean,
+    onToggleManual: () -> Unit,
+    manualTokenInput: String,
+    onManualTokenChange: (String) -> Unit,
+    manualTokenVisible: Boolean,
+    onToggleTokenVisibility: () -> Unit,
+    manualError: String?,
+    onSignInInApp: () -> Unit,
+    onOpenLoginPage: () -> Unit,
+    onPasteToken: () -> Unit,
+    onSubmitManual: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+    val svcName = serviceLabel(service)
+
+    val tokenLabel = when (service) {
+        PonifyExternalService.SPOTIFY -> stringResource(Res.string.ponify_import_manual_label_spotify)
+        PonifyExternalService.YANDEX -> stringResource(Res.string.ponify_import_manual_label_yandex)
+        PonifyExternalService.DEEZER -> stringResource(Res.string.ponify_import_manual_label_deezer)
+    }
+    val tokenHint = when (service) {
+        PonifyExternalService.SPOTIFY -> stringResource(Res.string.ponify_import_manual_hint_spotify)
+        PonifyExternalService.YANDEX -> stringResource(Res.string.ponify_import_manual_hint_yandex)
+        PonifyExternalService.DEEZER -> stringResource(Res.string.ponify_import_manual_hint_deezer)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Login, null, Modifier.size(22.dp))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(Res.string.ponify_import_account_section_title),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = stringResource(Res.string.ponify_import_account_section_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (ponifySupportsInAppWebView) {
+                val signInInteraction = remember { MutableInteractionSource() }
+                Button(
+                    onClick = onSignInInApp,
+                    interactionSource = signInInteraction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .ponifyPressScale(signInInteraction),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Rounded.Login, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.ponify_import_account_sign_in_fmt, svcName))
+                }
+
+                TextButton(
+                    onClick = onToggleManual,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Icon(
+                        imageVector = if (manualExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(Res.string.ponify_import_manual_toggle))
+                }
+            }
+
+            AnimatedVisibility(
+                visible = !ponifySupportsInAppWebView || manualExpanded,
+                enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec()),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = tokenHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+
+                        OutlinedButton(
+                            onClick = onOpenLoginPage,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Rounded.OpenInBrowser, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(Res.string.ponify_import_open_login_page))
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = manualTokenInput,
+                                onValueChange = onManualTokenChange,
+                                label = { Text(tokenLabel) },
+                                singleLine = true,
+                                visualTransformation = if (manualTokenVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                ),
+                                trailingIcon = {
+                                    IconButton(onClick = onToggleTokenVisibility) {
+                                        Icon(
+                                            imageVector = if (manualTokenVisible) {
+                                                Icons.Rounded.VisibilityOff
+                                            } else {
+                                                Icons.Rounded.Visibility
+                                            },
+                                            contentDescription = stringResource(
+                                                if (manualTokenVisible) {
+                                                    Res.string.ponify_import_token_hide
+                                                } else {
+                                                    Res.string.ponify_import_token_show
+                                                },
+                                            ),
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalButton(
+                                onClick = onPasteToken,
+                                modifier = Modifier.padding(top = 6.dp).height(52.dp),
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentPaste,
+                                    contentDescription = stringResource(Res.string.ponify_import_paste),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        if (!manualError.isNullOrBlank()) {
+                            Text(
+                                text = manualError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.error,
+                            )
+                        }
+
+                        Button(
+                            onClick = onSubmitManual,
+                            enabled = manualTokenInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(stringResource(Res.string.ponify_import_load_playlists))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PonifyExternalPlaylistRow(
+    playlist: PonifyExternalPlaylistItem,
+    checked: Boolean,
+    index: Int,
+    count: Int,
+    onToggle: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val rowColor by animateColorAsState(
+        targetValue = if (checked) colors.secondaryContainer.copy(alpha = 0.55f) else colors.surfaceContainerLow,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "externalPlaylistRowColor",
+    )
+    val shape = ponifyGroupedRowShape(index, count)
+
+    Surface(
+        shape = shape,
+        color = rowColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .ponifyPressScale(interactionSource)
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onToggle,
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PonifyCover(
+                url = playlist.coverUrl,
+                size = 48.dp,
+                corner = 12.dp,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = playlist.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = if (playlist.trackCount != null) {
+                            stringResource(Res.string.ponify_import_playlist_tracks_fmt, playlist.trackCount)
+                        } else {
+                            stringResource(Res.string.ponify_import_playlist_tracks_unknown)
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    if (playlist.isLiked) {
+                        PonifyPill(
+                            text = stringResource(Res.string.ponify_import_badge_liked),
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        )
+                    }
+                    if (playlist.isPrivate) {
+                        PonifyPill(
+                            text = stringResource(Res.string.ponify_import_badge_private),
+                            containerColor = colors.surfaceContainerHigh,
+                            contentColor = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Checkbox(
+                checked = checked,
+                onCheckedChange = { onToggle() },
             )
         }
     }
