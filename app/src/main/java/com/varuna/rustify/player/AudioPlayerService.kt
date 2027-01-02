@@ -2092,6 +2092,78 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
         requestSave()
     }
 
+    override fun setShuffle(enabled: Boolean) {
+        val st = _state.value
+        if (st.isShuffle == enabled) return
+        reconcileUserQueue(st)
+        if (enabled) {
+            val current = st.currentTrack
+            val curIdx = currentIndexIn(st)
+            val pending = synchronized(userQueue) { userQueue.toList() }
+            val manualEnd = if (curIdx >= 0) manualBlockEnd(st.queue, curIdx, pending) else -1
+            val manual = if (curIdx >= 0) st.queue.subList(curIdx + 1, manualEnd).toList() else emptyList()
+            val remaining = if (curIdx >= 0) {
+                shuffleRest(st.queue.filterIndexed { i, _ -> i != curIdx && (i < curIdx || i >= manualEnd) }, current)
+            } else {
+                shuffleRest(st.queue.filter { it.id != current?.id }, current)
+            }
+            val newQueue = if (current != null) listOf(current) + manual + remaining else manual + remaining
+            currentQueueIndex = if (current != null) 0 else -1
+            _state.value = st.copy(isShuffle = true, queue = newQueue)
+            preResolvedUrls.clear()
+            preBufferNextTrack()
+            notifyQueueChanged(newQueue)
+        } else {
+            val restored = st.originalQueue
+            currentQueueIndex = restored.indexOfFirst { it.id == st.currentTrack?.id }
+            _state.value = st.copy(isShuffle = false, queue = restored)
+            preResolvedUrls.clear()
+            preBufferNextTrack()
+            notifyQueueChanged(restored)
+        }
+        requestSave()
+    }
+
+    override fun toggleShuffle() {
+        setShuffle(!_state.value.isShuffle)
+    }
+
+    override fun setRepeatMode(mode: RepeatMode) {
+        val st = _state.value
+        val repeatOne = mode == RepeatMode.ONE
+        if (st.repeatMode == mode && st.isRepeat == repeatOne) return
+        _state.value = st.copy(repeatMode = mode, isRepeat = repeatOne)
+        requestSave()
+    }
+
+    override fun cycleRepeatMode() {
+        setRepeatMode(_state.value.repeatMode.next())
+    }
+
+    override val canControlVolume: Boolean = true
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        val max = runCatching { audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+        if (max > 0) {
+            val target = kotlin.math.round(clamped * max).toInt().coerceIn(0, max)
+            runCatching {
+                audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0)
+            }
+        }
+        val actual = normalizedMusicVolume()
+        if (_state.value.volume != actual) {
+            _state.value = _state.value.copy(volume = actual)
+        }
+    }
+
+    private fun normalizedMusicVolume(): Float {
+        val max = runCatching { audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+        if (max <= 0) return 1f
+        val cur = runCatching { audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(max)
+        return (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+    }
+
     fun stopPlayerAndRelease() {
         playJob?.cancel()
         // Cancelling the job skips its `finally`, so free the resolution lock here rather than
@@ -2385,6 +2457,10 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
         }.onFailure { routeWatcherRegistered.set(false) }
         // The volumes are system settings: there is no other public notice of one having changed.
         runCatching {
+            val initialVol = normalizedMusicVolume()
+            if (_state.value.volume != initialVol) {
+                _state.value = _state.value.copy(volume = initialVol)
+            }
             silentPause.onVolume(musicVolume(), exoPlayer.isPlaying)
             context.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeObserver)
         }
@@ -2396,6 +2472,10 @@ class AudioPlayerService private constructor(private val context: Context) : Pla
         override fun onChange(selfChange: Boolean) {
             // What plays elsewhere has a volume of its own.
             if (isCasting || isWebServing) return
+            val norm = normalizedMusicVolume()
+            if (_state.value.volume != norm) {
+                _state.value = _state.value.copy(volume = norm)
+            }
             when (silentPause.onVolume(musicVolume(), exoPlayer.isPlaying)) {
                 SilentPause.Action.PAUSE -> pause(immediate = true)
                 SilentPause.Action.RESUME -> if (!isInCall()) play()

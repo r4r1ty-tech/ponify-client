@@ -8,6 +8,7 @@ import com.varuna.rustify.player.AudioPlayerState
 import com.varuna.rustify.player.PlaybackContext
 import com.varuna.rustify.player.PlayerController
 import com.varuna.rustify.player.PlayerFeature
+import com.varuna.rustify.player.RepeatMode
 import com.varuna.rustify.player.SavedQueues
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,7 +62,9 @@ private class FakePlayerController(initialQueue: List<FullTrack> = emptyList()) 
     override fun playPreview(track: FullTrack, youtubeVideoId: String) {}
     override fun playSample(track: FullTrack, startMs: Long) {}
     override fun endSample() {}
-    override fun playSpecificTrackInQueue(trackId: String, youtubeId: String?, queueIndex: Int?) {}
+    override fun playSpecificTrackInQueue(trackId: String, youtubeId: String?, queueIndex: Int?) {
+        calls += "skipToIndex:$queueIndex:$trackId"
+    }
     override fun retryCurrentTrack(youtubeId: String?, fallbackTrackId: String?, isAutoRetry: Boolean) {}
     override fun play() { calls += "play" }
     override fun pause(immediate: Boolean) { calls += "pause:$immediate"; state.value = state.value.copy(isPlaying = false) }
@@ -71,10 +74,17 @@ private class FakePlayerController(initialQueue: List<FullTrack> = emptyList()) 
     override fun skipToPrevious() { calls += "prev" }
     override fun cyclePlaybackMode() { calls += "cycleMode" }
     override fun toggleShuffle() { calls += "shuffle" }
+    override fun setShuffle(enabled: Boolean) { calls += "setShuffle:$enabled"; state.value = state.value.copy(isShuffle = enabled) }
     override fun cycleRepeatMode() { calls += "repeat" }
+    override fun setRepeatMode(mode: RepeatMode) {
+        calls += "setRepeat:${mode.wire()}"
+        state.value = state.value.copy(repeatMode = mode, isRepeat = mode != RepeatMode.OFF)
+    }
+    override val canControlVolume: Boolean = true
+    override fun setVolume(volume: Float) { calls += "volume:$volume"; state.value = state.value.copy(volume = volume) }
     override fun applyPlaybackSpeed() {}
     override fun currentQueuePosition(st: AudioPlayerState): Int = 0
-    override fun enqueue(track: FullTrack) {}
+    override fun enqueue(track: FullTrack) { calls += "enqueue:${track.id}" }
     override fun enqueueAll(tracks: List<FullTrack>) {}
     override fun moveQueueItem(fromIndex: Int, toIndex: Int) {}
     override fun removeFromQueue(index: Int) {}
@@ -347,5 +357,83 @@ class PonifyConnectControllerTest {
         val second = resolveOrPersistDeviceId("lnx", { store[it] }, { k, v -> store[k] = v }, { "ffffffff" })
         assertEquals("lnx_ab12cd34", first)
         assertEquals("lnx_ab12cd34", second)
+    }
+
+    @Test
+    fun connectV2CommandsExecuteAndTriggerCallbacks() = runBlocking {
+        val local = listOf(fullTrack("t1", "Song 1"), fullTrack("t2", "Song 2"))
+        val manifest = listOf(
+            manifestTrack("t1", "Song 1", onDevice = true),
+            manifestTrack("t2", "Song 2", onDevice = true),
+            manifestTrack("t_missing", "Missing Song", onDevice = false),
+        )
+        val reported = ArrayList<Triple<String, String, String?>>()
+        val downloaded = ArrayList<String>()
+        var mutated = 0
+        val player = FakePlayerController(local)
+        val controller = PonifyConnectController(
+            localDeviceName = { "Linux PC" },
+            localDeviceId = { "linux-1" },
+            manifestTracksProvider = { manifest },
+            localTracksProvider = { local },
+            onReportTrackMissing = { id, title, next -> reported += Triple(id, title, next) },
+            onMissingPrompt = {},
+            onDownloadTrack = { downloaded += it },
+            onStateMutated = { mutated++ },
+        )
+
+        controller.handleCommand(PonifyConnectCommandPayload("pause", payloadJson = """{"immediate":true}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("volume", payloadJson = """{"level":0.6}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("volume", payloadJson = """{"volume":1.5}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("set_shuffle", payloadJson = """{"enabled":true}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("set_repeat", payloadJson = """{"mode":"all"}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("set_repeat", payloadJson = """{"mode":"one"}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("set_repeat", payloadJson = """{"mode":"off"}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("add_to_queue", payloadJson = """{"track_id":"t2"}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("add_to_queue", payloadJson = """{"track_id":"t_missing"}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("skip_to_index", payloadJson = """{"index":1}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("skip_to_index", payloadJson = """{"index":99}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("download_track", payloadJson = """{"track_id":"t_missing"}"""), player)
+        controller.handleCommand(PonifyConnectCommandPayload("unknown_cmd"), player)
+
+        assertEquals(
+            listOf(
+                "pause:true",
+                "volume:0.6",
+                "volume:1.0",
+                "setShuffle:true",
+                "setRepeat:all",
+                "setRepeat:one",
+                "setRepeat:off",
+                "enqueue:t2",
+                "skipToIndex:1:t2",
+            ),
+            player.calls,
+        )
+        assertEquals(listOf(Triple<String, String, String?>("t_missing", "Missing Song", null)), reported)
+        assertEquals(listOf("t_missing"), downloaded)
+        assertEquals(10, mutated)
+    }
+
+    @Test
+    fun remotePositionInterpolationHonorsPlayPauseClampAndOptimisticSeek() {
+        assertEquals(0L, computeInterpolatedRemotePositionMs(null, nowElapsedMs = 1_000L))
+
+        val playing = PonifyRemoteSession(
+            targetDeviceId = "dev_2",
+            targetDeviceName = "Phone",
+            state = PonifyConnectPlaybackState(trackId = "t1", positionMs = 10_000L, durationMs = 20_000L, isPlaying = true),
+            receivedAtElapsedMs = 1_000L,
+        )
+        assertEquals(12_500L, computeInterpolatedRemotePositionMs(playing, nowElapsedMs = 3_500L))
+        assertEquals(20_000L, computeInterpolatedRemotePositionMs(playing, nowElapsedMs = 50_000L))
+        assertEquals(10_000L, computeInterpolatedRemotePositionMs(playing, nowElapsedMs = 500L))
+
+        val paused = playing.copy(state = playing.state.copy(isPlaying = false))
+        assertEquals(10_000L, computeInterpolatedRemotePositionMs(paused, nowElapsedMs = 5_000L))
+
+        val seeking = playing.copy(optimisticSeekMs = 15_000L, optimisticSeekUntilElapsedMs = 2_500L)
+        assertEquals(15_000L, computeInterpolatedRemotePositionMs(seeking, nowElapsedMs = 2_000L))
+        assertEquals(12_000L, computeInterpolatedRemotePositionMs(seeking, nowElapsedMs = 3_000L))
     }
 }

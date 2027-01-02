@@ -95,6 +95,7 @@ class EnginePlayerController(
         repeatMode = RepeatMode.fromWire(repeat),
         positionMs = cast?.positionMs ?: positionMs,
         durationMs = (cast?.currentTrack ?: current)?.durationMs?.toLong() ?: durationMs ?: 0L,
+        volume = volume.coerceIn(0f, 1f),
     )
 
     override val preloadedLyrics: StateFlow<LyricsResult?> = MutableStateFlow(null)
@@ -321,6 +322,20 @@ class EnginePlayerController(
     override fun cycleRepeatMode() {
         val next = RepeatMode.fromWire(player.repeat.value).next()
         player.setRepeat(next.wire())
+    }
+
+    override fun setShuffle(enabled: Boolean) {
+        if (player.shuffle.value != enabled) toggleShuffle()
+    }
+
+    override fun setRepeatMode(mode: RepeatMode) {
+        player.setRepeat(mode.wire())
+    }
+
+    override val canControlVolume: Boolean = true
+
+    override fun setVolume(volume: Float) {
+        player.setVolume(volume.coerceIn(0f, 1f))
     }
 
     /** Legacy combined button kept for upstream screens and MCP: OFF → shuffle → repeat-one → OFF. */

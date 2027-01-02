@@ -73,5 +73,7 @@ data class AudioPlayerState(
     val videoSizeRatio: Float? = null,
     // true when the current track resolved to a local file (local match or a "local:" track).
     // The UI uses it to turn the alternatives button green and indicate the current match.
-    val isLocalSource: Boolean = false
+    val isLocalSource: Boolean = false,
+    /** Normalized playback volume in `[0f, 1f]`. */
+    val volume: Float = 1f,
 )

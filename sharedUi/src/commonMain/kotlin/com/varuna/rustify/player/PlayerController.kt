@@ -84,6 +84,26 @@ interface PlayerController {
 
     /** Repeat OFF → ALL → ONE → OFF without changing shuffle. Falls back to [cyclePlaybackMode] on old platforms. */
     fun cycleRepeatMode() = cyclePlaybackMode()
+
+    /** Sets shuffle state directly, falling back to [toggleShuffle] when it differs. */
+    fun setShuffle(enabled: Boolean) {
+        if (state.value.isShuffle != enabled) toggleShuffle()
+    }
+
+    /** Sets repeat mode directly, falling back to cycling [cycleRepeatMode] up to 3 times. */
+    fun setRepeatMode(mode: RepeatMode) {
+        repeat(3) {
+            if (state.value.repeatMode == mode) return
+            cycleRepeatMode()
+        }
+    }
+
+    /** Whether [setVolume] controls the playback volume on this platform. */
+    val canControlVolume: Boolean get() = false
+
+    /** Sets normalized playback volume in `[0f, 1f]` when [canControlVolume] is true. */
+    fun setVolume(volume: Float) {}
+
     fun applyPlaybackSpeed()
     fun currentQueuePosition(st: AudioPlayerState): Int
 

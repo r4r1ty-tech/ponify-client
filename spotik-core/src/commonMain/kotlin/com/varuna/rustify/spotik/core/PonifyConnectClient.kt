@@ -285,6 +285,24 @@ class PonifyConnectClient(
         return parseCommandResult(response)
     }
 
+    /** `POST /v1/connect/offline` (explicit goodbye before closing stream / exiting). */
+    suspend fun goOffline(
+        baseUrl: String,
+        token: String,
+    ): Result<Unit> = try {
+        val root = normalizeRoot(baseUrl)
+        execute(token) {
+            client.post("$root/v1/connect/offline") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     private fun normalizeRoot(serverUrl: String): String {
         val root = serverUrl.trimEnd('/')
         SpotikApi.validateBaseUrl(root, allowInsecureHttp)
@@ -347,8 +365,14 @@ class PonifyConnectClient(
             return runCatching {
                 when (normalizedType) {
                     "devices_updated" -> {
-                        val list = SpotikJson.decodeFromString(ConnectDevicesResponse.serializer(), data).devices
-                        ConnectEvent.DevicesUpdated(list)
+                        val env = SpotikJson.decodeFromString(ConnectDevicesResponse.serializer(), data)
+                        ConnectEvent.DevicesUpdated(
+                            devices = env.devices,
+                            activeDeviceId = env.activeDeviceId,
+                            activeEpoch = env.activeEpoch,
+                            serverTimeMs = env.serverTimeMs,
+                            reason = env.reason,
+                        )
                     }
                     "state_updated" -> {
                         val env = SpotikJson.decodeFromString(ConnectStateUpdatedEnvelope.serializer(), data)
@@ -356,6 +380,10 @@ class PonifyConnectClient(
                             deviceId = env.deviceId,
                             isActive = env.isActive,
                             state = env.state,
+                            activeDeviceId = env.activeDeviceId,
+                            activeEpoch = env.activeEpoch,
+                            serverTimeMs = env.serverTimeMs,
+                            reason = env.reason,
                         )
                     }
                     "command" -> {

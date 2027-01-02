@@ -13,9 +13,11 @@ import androidx.core.app.NotificationCompat
 import com.varuna.rustify.player.AudioPlayerService
 import com.varuna.rustify.spotik.core.PonifyConnectClient
 import com.varuna.rustify.spotik.core.SpotikLog
+import com.varuna.rustify.spotik.core.toTransferEventOrNull
 import com.varuna.rustify.ui.spotik.PonifyConnectCommandPayload
 import com.varuna.rustify.ui.spotik.PonifyConnectController
 import com.varuna.rustify.ui.spotik.PonifyConnectTransferPayload
+import com.varuna.rustify.ui.spotik.PonifyDeviceIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,14 +26,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 
 /**
  * Short-lived foreground service (`mediaPlayback|dataSync`) started by [PonifyUnifiedPushReceiver]
@@ -90,15 +84,23 @@ class PonifyConnectWakeService : Service() {
             if (pending.isNotEmpty()) {
                 val controller = makeWakeConnectController(serverUrl, token, bridge)
                 for (cmd in pending) {
-                    val payloadObj = cmd.payload as? JsonObject
-                    if (cmd.type.equals("transfer", ignoreCase = true) && payloadObj != null) {
-                        val transfer = parseTransferPayload(payloadObj)
-                        if (transfer != null) {
-                            withContext(Dispatchers.Main.immediate) {
-                                controller.handleTransfer(transfer, player)
-                            }
-                            continue
+                    val transferEvent = cmd.toTransferEventOrNull()
+                    if (transferEvent != null) {
+                        withContext(Dispatchers.Main.immediate) {
+                            controller.handleTransfer(
+                                PonifyConnectTransferPayload(
+                                    trackId = transferEvent.trackId,
+                                    positionMs = transferEvent.positionMs,
+                                    isPlaying = transferEvent.isPlaying,
+                                    queueTrackIds = transferEvent.queueTrackIds.orEmpty(),
+                                    queueIndex = transferEvent.queueIndex,
+                                    shuffle = transferEvent.shuffle,
+                                    repeatMode = transferEvent.repeatMode,
+                                ),
+                                player,
+                            )
                         }
+                        continue
                     }
                     withContext(Dispatchers.Main.immediate) {
                         controller.handleCommand(
@@ -126,7 +128,7 @@ class PonifyConnectWakeService : Service() {
     ): PonifyConnectController {
         val deviceId = PonifyRuntime.accountStore(this).deviceId.ifBlank { "android" }
         return PonifyConnectController(
-            localDeviceName = { deviceId },
+            localDeviceName = { PonifyDeviceIdentity.defaultDeviceName() },
             localDeviceId = { deviceId },
             manifestTracksProvider = { bridge.cachedManifestTracks() },
             localTracksProvider = { bridge.cachedLocalFullTracks() },
@@ -148,23 +150,14 @@ class PonifyConnectWakeService : Service() {
             onMissingPrompt = { prompt ->
                 PonifyConnectSharedState.missingTrackPrompt.value = prompt
             },
-        )
-    }
-
-    private fun parseTransferPayload(obj: JsonObject): PonifyConnectTransferPayload? {
-        val trackId = obj["track_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (trackId.isEmpty()) return null
-        val queueIds = (obj["queue_track_ids"] as? JsonArray)
-            ?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull?.trim() }.getOrNull()?.takeIf(String::isNotEmpty) }
-            .orEmpty()
-        return PonifyConnectTransferPayload(
-            trackId = trackId,
-            positionMs = obj["position_ms"]?.jsonPrimitive?.longOrNull ?: 0L,
-            isPlaying = obj["is_playing"]?.jsonPrimitive?.booleanOrNull ?: true,
-            queueTrackIds = queueIds,
-            queueIndex = obj["queue_index"]?.jsonPrimitive?.intOrNull ?: 0,
-            shuffle = obj["shuffle"]?.jsonPrimitive?.booleanOrNull ?: false,
-            repeatMode = obj["repeat_mode"]?.jsonPrimitive?.contentOrNull,
+            onDownloadTrack = { trackId ->
+                scope.launch {
+                    runCatching { bridge.downloadTrack(trackId) }
+                        .onFailure { e ->
+                            Log.w(TAG, "download_track failed: ${SpotikLog.redact(e.message ?: e.javaClass.simpleName)}")
+                        }
+                }
+            },
         )
     }
 

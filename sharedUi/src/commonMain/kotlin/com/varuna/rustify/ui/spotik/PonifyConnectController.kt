@@ -2,8 +2,13 @@ package com.varuna.rustify.ui.spotik
 
 import com.varuna.rustify.bridge.FullTrack
 import com.varuna.rustify.player.PlayerController
+import com.varuna.rustify.player.RepeatMode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
@@ -62,6 +67,8 @@ class PonifyConnectController(
     private val localTracksProvider: () -> List<FullTrack>,
     private val onReportTrackMissing: suspend (trackId: String, title: String, skippedToTrackId: String?) -> Unit,
     private val onMissingPrompt: (PonifyMissingTrackPrompt) -> Unit,
+    private val onDownloadTrack: (String) -> Unit = {},
+    private val onStateMutated: () -> Unit = {},
 ) {
     /** Finds a locally playable [FullTrack] for [trackId] if it is present on this device. */
     fun resolveLocalPlayable(
@@ -227,6 +234,7 @@ class PonifyConnectController(
             if (!transfer.isPlaying) {
                 player.pause(immediate = true)
             }
+            onStateMutated()
             return PonifyTransferResolution.PlayTrack(
                 trackId = transfer.trackId,
                 positionMs = transfer.positionMs,
@@ -275,6 +283,7 @@ class PonifyConnectController(
             fromRemote = false,
         )
         onMissingPrompt(prompt)
+        onStateMutated()
         return PonifyTransferResolution.MissingAndSkipped(
             missingTrackId = transfer.trackId,
             missingTitle = missingTitle,
@@ -284,7 +293,11 @@ class PonifyConnectController(
         )
     }
 
-    /** Handles a remote control command (`play`, `pause`, `toggle`, `next`, `prev`, `seek`, `shuffle`, `repeat`, `play_track`). */
+    /**
+     * Handles a remote control command (`play`, `pause`, `toggle`, `next`, `prev`, `seek`, `volume`,
+     * `shuffle`, `set_shuffle`, `repeat`, `set_repeat`, `add_to_queue`, `skip_to_index`,
+     * `download_track`, `play_track`).
+     */
     suspend fun handleCommand(
         command: PonifyConnectCommandPayload,
         player: PlayerController,
@@ -293,21 +306,99 @@ class PonifyConnectController(
             runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
         }
         when (command.type.trim().lowercase()) {
-            "play" -> player.play()
-            "pause" -> player.pause(immediate = false)
-            "toggle", "toggle_play_pause" -> player.togglePlayPause()
-            "next" -> player.skipToNext()
-            "prev", "previous" -> player.skipToPrevious()
-            "seek" -> {
-                val posMs = payloadObj?.get("position_ms")?.jsonPrimitive?.longOrNull
-                    ?: payloadObj?.get("pos_ms")?.jsonPrimitive?.longOrNull
-                if (posMs != null) player.seekTo(posMs.coerceAtLeast(0L))
+            "play" -> {
+                player.play()
+                onStateMutated()
             }
-            "shuffle" -> player.toggleShuffle()
-            "repeat" -> player.cycleRepeatMode()
+            "pause" -> {
+                val immediate = payloadObj.boolOrNull("immediate") == true
+                player.pause(immediate = immediate)
+                onStateMutated()
+            }
+            "toggle", "toggle_play_pause" -> {
+                player.togglePlayPause()
+                onStateMutated()
+            }
+            "next" -> {
+                player.skipToNext()
+                onStateMutated()
+            }
+            "prev", "previous" -> {
+                player.skipToPrevious()
+                onStateMutated()
+            }
+            "seek" -> {
+                val posMs = payloadObj.longOrNull("position_ms") ?: payloadObj.longOrNull("pos_ms")
+                if (posMs != null) {
+                    player.seekTo(posMs.coerceAtLeast(0L))
+                    onStateMutated()
+                }
+            }
+            "volume" -> {
+                val level = payloadObj.doubleOrNull("level") ?: payloadObj.doubleOrNull("volume")
+                if (level != null && level.isFinite()) {
+                    player.setVolume(level.toFloat().coerceIn(0f, 1f))
+                    onStateMutated()
+                }
+            }
+            "shuffle" -> {
+                player.toggleShuffle()
+                onStateMutated()
+            }
+            "set_shuffle" -> {
+                val enabled = payloadObj.boolOrNull("enabled")
+                if (enabled != null) {
+                    player.setShuffle(enabled)
+                    onStateMutated()
+                }
+            }
+            "repeat" -> {
+                player.cycleRepeatMode()
+                onStateMutated()
+            }
+            "set_repeat" -> {
+                val mode = when (payloadObj.stringOrNull("mode")?.trim()?.lowercase()) {
+                    "off" -> RepeatMode.OFF
+                    "all" -> RepeatMode.ALL
+                    "one" -> RepeatMode.ONE
+                    else -> null
+                }
+                if (mode != null) {
+                    player.setRepeatMode(mode)
+                    onStateMutated()
+                }
+            }
+            "add_to_queue" -> {
+                val trackId = payloadObj.stringOrNull("track_id")?.trim().orEmpty()
+                if (trackId.isNotEmpty()) {
+                    val track = resolveLocalPlayable(trackId)
+                    if (track != null) {
+                        player.enqueue(track)
+                        onStateMutated()
+                    } else {
+                        onReportTrackMissing(trackId, titleFor(trackId), null)
+                    }
+                }
+            }
+            "skip_to_index" -> {
+                val index = payloadObj.intOrNull("index")
+                val queue = player.state.value.queue
+                if (index != null && index in queue.indices) {
+                    val target = queue[index]
+                    player.playSpecificTrackInQueue(trackId = target.id.orEmpty(), queueIndex = index)
+                    onStateMutated()
+                }
+            }
+            "download_track" -> {
+                val trackId = payloadObj.stringOrNull("track_id")?.trim().orEmpty()
+                if (trackId.isNotEmpty()) {
+                    onDownloadTrack(trackId)
+                    onStateMutated()
+                }
+            }
             "play_track" -> {
-                val trackId = payloadObj?.get("track_id")?.jsonPrimitive?.content?.trim().orEmpty()
-                val posMs = payloadObj?.get("position_ms")?.jsonPrimitive?.longOrNull ?: 0L
+                val trackId = payloadObj.stringOrNull("track_id")?.trim().orEmpty()
+                val posMs = payloadObj.longOrNull("position_ms") ?: 0L
                 val queueIds = player.state.value.queue.mapNotNull { it.id }
                 if (trackId.isNotEmpty()) {
                     handleTransfer(
@@ -324,6 +415,21 @@ class PonifyConnectController(
             else -> Unit
         }
     }
+
+    private fun JsonObject?.stringOrNull(key: String): String? =
+        runCatching { this?.get(key)?.jsonPrimitive?.contentOrNull }.getOrNull()
+
+    private fun JsonObject?.longOrNull(key: String): Long? =
+        runCatching { this?.get(key)?.jsonPrimitive?.longOrNull }.getOrNull()
+
+    private fun JsonObject?.intOrNull(key: String): Int? =
+        runCatching { this?.get(key)?.jsonPrimitive?.intOrNull }.getOrNull()
+
+    private fun JsonObject?.boolOrNull(key: String): Boolean? =
+        runCatching { this?.get(key)?.jsonPrimitive?.booleanOrNull }.getOrNull()
+
+    private fun JsonObject?.doubleOrNull(key: String): Double? =
+        runCatching { this?.get(key)?.jsonPrimitive?.doubleOrNull }.getOrNull()
 
     /** Raises a prompt when another device reports a missing track over SSE. */
     fun handleRemoteTrackMissing(

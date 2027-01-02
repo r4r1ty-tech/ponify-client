@@ -38,8 +38,9 @@ class PonifyConnectClientTest {
                     val obj = SpotikJson.parseToJsonElement(req.bodyText).jsonObject
                     val allowed = setOf(
                         "track_id", "title", "artists", "album", "artwork_url",
-                        "position_ms", "duration_ms", "is_playing", "volume",
-                        "shuffle", "repeat_mode", "queue_track_ids", "queue_index", "updated_at",
+                        "position_ms", "duration_ms", "is_playing", "volume", "can_volume",
+                        "shuffle", "repeat_mode", "queue_track_ids", "queue_index",
+                        "updated_at", "timestamp_ms", "state_seq",
                     )
                     assertTrue(obj.keys.all { it in allowed }, "unexpected state fields: ${obj.keys}")
                     assertFalse("device_id" in obj, "state must NOT include device_id")
@@ -55,7 +56,7 @@ class PonifyConnectClientTest {
                 req.method == "POST" && req.path == "/v1/connect/transfer" -> {
                     val obj = SpotikJson.parseToJsonElement(req.bodyText).jsonObject
                     val allowed = setOf(
-                        "target_device_id", "track_id", "position_ms", "is_playing",
+                        "target_device_id", "source_device_id", "track_id", "position_ms", "is_playing",
                         "queue_track_ids", "queue_index", "shuffle", "repeat_mode",
                     )
                     assertTrue(obj.keys.all { it in allowed }, "unexpected transfer fields: ${obj.keys}")
@@ -222,10 +223,10 @@ class PonifyConnectClientTest {
                             append("Connection: close\r\n\r\n")
                             append(": ping\n\n")
                             append("event: devices_updated\n")
-                            append("""data: {"devices":[{"device_id":"d1","device_name":"Phone","platform":"android","status":"online","is_active":true,"current":true}]}""")
+                            append("""data: {"devices":[{"device_id":"d1","device_name":"Phone","platform":"android","status":"online","is_active":true,"current":true}],"active_device_id":"d1","active_epoch":7,"server_time_ms":1700000001000,"reason":"snapshot"}""")
                             append("\n\n")
                             append("event: state_updated\n")
-                            append("""data: {"device_id":"d1","is_active":true,"state":{"track_id":"trk_1","is_playing":true,"position_ms":5000}}""")
+                            append("""data: {"device_id":"d1","is_active":true,"active_device_id":"d1","active_epoch":8,"server_time_ms":1700000002000,"reason":"state","state":{"track_id":"trk_1","is_playing":true,"position_ms":5000,"can_volume":true,"timestamp_ms":1700000001999,"state_seq":42}}""")
                             append("\n\n")
                         }
                         out.write(payload.toByteArray(Charsets.UTF_8))
@@ -270,12 +271,23 @@ class PonifyConnectClientTest {
                 assertEquals("d1", ev0.devices.single().deviceId)
                 assertEquals("Phone", ev0.devices.single().deviceName)
                 assertEquals("online", ev0.devices.single().status)
+                assertEquals("d1", ev0.activeDeviceId)
+                assertEquals(7L, ev0.activeEpoch)
+                assertEquals(1700000001000L, ev0.serverTimeMs)
+                assertEquals("snapshot", ev0.reason)
 
                 val ev1 = assertIs<ConnectEvent.StateUpdated>(events[1])
                 assertEquals("d1", ev1.deviceId)
                 assertTrue(ev1.isActive)
+                assertEquals("d1", ev1.activeDeviceId)
+                assertEquals(8L, ev1.activeEpoch)
+                assertEquals(1700000002000L, ev1.serverTimeMs)
+                assertEquals("state", ev1.reason)
                 assertEquals("trk_1", ev1.state.trackId)
                 assertTrue(ev1.state.isPlaying)
+                assertEquals(true, ev1.state.canVolume)
+                assertEquals(1700000001999L, ev1.state.timestampMs)
+                assertEquals(42L, ev1.state.stateSeq)
 
                 val ev2 = assertIs<ConnectEvent.Disconnected>(events[2])
                 assertEquals("eof", ev2.reason)
@@ -437,5 +449,113 @@ class PonifyConnectClientTest {
                 worker.join(1500)
             }
         }
+    }
+
+    @Test
+    fun goOfflinePostsToOfflineEndpointAndRedactsErrors() = runBlocking {
+        val token = "tok_offline_secret_v2"
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        MockSpotikServer { req, _ ->
+            assertEquals("POST", req.method)
+            assertEquals("/v1/connect/offline", req.path)
+            assertEquals("Bearer $token", req.headers["authorization"])
+            if (calls.incrementAndGet() == 1) {
+                MockResponse(200, """{"status":"ok","server_time_ms":1700000000000}""")
+            } else {
+                MockResponse(500, """{"error":{"code":"boom","message":"err $token"}}""")
+            }
+        }.use { server ->
+            HttpClient(OkHttp).use { client ->
+                val connect = PonifyConnectClient(client, allowInsecureHttp = true)
+                val ok = connect.goOffline(server.url, token)
+                assertTrue(ok.isSuccess)
+
+                val fail = connect.goOffline(server.url, token)
+                assertTrue(fail.isFailure)
+                assertFalse(token in fail.exceptionOrNull()?.message.orEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun toTransferEventOrNullSupportsNestedPayloadAndFlatFormat() {
+        val nestedJson = """
+            {
+              "cmd_id": "cmd_nested",
+              "from_device_id": "dev_src",
+              "target_device_id": "dev_dst",
+              "type": "transfer",
+              "payload": {
+                "track_id": "trk_nested",
+                "position_ms": 42000,
+                "is_playing": true,
+                "queue_track_ids": ["trk_nested", "trk_next"],
+                "queue_index": 0,
+                "shuffle": true,
+                "repeat_mode": "all"
+              }
+            }
+        """.trimIndent()
+        val nested = SpotikJson.decodeFromString(ConnectCommand.serializer(), nestedJson).toTransferEventOrNull()
+        assertIs<ConnectTransferEvent>(nested)
+        assertEquals("cmd_nested", nested.cmdId)
+        assertEquals("dev_src", nested.fromDeviceId)
+        assertEquals("dev_dst", nested.targetDeviceId)
+        assertEquals("trk_nested", nested.trackId)
+        assertEquals(42_000L, nested.positionMs)
+        assertTrue(nested.isPlaying)
+        assertEquals(listOf("trk_nested", "trk_next"), nested.queueTrackIds)
+        assertEquals(0, nested.queueIndex)
+        assertTrue(nested.shuffle)
+        assertEquals("all", nested.repeatMode)
+
+        val flatJson = """
+            {
+              "cmd_id": "cmd_flat",
+              "from_device_id": "dev_a",
+              "target_device_id": "dev_b",
+              "type": "transfer",
+              "track_id": "trk_flat",
+              "position_ms": 7500,
+              "is_playing": false,
+              "queue_track_ids": ["trk_a", "trk_flat"],
+              "queue_index": 1,
+              "shuffle": false,
+              "repeat_mode": "one"
+            }
+        """.trimIndent()
+        val flat = SpotikJson.decodeFromString(ConnectCommand.serializer(), flatJson).toTransferEventOrNull()
+        assertIs<ConnectTransferEvent>(flat)
+        assertEquals("cmd_flat", flat.cmdId)
+        assertEquals("trk_flat", flat.trackId)
+        assertEquals(7_500L, flat.positionMs)
+        assertFalse(flat.isPlaying)
+        assertEquals(listOf("trk_a", "trk_flat"), flat.queueTrackIds)
+        assertEquals(1, flat.queueIndex)
+        assertFalse(flat.shuffle)
+        assertEquals("one", flat.repeatMode)
+
+        val priorityJson = """
+            {
+              "cmd_id": "cmd_prio",
+              "type": "transfer",
+              "track_id": "trk_flat_ignored",
+              "position_ms": 1,
+              "payload": {
+                "track_id": "trk_payload_wins",
+                "position_ms": 999
+              }
+            }
+        """.trimIndent()
+        val prio = SpotikJson.decodeFromString(ConnectCommand.serializer(), priorityJson).toTransferEventOrNull()
+        assertIs<ConnectTransferEvent>(prio)
+        assertEquals("trk_payload_wins", prio.trackId)
+        assertEquals(999L, prio.positionMs)
+
+        val nonTransfer = ConnectCommand(cmdId = "c1", type = "pause")
+        assertNull(nonTransfer.toTransferEventOrNull())
+
+        val missingTrack = ConnectCommand(cmdId = "c2", type = "transfer", payload = buildJsonObject { put("position_ms", 10) })
+        assertNull(missingTrack.toTransferEventOrNull())
     }
 }
