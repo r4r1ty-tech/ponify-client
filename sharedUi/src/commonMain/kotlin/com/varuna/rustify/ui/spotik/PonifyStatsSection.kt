@@ -1,16 +1,21 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.varuna.rustify.ui.spotik
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
@@ -39,16 +44,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.varuna.rustify.ui.resources.Res
 import com.varuna.rustify.ui.resources.ponify_cancel
+import com.varuna.rustify.ui.resources.ponify_stats_by_device
 import com.varuna.rustify.ui.resources.ponify_stats_clear
 import com.varuna.rustify.ui.resources.ponify_stats_clear_body
 import com.varuna.rustify.ui.resources.ponify_stats_clear_server
 import com.varuna.rustify.ui.resources.ponify_stats_clear_title
 import com.varuna.rustify.ui.resources.ponify_stats_cleared
+import com.varuna.rustify.ui.resources.ponify_stats_duration_hr_fmt
+import com.varuna.rustify.ui.resources.ponify_stats_duration_hr_min_fmt
+import com.varuna.rustify.ui.resources.ponify_stats_duration_min_fmt
+import com.varuna.rustify.ui.resources.ponify_stats_duration_under_min
 import com.varuna.rustify.ui.resources.ponify_stats_empty
 import com.varuna.rustify.ui.resources.ponify_stats_enable
 import com.varuna.rustify.ui.resources.ponify_stats_enable_desc
@@ -58,18 +69,35 @@ import com.varuna.rustify.ui.resources.ponify_stats_period_30d
 import com.varuna.rustify.ui.resources.ponify_stats_period_365d
 import com.varuna.rustify.ui.resources.ponify_stats_period_7d
 import com.varuna.rustify.ui.resources.ponify_stats_period_all
+import com.varuna.rustify.ui.resources.ponify_stats_source_all_devices
+import com.varuna.rustify.ui.resources.ponify_stats_source_local
 import com.varuna.rustify.ui.resources.ponify_stats_sync_now
 import com.varuna.rustify.ui.resources.ponify_stats_title
+import com.varuna.rustify.ui.resources.ponify_stats_top_albums
 import com.varuna.rustify.ui.resources.ponify_stats_top_artists
 import com.varuna.rustify.ui.resources.ponify_stats_top_genres
 import com.varuna.rustify.ui.resources.ponify_stats_top_tracks
-import com.varuna.rustify.ui.resources.ponify_stats_min_plays_fmt
-import com.varuna.rustify.ui.resources.ponify_stats_total_minutes
 import com.varuna.rustify.ui.resources.ponify_stats_total_plays
+import com.varuna.rustify.ui.resources.ponify_stats_total_time
 import com.varuna.rustify.ui.theme.RustifySwitch
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+
+/** Formats listening duration for M3E stats UI (`< 1 min`, `14 min`, `2 h 15 min`). */
+@Composable
+internal fun formatStatsDuration(ms: Long): String {
+    val safeMs = ms.coerceAtLeast(0L)
+    if (safeMs < 60_000L) return stringResource(Res.string.ponify_stats_duration_under_min)
+    val totalMin = safeMs / 60_000L
+    val hours = totalMin / 60L
+    val mins = totalMin % 60L
+    return when {
+        hours == 0L -> stringResource(Res.string.ponify_stats_duration_min_fmt, mins)
+        mins == 0L -> stringResource(Res.string.ponify_stats_duration_hr_fmt, hours)
+        else -> stringResource(Res.string.ponify_stats_duration_hr_min_fmt, hours, mins)
+    }
+}
 
 /** Settings card for listening statistics: toggle, unsynced counter, sync & clear actions. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -211,9 +239,13 @@ internal fun PonifyStatsSummaryCard(
     var period by remember { mutableStateOf(PonifyStatsPeriod.DAYS_30) }
     var summary by remember { mutableStateOf(PonifyStatsSummary(period = period.key)) }
     val enabled by bridge.statsEnabled.collectAsState()
-    val pending by bridge.statsPendingCount.collectAsState()
+    val connectDevices by bridge.connectDevices.collectAsState()
 
-    LaunchedEffect(period, enabled, pending, refreshKey) {
+    val deviceNames = remember(connectDevices) {
+        connectDevices.associate { it.deviceId to it.deviceName.ifBlank { it.deviceId } }
+    }
+
+    LaunchedEffect(period, enabled, refreshKey) {
         summary = runCatching { bridge.loadStatsSummary(period) }
             .getOrElse { PonifyStatsSummary(period = period.key) }
     }
@@ -225,13 +257,36 @@ internal fun PonifyStatsSummaryCard(
         PonifyStatsPeriod.ALL to stringResource(Res.string.ponify_stats_period_all),
     )
 
+    val colors = MaterialTheme.colorScheme
+
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = colors.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(Res.string.ponify_stats_title), style = MaterialTheme.typography.titleMediumEmphasized)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(Res.string.ponify_stats_title),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                PonifyPill(
+                    text = stringResource(
+                        if (summary.fromServer) Res.string.ponify_stats_source_all_devices
+                        else Res.string.ponify_stats_source_local,
+                    ),
+                    containerColor = if (summary.fromServer) colors.secondaryContainer else colors.surfaceContainerHigh,
+                    contentColor = if (summary.fromServer) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                )
+            }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -249,82 +304,112 @@ internal fun PonifyStatsSummaryCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = (summary.totalListenedMs / 60_000L).toString(),
+                            text = formatStatsDuration(summary.totalListenedMs),
                             style = MaterialTheme.typography.headlineSmallEmphasized.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Text(stringResource(Res.string.ponify_stats_total_minutes), style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            stringResource(Res.string.ponify_stats_total_time),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                 }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = colors.secondaryContainer,
+                    contentColor = colors.onSecondaryContainer,
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = summary.totalPlays.toString(),
                             style = MaterialTheme.typography.headlineSmallEmphasized.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
                         )
-                        Text(stringResource(Res.string.ponify_stats_total_plays), style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            stringResource(Res.string.ponify_stats_total_plays),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                 }
             }
 
-            if (summary.totalPlays == 0L) {
+            val hasData = summary.totalPlays > 0L || summary.totalListenedMs > 0L
+            if (!hasData) {
                 Text(
                     stringResource(Res.string.ponify_stats_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
             } else {
                 if (summary.topTracks.isNotEmpty()) {
+                    val items = summary.topTracks.take(5)
+                    val maxMs = items.maxOf { it.listenedMs }.coerceAtLeast(1L)
                     PonifySectionTitle(stringResource(Res.string.ponify_stats_top_tracks))
-                    summary.topTracks.take(5).forEachIndexed { idx, t ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "${idx + 1}. ${t.title.ifBlank { t.trackId }}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                stringResource(Res.string.ponify_stats_min_plays_fmt, t.listenedMs / 60_000L, t.plays),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEachIndexed { idx, t ->
+                            StatsBarRow(
+                                label = "${idx + 1}. ${t.title.ifBlank { t.trackId }}",
+                                listenedMs = t.listenedMs,
+                                plays = t.plays,
+                                fraction = (t.listenedMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f),
+                                barColor = colors.primary,
                             )
                         }
                     }
                 }
                 if (summary.topArtists.isNotEmpty()) {
+                    val items = summary.topArtists.take(5)
+                    val maxMs = items.maxOf { it.listenedMs }.coerceAtLeast(1L)
                     PonifySectionTitle(stringResource(Res.string.ponify_stats_top_artists))
-                    summary.topArtists.take(5).forEachIndexed { idx, a ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                "${idx + 1}. ${a.name}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEachIndexed { idx, a ->
+                            StatsBarRow(
+                                label = "${idx + 1}. ${a.name}",
+                                listenedMs = a.listenedMs,
+                                plays = a.plays,
+                                fraction = (a.listenedMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f),
+                                barColor = colors.secondary,
                             )
-                            Text(
-                                stringResource(Res.string.ponify_stats_min_plays_fmt, a.listenedMs / 60_000L, a.plays),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+                    }
+                }
+                if (summary.topAlbums.isNotEmpty()) {
+                    val items = summary.topAlbums.take(5)
+                    val maxMs = items.maxOf { it.listenedMs }.coerceAtLeast(1L)
+                    PonifySectionTitle(stringResource(Res.string.ponify_stats_top_albums))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEachIndexed { idx, al ->
+                            StatsBarRow(
+                                label = "${idx + 1}. ${al.name}",
+                                listenedMs = al.listenedMs,
+                                plays = al.plays,
+                                fraction = (al.listenedMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f),
+                                barColor = colors.tertiary,
+                            )
+                        }
+                    }
+                }
+                if (summary.byDevice.isNotEmpty()) {
+                    val items = summary.byDevice.take(5)
+                    val maxMs = items.maxOf { it.listenedMs }.coerceAtLeast(1L)
+                    PonifySectionTitle(stringResource(Res.string.ponify_stats_by_device))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEach { d ->
+                            val label = deviceNames[d.deviceId] ?: d.deviceId
+                            StatsBarRow(
+                                label = label,
+                                listenedMs = d.listenedMs,
+                                plays = d.plays,
+                                fraction = (d.listenedMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f),
+                                barColor = colors.primary,
                             )
                         }
                     }
@@ -338,13 +423,63 @@ internal fun PonifyStatsSummaryCard(
                         summary.topGenres.take(8).forEach { g ->
                             PonifyPill(
                                 text = "${g.name} (${g.plays})",
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                containerColor = colors.tertiaryContainer,
+                                contentColor = colors.onTertiaryContainer,
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StatsBarRow(
+    label: String,
+    listenedMs: Long,
+    plays: Long,
+    fraction: Float,
+    barColor: Color,
+) {
+    val colors = MaterialTheme.colorScheme
+    val durationText = formatStatsDuration(listenedMs)
+    val metaText = if (plays > 0L) "$durationText · $plays" else durationText
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = metaText,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHighest),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(barColor),
+            )
         }
     }
 }

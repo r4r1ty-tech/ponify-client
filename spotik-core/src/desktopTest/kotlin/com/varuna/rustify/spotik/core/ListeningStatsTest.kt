@@ -233,4 +233,229 @@ class ListeningStatsTest {
         val tags = AudioMetadataParser.read(flac)
         assertEquals(listOf("Rock", "Indie"), tags.genres)
     }
+
+    @Test
+    fun partialAccept200AndPoisoned400NeverBlockQueue() = runBlocking {
+        val dir = Files.createTempDirectory("spotik-stats-poison")
+        val db = dir.resolve("ponify.sqlite")
+        val calls = AtomicInteger(0)
+
+        MockSpotikServer { req, _ ->
+            if (req.method == "POST" && req.path == "/v1/stats/events") {
+                calls.incrementAndGet()
+                val root = SpotikJson.parseToJsonElement(req.bodyText).jsonObject
+                val arr = root.getValue("events").jsonArray
+                val ids = arr.map { it.jsonObject.getValue("event_id").toString().trim('"') }
+                when {
+                    // Case 1: partial accept 200 with rejected_event_ids
+                    "ev_partial_bad" in ids -> MockResponse(
+                        200,
+                        """{"accepted":${ids.size - 1},"duplicates":0,"rejected":1,"rejected_event_ids":["ev_partial_bad"]}""",
+                    )
+                    // Case 2: 400 with explicit rejected_event_ids
+                    "ev_explicit_bad" in ids -> MockResponse(
+                        400,
+                        """{"error":{"code":"invalid_event","message":"bad event"},"rejected_event_ids":["ev_explicit_bad"]}""",
+                    )
+                    // Case 3: legacy 400 without rejected_event_ids -> client binary-splits
+                    "ev_split_bad" in ids -> MockResponse(
+                        400,
+                        """{"error":{"code":"invalid_event","message":"bad event"}}""",
+                    )
+                    else -> MockResponse(200, """{"accepted":${ids.size},"duplicates":0}""")
+                }
+            } else {
+                MockResponse(404, """{"error":{"code":"not_found","message":"unexpected"}}""")
+            }
+        }.use { server ->
+            HttpClient(OkHttp).use { client ->
+                SqliteSpotikStore(db).use { store ->
+                    val now = 1_800_000_000_000L
+                    val tracker = ListeningStatsTracker(
+                        store = store,
+                        api = ListeningStatsApi(client, allowInsecureHttp = true),
+                        serverUrlProvider = { server.url },
+                        tokenProvider = { "tok_poison" },
+                        nowMs = { now },
+                    )
+
+                    fun insert(id: String, track: String) {
+                        store.recordListeningEvent(
+                            ListeningEvent(
+                                eventId = id,
+                                trackId = track,
+                                title = "T $id",
+                                startedAt = ListeningStatsTracker.formatIsoUtc(now),
+                                listenedMs = 40_000L,
+                                durationMs = 120_000L,
+                                completed = false,
+                            ),
+                        )
+                    }
+
+                    // 1) Partial accept 200
+                    insert("ev_partial_ok", "trk_1")
+                    insert("ev_partial_bad", "trk_2")
+                    assertEquals(1, tracker.flushPending())
+                    assertEquals(0, store.pendingListeningEvents().size)
+                    val rows1 = store.loadListeningEvents().associateBy { it.eventId }
+                    assertTrue(rows1.getValue("ev_partial_ok").synced)
+                    assertFalse(rows1.getValue("ev_partial_bad").synced)
+
+                    // Verify raw SQLite synced column is -1 for rejected and 1 for accepted.
+                    java.sql.DriverManager.getConnection("jdbc:sqlite:$db").use { c ->
+                        c.createStatement().use { st ->
+                            st.executeQuery("SELECT event_id, synced FROM listening_events").use { rs ->
+                                val state = mutableMapOf<String, Int>()
+                                while (rs.next()) state[rs.getString(1)] = rs.getInt(2)
+                                assertEquals(1, state["ev_partial_ok"])
+                                assertEquals(-1, state["ev_partial_bad"])
+                            }
+                        }
+                    }
+
+                    // 2) 400 with explicit rejected_event_ids
+                    insert("ev_explicit_ok", "trk_3")
+                    insert("ev_explicit_bad", "trk_4")
+                    assertEquals(1, tracker.flushPending())
+                    assertEquals(0, store.pendingListeningEvents().size)
+
+                    // 3) 400 without rejected_event_ids -> binary split isolates poison event
+                    insert("ev_split_ok1", "trk_5")
+                    insert("ev_split_bad", "trk_6")
+                    insert("ev_split_ok2", "trk_7")
+                    assertEquals(2, tracker.flushPending())
+                    assertEquals(0, store.pendingListeningEvents().size)
+
+                    java.sql.DriverManager.getConnection("jdbc:sqlite:$db").use { c ->
+                        c.createStatement().use { st ->
+                            st.executeQuery("SELECT event_id, synced FROM listening_events").use { rs ->
+                                val state = mutableMapOf<String, Int>()
+                                while (rs.next()) state[rs.getString(1)] = rs.getInt(2)
+                                assertEquals(1, state["ev_explicit_ok"])
+                                assertEquals(-1, state["ev_explicit_bad"])
+                                assertEquals(1, state["ev_split_ok1"])
+                                assertEquals(-1, state["ev_split_bad"])
+                                assertEquals(1, state["ev_split_ok2"])
+                            }
+                        }
+                    }
+                    assertTrue(calls.get() >= 5)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun badRequestWithDisjointRejectedIdsFallsBackToBinarySplitWithoutInfiniteRecursion() = runBlocking {
+        val dir = Files.createTempDirectory("spotik-stats-disjoint")
+        val db = dir.resolve("ponify.sqlite")
+        val calls = AtomicInteger(0)
+
+        MockSpotikServer { req, _ ->
+            if (req.method == "POST" && req.path == "/v1/stats/events") {
+                val n = calls.incrementAndGet()
+                assertTrue(n <= 10, "possible infinite recursion detected ($n calls)")
+                val root = SpotikJson.parseToJsonElement(req.bodyText).jsonObject
+                val arr = root.getValue("events").jsonArray
+                val ids = arr.map { it.jsonObject.getValue("event_id").toString().trim('"') }
+                if ("ev_poison" in ids) {
+                    MockResponse(
+                        400,
+                        """{"error":{"code":"invalid_event","message":"bad"},"rejected_event_ids":["ev_unrelated_from_proxy"]}""",
+                    )
+                } else {
+                    MockResponse(200, """{"accepted":${ids.size},"duplicates":0}""")
+                }
+            } else {
+                MockResponse(404, """{"error":{"code":"not_found","message":"unexpected"}}""")
+            }
+        }.use { server ->
+            HttpClient(OkHttp).use { client ->
+                SqliteSpotikStore(db).use { store ->
+                    val now = 1_800_000_000_000L
+                    val tracker = ListeningStatsTracker(
+                        store = store,
+                        api = ListeningStatsApi(client, allowInsecureHttp = true),
+                        serverUrlProvider = { server.url },
+                        tokenProvider = { "tok_disjoint" },
+                        nowMs = { now },
+                    )
+                    listOf("ev_ok_a", "ev_poison", "ev_ok_b").forEach { id ->
+                        store.recordListeningEvent(
+                            ListeningEvent(
+                                eventId = id,
+                                trackId = "trk_$id",
+                                startedAt = ListeningStatsTracker.formatIsoUtc(now),
+                                listenedMs = 35_000L,
+                                durationMs = 120_000L,
+                            ),
+                        )
+                    }
+                    assertEquals(2, tracker.flushPending())
+                    assertEquals(0, store.pendingListeningEvents().size)
+                    java.sql.DriverManager.getConnection("jdbc:sqlite:$db").use { c ->
+                        c.createStatement().use { st ->
+                            st.executeQuery("SELECT event_id, synced FROM listening_events").use { rs ->
+                                val state = mutableMapOf<String, Int>()
+                                while (rs.next()) state[rs.getString(1)] = rs.getInt(2)
+                                assertEquals(1, state["ev_ok_a"])
+                                assertEquals(-1, state["ev_poison"])
+                                assertEquals(1, state["ev_ok_b"])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun isCountablePlayAndSanitizationMatchServerRules() {
+        // isCountablePlay rules
+        assertFalse(ListeningStatsTracker.isCountablePlay(listenedMs = 5_000L, durationMs = 180_000L, completed = false))
+        assertTrue(ListeningStatsTracker.isCountablePlay(listenedMs = 30_000L, durationMs = 180_000L, completed = false))
+        assertTrue(ListeningStatsTracker.isCountablePlay(listenedMs = 10_000L, durationMs = 20_000L, completed = false))
+        assertTrue(ListeningStatsTracker.isCountablePlay(listenedMs = 5_000L, durationMs = 180_000L, completed = true))
+
+        // Aggregate counts totalListenedMs always, but totalPlays/plays only for countable segments
+        val events = listOf(
+            ListeningEvent("e1", "trk_1", "Short", listOf("A"), "Alb", listOf("Rock"), "2026-01-01T00:00:00.000Z", 10_000L, 180_000L, false),
+            ListeningEvent("e2", "trk_1", "Full", listOf("A"), "Alb", listOf("Rock"), "2026-01-01T00:01:00.000Z", 40_000L, 180_000L, false),
+            ListeningEvent("e3", "trk_2", "Half", listOf("B"), "Alb2", listOf("Pop"), "2026-01-01T00:02:00.000Z", 12_000L, 24_000L, false),
+        )
+        val sum = ListeningStatsTracker.aggregate(StatsPeriod.ALL, events)
+        assertEquals(62_000L, sum.totalListenedMs)
+        assertEquals(2L, sum.totalPlays)
+        assertEquals(1L, sum.topTracks.first { it.trackId == "trk_1" }.plays)
+        assertEquals(50_000L, sum.topTracks.first { it.trackId == "trk_1" }.listenedMs)
+        assertEquals(1L, sum.topTracks.first { it.trackId == "trk_2" }.plays)
+
+        // Sanitization strips NUL/control chars, drops blanks, caps counts & UTF-8 bytes safely
+        val dirty = ListeningEvent(
+            eventId = "ev_\u0000\u0007ok",
+            trackId = "trk_\u001f1",
+            title = "Hello\u0000World\u007f" + "Я".repeat(600),
+            artists = listOf("  ", "\u0000", "Artist\nOne") + (1..60).map { "A$it" },
+            album = "  \t  ",
+            genres = listOf("Rock\u0000", "") + (1..25).map { "G$it" },
+            startedAt = "2026-01-01T00:00:00.000Z",
+            listenedMs = 99_999_999L,
+            durationMs = -5L,
+            sourceContext = "manifest\u0000" + "x".repeat(200),
+        )
+        val clean = ListeningStatsTracker.sanitizeEvent(dirty)
+        assertEquals("ev_ok", clean.eventId)
+        assertEquals("trk_1", clean.trackId)
+        assertFalse(clean.title!!.any { it.code < 0x20 || it.code == 0x7f })
+        assertTrue(clean.title.encodeToByteArray().size <= ListeningStatsTracker.MAX_TEXT_BYTES)
+        assertEquals(null, clean.album)
+        assertEquals(null, clean.durationMs)
+        assertEquals(ListeningStatsTracker.MAX_LISTENED_MS, clean.listenedMs)
+        assertEquals(ListeningStatsTracker.MAX_ARTISTS, clean.artists.size)
+        assertEquals("ArtistOne", clean.artists.first())
+        assertEquals(ListeningStatsTracker.MAX_GENRES, clean.genres.size)
+        assertEquals("Rock", clean.genres.first())
+        assertTrue(clean.sourceContext!!.encodeToByteArray().size <= ListeningStatsTracker.MAX_SOURCE_CONTEXT_BYTES)
+    }
 }

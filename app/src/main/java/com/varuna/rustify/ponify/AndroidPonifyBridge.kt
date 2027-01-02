@@ -227,6 +227,35 @@ class AndroidPonifyBridge(
     private var activeSessionKey: String? = null
     private var progressBridgeJob: Job? = null
 
+    // Long-lived reusable HTTP client and stats tracker per bridge instance.
+    private val sharedHttpClient: HttpClient by lazy { httpClientFactory() }
+    private val statsTrackerLock = Any()
+    private var cachedStatsApi: Pair<Boolean, ListeningStatsApi>? = null
+    private var cachedStatsTracker: Pair<ListeningStatsApi, ListeningStatsTracker>? = null
+
+    private fun getOrCreateStatsApi(allowInsecure: Boolean): ListeningStatsApi = synchronized(statsTrackerLock) {
+        val pair = cachedStatsApi
+        if (pair != null && pair.first == allowInsecure) return pair.second
+        ListeningStatsApi(sharedHttpClient, allowInsecureHttp = allowInsecure).also {
+            cachedStatsApi = allowInsecure to it
+        }
+    }
+
+    private fun getOrCreateStatsTracker(store: SpotikStore, allowInsecure: Boolean): ListeningStatsTracker =
+        synchronized(statsTrackerLock) {
+            val api = getOrCreateStatsApi(allowInsecure)
+            val pair = cachedStatsTracker
+            if (pair != null && pair.first === api) return pair.second
+            ListeningStatsTracker(
+                store = store,
+                api = api,
+                serverUrlProvider = { resolveServerUrl() },
+                tokenProvider = { readTokenOrNull() },
+            ).also {
+                cachedStatsTracker = api to it
+            }
+        }
+
     init {
         startDownloadProgressObserver()
     }
@@ -1601,12 +1630,12 @@ class AndroidPonifyBridge(
             return
         }
         val locals = resolveAllLocalTracks()
-        val playable = tracks.mapNotNull { mt ->
-            com.varuna.rustify.ui.spotik.ponifyPlayableTrack(mt, locals) ?: ponifyTrackToFullTrack(mt)
+        val mapped = tracks.withIndex().mapNotNull { (origIndex, mt) ->
+            val ft = com.varuna.rustify.ui.spotik.ponifyPlayableTrack(mt, locals) ?: ponifyTrackToFullTrack(mt)
+            ft?.let { origIndex to it }
         }
-        val targetFull = com.varuna.rustify.ui.spotik.ponifyPlayableTrack(tracks[idx], locals)
-            ?: ponifyTrackToFullTrack(tracks[idx])
-        val startPlayable = targetFull?.let { tf -> playable.indexOfFirst { it.id == tf.id } }?.coerceAtLeast(0) ?: 0
+        val playable = mapped.map { it.second }
+        val startPlayable = mapped.indexOfFirst { it.first == idx }.takeIf { it >= 0 } ?: 0
         if (playable.isNotEmpty()) {
             player.loadPlaylist(playable, startPlayable)
         }
@@ -1625,14 +1654,9 @@ class AndroidPonifyBridge(
             runCatching { Json.parseToJsonElement(raw) }.getOrNull()
         }
         runCatching {
-            val client = httpClientFactory()
-            try {
-                PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
-                    .sendCommand(url, token, targetDeviceId, type, element)
-                Unit
-            } finally {
-                runCatching { client.close() }
-            }
+            PonifyConnectClient(sharedHttpClient, allowInsecureHttp = allowInsecureFor(url))
+                .sendCommand(url, token, targetDeviceId, type, element)
+            Unit
         }
     }
 
@@ -1655,16 +1679,10 @@ class AndroidPonifyBridge(
     override suspend fun recordListeningSegment(segment: PonifyListeningSegment): Boolean = withContext(Dispatchers.IO) {
         if (!_statsEnabled.value) return@withContext false
         val url = resolveServerUrl()
-        val token = readTokenOrNull()
-        val client = if (url != null && token != null) httpClientFactory() else null
+        val allowInsecure = url?.let(::allowInsecureFor) ?: false
         try {
             val store = storeProvider()
-            val tracker = ListeningStatsTracker(
-                store = store,
-                api = client?.let { ListeningStatsApi(it, allowInsecureHttp = allowInsecureFor(url.orEmpty())) },
-                serverUrlProvider = { url },
-                tokenProvider = { token },
-            )
+            val tracker = getOrCreateStatsTracker(store, allowInsecure)
             val uniqueEventId = "evt_${System.currentTimeMillis()}_${statsEventSeq.incrementAndGet()}_${segment.trackId.hashCode().toUInt()}"
             val recorded = tracker.recordSegment(
                 trackId = segment.trackId,
@@ -1684,8 +1702,6 @@ class AndroidPonifyBridge(
         } catch (e: Exception) {
             log("stats record failed: ${e.message}")
             false
-        } finally {
-            runCatching { client?.close() }
         }
     }
 
@@ -1696,65 +1712,70 @@ class AndroidPonifyBridge(
             PonifyStatsPeriod.DAYS_365 -> StatsPeriod.DAYS_365
             PonifyStatsPeriod.ALL -> StatsPeriod.ALL
         }
+        val url = resolveServerUrl()
+        val token = readTokenOrNull()
+        val hasServer = !url.isNullOrBlank() && !token.isNullOrBlank()
+        val allowInsecure = url?.let(::allowInsecureFor) ?: false
         runCatching {
-            val tracker = ListeningStatsTracker(store = storeProvider())
-            val s = tracker.localSummary(corePeriod)
-            PonifyStatsSummary(
-                period = s.period,
-                totalListenedMs = s.totalListenedMs,
-                totalPlays = s.totalPlays,
-                topTracks = s.topTracks.map {
-                    PonifyTopTrackStat(it.trackId, it.title, it.artists, it.album, it.plays, it.listenedMs)
-                },
-                topArtists = s.topArtists.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
-                topAlbums = s.topAlbums.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
-                topGenres = s.topGenres.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
-                byDevice = s.byDevice.map { PonifyDeviceStats(it.deviceId, it.plays, it.listenedMs) },
-            )
-        }.getOrElse { PonifyStatsSummary(period = period.key) }
+            val store = storeProvider()
+            val tracker = getOrCreateStatsTracker(store, allowInsecure)
+            if (hasServer) {
+                runCatching {
+                    withTimeoutOrNull(4_000L) { tracker.flushPending(url, token) }
+                }
+                _statsPendingCount.value = runCatching { store.pendingListeningEvents(limit = 500).size }.getOrDefault(0)
+                val serverSummary = runCatching {
+                    tracker.fetchServerSummary(corePeriod, url, token)
+                }.getOrNull()
+                if (serverSummary != null) {
+                    return@runCatching serverSummary.toPonifySummary(fromServer = true)
+                }
+            }
+            tracker.localSummary(corePeriod).toPonifySummary(fromServer = false)
+        }.getOrElse { PonifyStatsSummary(period = period.key, fromServer = false) }
     }
 
     override suspend fun flushStatsNow(): Int = withContext(Dispatchers.IO) {
         val url = resolveServerUrl() ?: return@withContext 0
         val token = readTokenOrNull() ?: return@withContext 0
-        val client = httpClientFactory()
         try {
             val store = storeProvider()
-            val tracker = ListeningStatsTracker(
-                store = store,
-                api = ListeningStatsApi(client, allowInsecureHttp = allowInsecureFor(url)),
-                serverUrlProvider = { url },
-                tokenProvider = { token },
-            )
-            val flushed = tracker.flushPending()
+            val tracker = getOrCreateStatsTracker(store, allowInsecureFor(url))
+            val flushed = tracker.flushPending(url, token)
             _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
             flushed
         } catch (e: Exception) {
             log("stats flush failed: ${e.message}")
             0
-        } finally {
-            runCatching { client.close() }
         }
     }
 
     override suspend fun clearStats(includeServer: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
         val url = resolveServerUrl()
         val token = readTokenOrNull()
-        val client = if (includeServer && url != null && token != null) httpClientFactory() else null
+        val allowInsecure = url?.let(::allowInsecureFor) ?: false
         runCatching {
             val store = storeProvider()
-            val tracker = ListeningStatsTracker(
-                store = store,
-                api = client?.let { ListeningStatsApi(it, allowInsecureHttp = allowInsecureFor(url.orEmpty())) },
-                serverUrlProvider = { url },
-                tokenProvider = { token },
-            )
-            tracker.clearStats(includeServer = includeServer)
+            val tracker = getOrCreateStatsTracker(store, allowInsecure)
+            tracker.clearStats(serverUrl = url, token = token, includeServer = includeServer)
             _statsPendingCount.value = 0
-        }.also {
-            runCatching { client?.close() }
         }
     }
+
+    private fun com.varuna.rustify.spotik.core.ListeningStatsSummary.toPonifySummary(fromServer: Boolean): PonifyStatsSummary =
+        PonifyStatsSummary(
+            period = period,
+            totalListenedMs = totalListenedMs,
+            totalPlays = totalPlays,
+            topTracks = topTracks.map {
+                PonifyTopTrackStat(it.trackId, it.title, it.artists, it.album, it.plays, it.listenedMs)
+            },
+            topArtists = topArtists.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+            topAlbums = topAlbums.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+            topGenres = topGenres.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+            byDevice = byDevice.map { PonifyDeviceStats(it.deviceId, it.plays, it.listenedMs) },
+            fromServer = fromServer,
+        )
 
     // --- Playlists & Import ---
 

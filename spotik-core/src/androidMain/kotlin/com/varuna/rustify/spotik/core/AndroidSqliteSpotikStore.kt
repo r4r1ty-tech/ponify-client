@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonObject
 class AndroidSqliteSpotikStore(
     context: Context,
     name: String = DEFAULT_DB_NAME,
-) : SpotikStore {
+) : SpotikStore, ListeningEventRejectStore {
 
     private val helper = SpotikOpenHelper(context.applicationContext, name)
     private val listSer = ListSerializer(String.serializer())
@@ -475,6 +475,16 @@ class AndroidSqliteSpotikStore(
         }
     }
 
+    override fun markListeningEventsRejected(eventIds: List<String>) {
+        if (eventIds.isEmpty()) return
+        transaction { database ->
+            val cv = ContentValues(1).apply { put("synced", -1) }
+            for (id in eventIds) {
+                database.update("listening_events", cv, "event_id=?", arrayOf(id))
+            }
+        }
+    }
+
     override fun loadListeningEvents(sinceMs: Long?, untilMs: Long?): List<ListeningEvent> {
         val out = ArrayList<ListeningEvent>()
         db.rawQuery(
@@ -679,7 +689,7 @@ class AndroidSqliteSpotikStore(
         durationMs = c.getLongOrNull(8),
         completed = c.getInt(9) != 0,
         sourceContext = c.getStringOrNull(10),
-        synced = c.getInt(11) != 0,
+        synced = c.getInt(11) == 1,
     )
 
     private fun Cursor.getStringOrNull(index: Int): String? = if (isNull(index)) null else getString(index)

@@ -1,0 +1,23 @@
+<resources>
+    <string name="ponify_stats_duration_under_min">&lt; 1 мин</string>
+    <string name="ponify_stats_duration_min_fmt">%1$d мин</string>
+    <string name="ponify_stats_duration_hr_fmt">%1$d ч</string>
+    <string name="ponify_stats_duration_hr_min_fmt">%1$d ч %2$d мин</string>
+    <string name="ponify_stats_source_all_devices">Все устройства</string>
+    <string name="ponify_stats_source_local">Локально</string>
+    <string name="ponify_stats_top_albums">Топ альбомы</string>
+    <string name="ponify_stats_by_device">По устройствам</string>
+    <string name="ponify_stats_total_time">Время</string>
+    <string name="ponify_stats_month_1">Янв</string>
+    <string name="ponify_stats_month_2">Фев</string>
+    <string name="ponify_stats_month_3">Мар</string>
+    <string name="ponify_stats_month_4">Апр</string>
+    <string name="ponify_stats_month_5">Май</string>
+    <string name="ponify_stats_month_6">Июн</string>
+    <string name="ponify_stats_month_7">Июл</string>
+    <string name="ponify_stats_month_8">Авг</string>
+    <string name="ponify_stats_month_9">Сен</string>
+    <string name="ponify_stats_month_10">Окт</string>
+    <string name="ponify_stats_month_11">Ноя</string>
+    <string name="ponify_stats_month_12">Дек</string>
+</resources>

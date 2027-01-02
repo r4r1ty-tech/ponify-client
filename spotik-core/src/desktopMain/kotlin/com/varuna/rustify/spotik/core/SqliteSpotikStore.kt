@@ -16,7 +16,7 @@ import java.sql.DriverManager
  * table names (`spotik-core`, `SqliteSpotikStore`, `tracks`, `local_tracks`, `outbox_ops`, ...)
  * are legacy internal identifiers kept unchanged for compatibility.
  */
-class SqliteSpotikStore(val path: Path) : SpotikStore {
+class SqliteSpotikStore(val path: Path) : SpotikStore, ListeningEventRejectStore {
     private val connection: Connection
     private var txDepth = 0
 
@@ -567,6 +567,16 @@ class SqliteSpotikStore(val path: Path) : SpotikStore {
         }
     }
 
+    override fun markListeningEventsRejected(eventIds: List<String>) {
+        if (eventIds.isEmpty()) return
+        transaction {
+            connection.prepareStatement("UPDATE listening_events SET synced=-1 WHERE event_id=?").use { ps ->
+                for (id in eventIds) { ps.setString(1, id); ps.addBatch() }
+                ps.executeBatch()
+            }
+        }
+    }
+
     override fun loadListeningEvents(sinceMs: Long?, untilMs: Long?): List<ListeningEvent> {
         val out = ArrayList<ListeningEvent>()
         val listSer = ListSerializer(String.serializer())
@@ -818,7 +828,7 @@ class SqliteSpotikStore(val path: Path) : SpotikStore {
         durationMs = (rs.getObject(9) as? Number)?.toLong(),
         completed = rs.getInt(10) != 0,
         sourceContext = rs.getString(11),
-        synced = rs.getInt(12) != 0,
+        synced = rs.getInt(12) == 1,
     )
 
     fun updateTrashStateUnsafe(relPath: String, state: String, restoredAt: String?) {

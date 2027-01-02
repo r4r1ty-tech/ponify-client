@@ -13,39 +13,111 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Ktor client for Ponify Listening Stats endpoints matching server 0.4.0 (`server/internal/api/stats.go`).
+ * Optional extension interface implemented by persistent [SpotikStore] implementations
+ * that support marking permanently rejected listening events (`synced = -1`).
+ */
+interface ListeningEventRejectStore {
+    fun markListeningEventsRejected(eventIds: List<String>)
+}
+
+/** Extended response payload of `POST /v1/stats/events` including partial-reject fields. */
+data class StatsEventsBatchResult(
+    val accepted: Int = 0,
+    val duplicates: Int = 0,
+    val rejected: Int = 0,
+    val rejectedEventIds: List<String> = emptyList(),
+)
+
+/** Outcome of `POST /v1/stats/events` distinguishing 2xx partial-accept from 400 batch rejection. */
+sealed class StatsBatchPostResult {
+    data class Ok(val response: StatsEventsBatchResult) : StatsBatchPostResult()
+    data class BadRequest(
+        val error: SpotikApiException,
+        val rejectedEventIds: List<String> = emptyList(),
+    ) : StatsBatchPostResult()
+}
+
+/**
+ * Ktor client for Ponify Listening Stats endpoints matching server 0.4.0+ (`server/internal/api/stats.go`).
  */
 class ListeningStatsApi(
     private val client: HttpClient,
     private val allowInsecureHttp: Boolean = false,
 ) {
-    /** `POST /v1/stats/events` (sends strict wire DTO without `synced`). */
-    suspend fun postEvents(
+    /**
+     * `POST /v1/stats/events` (sends sanitized strict wire DTO without `synced`).
+     * Parses both partial-accept `200 OK` responses and `400 Bad Request` `rejected_event_ids`.
+     */
+    suspend fun postEventsDetailed(
         serverUrl: String,
         token: String,
         events: List<ListeningEvent>,
-    ): StatsEventsBatchResponse {
+    ): StatsBatchPostResult {
         val root = normalizeRoot(serverUrl)
-        val wireEvents = events.map { it.toWire() }
+        val wireEvents = events.map { ListeningStatsTracker.sanitizeEvent(it).toWire() }
         val payload = SpotikJson.encodeToString(
             StatsEventsBatchRequest.serializer(),
             StatsEventsBatchRequest(wireEvents),
         )
-        val response = execute(token) {
+        SpotikLog.registerSecret(token)
+        val response = try {
             client.post("$root/v1/stats/events") {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SpotikApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw SpotikApiException(0, "network", SpotikLog.redact(e.message ?: "network error"))
         }
+        val status = response.status.value
         val body = response.bodyAsText().trim()
-        if (body.isEmpty()) return StatsEventsBatchResponse(accepted = events.size)
-        return runCatching {
-            SpotikJson.decodeFromString(StatsEventsBatchResponse.serializer(), body)
-        }.getOrElse {
-            StatsEventsBatchResponse(accepted = events.size)
+        if (status in 200..299) {
+            return StatsBatchPostResult.Ok(parseBatchOkResponse(body, defaultAccepted = events.size))
+        }
+        val detail = runCatching {
+            SpotikJson.decodeFromString(ApiErrorBody.serializer(), body).error
+        }.getOrNull()
+        val apiException = SpotikApiException(
+            status = status,
+            code = detail?.code ?: "http_$status",
+            message = SpotikLog.redact(detail?.message ?: body.take(500)),
+            retryAfterSeconds = if (status == 429) {
+                SpotikApi.parseRetryAfter(response.headers[HttpHeaders.RetryAfter])
+            } else {
+                null
+            },
+        )
+        if (status == 400) {
+            return StatsBatchPostResult.BadRequest(
+                error = apiException,
+                rejectedEventIds = parseRejectedEventIds(body),
+            )
+        }
+        throw apiException
+    }
+
+    /** `POST /v1/stats/events` (legacy API keeping `StatsEventsBatchResponse` return type). */
+    suspend fun postEvents(
+        serverUrl: String,
+        token: String,
+        events: List<ListeningEvent>,
+    ): StatsEventsBatchResponse {
+        return when (val outcome = postEventsDetailed(serverUrl, token, events)) {
+            is StatsBatchPostResult.Ok -> StatsEventsBatchResponse(
+                accepted = outcome.response.accepted,
+                duplicates = outcome.response.duplicates,
+            )
+            is StatsBatchPostResult.BadRequest -> throw outcome.error
         }
     }
 
@@ -117,5 +189,45 @@ class ListeningStatsApi(
             )
         }
         return response
+    }
+
+    companion object {
+        internal fun parseBatchOkResponse(body: String, defaultAccepted: Int): StatsEventsBatchResult {
+            if (body.isEmpty()) return StatsEventsBatchResult(accepted = defaultAccepted)
+            return runCatching {
+                val obj = SpotikJson.parseToJsonElement(body) as? JsonObject
+                    ?: return@runCatching StatsEventsBatchResult(accepted = defaultAccepted)
+                val accepted = obj["accepted"]?.jsonPrimitive?.intOrNull ?: 0
+                val duplicates = obj["duplicates"]?.jsonPrimitive?.intOrNull ?: 0
+                val rejectedIds = extractRejectedIds(obj)
+                val rejected = obj["rejected"]?.jsonPrimitive?.intOrNull ?: rejectedIds.size
+                StatsEventsBatchResult(
+                    accepted = accepted,
+                    duplicates = duplicates,
+                    rejected = rejected,
+                    rejectedEventIds = rejectedIds,
+                )
+            }.getOrElse {
+                StatsEventsBatchResult(accepted = defaultAccepted)
+            }
+        }
+
+        internal fun parseRejectedEventIds(body: String): List<String> {
+            if (body.isEmpty()) return emptyList()
+            return runCatching {
+                val obj = SpotikJson.parseToJsonElement(body) as? JsonObject ?: return@runCatching emptyList()
+                val direct = extractRejectedIds(obj)
+                if (direct.isNotEmpty()) return@runCatching direct
+                val nested = obj["error"] as? JsonObject ?: return@runCatching emptyList()
+                extractRejectedIds(nested)
+            }.getOrDefault(emptyList())
+        }
+
+        private fun extractRejectedIds(obj: JsonObject): List<String> {
+            val arr = obj["rejected_event_ids"] as? JsonArray ?: return emptyList()
+            return arr.mapNotNull { el ->
+                runCatching { el.jsonPrimitive.content }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            }.distinct()
+        }
     }
 }

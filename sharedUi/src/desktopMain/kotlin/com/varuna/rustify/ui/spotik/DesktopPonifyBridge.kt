@@ -29,8 +29,13 @@ import com.varuna.rustify.spotik.core.HlcClock
 import com.varuna.rustify.spotik.core.ImportInputKind
 import com.varuna.rustify.spotik.core.ImportParseResponse
 import com.varuna.rustify.spotik.core.ImportedTrackDto
+import com.varuna.rustify.spotik.core.FieldClock
+import com.varuna.rustify.spotik.core.ListeningEvent
+import com.varuna.rustify.spotik.core.ListeningEventRejectStore
 import com.varuna.rustify.spotik.core.ListeningStatsApi
 import com.varuna.rustify.spotik.core.ListeningStatsTracker
+import com.varuna.rustify.spotik.core.LocalTrackRow
+import com.varuna.rustify.spotik.core.OutboxRow
 import com.varuna.rustify.spotik.core.PlaylistRow
 import com.varuna.rustify.spotik.core.PonifyAuthApi
 import com.varuna.rustify.spotik.core.PonifyConnectClient
@@ -46,13 +51,18 @@ import com.varuna.rustify.spotik.core.SpotikConfigLoader
 import com.varuna.rustify.spotik.core.SpotikJson
 import com.varuna.rustify.spotik.core.SpotikLog
 import com.varuna.rustify.spotik.core.SpotikPaths
+import com.varuna.rustify.spotik.core.SpotikStore
 import com.varuna.rustify.spotik.core.SpotikSyncRunner
 import com.varuna.rustify.spotik.core.SpotifyImportClient
 import com.varuna.rustify.spotik.core.SqliteSpotikStore
 import com.varuna.rustify.spotik.core.StatsPeriod
 import com.varuna.rustify.spotik.core.StoredOp
 import com.varuna.rustify.spotik.core.TokenStore
+import com.varuna.rustify.spotik.core.Track
+import com.varuna.rustify.spotik.core.TrashRow
 import com.varuna.rustify.spotik.core.UpdatePlaylistRequest
+import com.varuna.rustify.spotik.core.WantedRow
+import com.varuna.rustify.spotik.core.WireOp
 import com.varuna.rustify.spotik.core.YandexImportClient
 import com.varuna.rustify.spotik.core.defaultRuntimePaths
 import com.varuna.rustify.spotik.core.newSpotikHttpClient
@@ -60,6 +70,7 @@ import com.varuna.rustify.spotik.core.registerExternalCredentialSecrets
 import com.varuna.rustify.spotik.core.RuntimeOptions
 import com.varuna.rustify.spotik.core.RuntimePaths
 import com.varuna.rustify.spotik.core.RunOutcome
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -183,6 +194,146 @@ class DesktopPonifyBridge(
     private var connectHeartbeatJob: Job? = null
     private var activeSessionKey: String? = null
     private val connectLock = Any()
+
+    // Long-lived reusable HTTP client and synchronized stats store/tracker per bridge instance.
+    private val sharedHttpClient: HttpClient by lazy { newSpotikHttpClient() }
+    private val statsStoreLock = Any()
+    private val statsStore = SynchronizedStatsStore(dbPath, statsStoreLock)
+    private var cachedStatsApi: Pair<Boolean, ListeningStatsApi>? = null
+    private var cachedStatsTracker: Pair<ListeningStatsApi, ListeningStatsTracker>? = null
+
+    private fun getOrCreateStatsApi(allowInsecure: Boolean): ListeningStatsApi = synchronized(statsStoreLock) {
+        val pair = cachedStatsApi
+        if (pair != null && pair.first == allowInsecure) return pair.second
+        ListeningStatsApi(sharedHttpClient, allowInsecureHttp = allowInsecure).also {
+            cachedStatsApi = allowInsecure to it
+        }
+    }
+
+    private fun getOrCreateStatsTracker(allowInsecure: Boolean): ListeningStatsTracker =
+        synchronized(statsStoreLock) {
+            val api = getOrCreateStatsApi(allowInsecure)
+            val pair = cachedStatsTracker
+            if (pair != null && pair.first === api) return pair.second
+            ListeningStatsTracker(
+                store = statsStore,
+                api = api,
+                serverUrlProvider = { resolveServerUrl() },
+                tokenProvider = { readTokenOrNull() },
+            ).also {
+                cachedStatsTracker = api to it
+            }
+        }
+
+    fun close() {
+        synchronized(statsStoreLock) {
+            statsStore.close()
+            cachedStatsTracker = null
+            cachedStatsApi = null
+        }
+        runCatching { sharedHttpClient.close() }
+    }
+
+    /**
+     * Thread-safe wrapper around a long-lived [SqliteSpotikStore] for stats operations.
+     * Each JDBC call holds [lock] only for the duration of that DB call (never during HTTP I/O),
+     * preventing concurrent Connection access and preventing close-under-flight races.
+     */
+    private class SynchronizedStatsStore(
+        private val dbPath: java.nio.file.Path,
+        private val lock: Any,
+    ) : SpotikStore, ListeningEventRejectStore {
+        private var delegate: SqliteSpotikStore? = null
+
+        private inline fun <T> withDb(block: (SqliteSpotikStore) -> T): T = synchronized(lock) {
+            val existing = delegate
+            val store = if (existing != null && Files.isRegularFile(dbPath)) {
+                existing
+            } else {
+                runCatching { existing?.close() }
+                dbPath.parent?.let { runCatching { Files.createDirectories(it) } }
+                SqliteSpotikStore(dbPath).also { delegate = it }
+            }
+            try {
+                block(store)
+            } catch (e: Throwable) {
+                runCatching { store.close() }
+                if (delegate === store) delegate = null
+                throw e
+            }
+        }
+
+        override fun close() = synchronized(lock) {
+            runCatching { delegate?.close() }
+            delegate = null
+        }
+
+        override val schemaVersion: Int get() = withDb { it.schemaVersion }
+        override var cursor: Long
+            get() = withDb { it.cursor }
+            set(value) = withDb { it.cursor = value }
+        override var initialized: Boolean
+            get() = withDb { it.initialized }
+            set(value) = withDb { it.initialized = value }
+        override val tracks: Map<String, Track> get() = withDb { it.tracks }
+        override fun fieldClocks(): List<FieldClock> = withDb { it.fieldClocks() }
+        override fun replaceState(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long, initialized: Boolean) =
+            withDb { it.replaceState(tracks, clocks, cursor, initialized) }
+
+        override fun getMeta(key: String): String? = withDb { it.getMeta(key) }
+        override fun setMeta(key: String, value: String) = withDb { it.setMeta(key, value) }
+        override fun setMetaBatch(values: Map<String, String>) = withDb { it.setMetaBatch(values) }
+        override fun removeMeta(key: String) = withDb { it.removeMeta(key) }
+        override fun isInitialized(): Boolean = withDb { it.isInitialized() }
+        override fun cursorValue(): Long = withDb { it.cursorValue() }
+        override fun loadTracks(): List<Track> = withDb { it.loadTracks() }
+        override fun loadFieldClocks(): List<FieldClock> = withDb { it.loadFieldClocks() }
+        override fun saveMaterialized(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long, firstSyncCompleted: Boolean) =
+            withDb { it.saveMaterialized(tracks, clocks, cursor, firstSyncCompleted) }
+        override fun saveState(tracks: List<Track>, clocks: List<FieldClock>, cursor: Long) =
+            withDb { it.saveState(tracks, clocks, cursor) }
+        override fun loadLocalTracks(): Map<String, LocalTrackRow> = withDb { it.loadLocalTracks() }
+        override fun upsertLocalTrack(row: LocalTrackRow) = withDb { it.upsertLocalTrack(row) }
+        override fun deleteLocalTrack(relPath: String) = withDb { it.deleteLocalTrack(relPath) }
+        override fun localTrackByTrackId(trackId: String): LocalTrackRow? = withDb { it.localTrackByTrackId(trackId) }
+        override fun enqueueOutbox(op: WireOp, createdAt: String): Boolean = withDb { it.enqueueOutbox(op, createdAt) }
+        override fun pendingOutbox(): List<OutboxRow> = withDb { it.pendingOutbox() }
+        override fun outboxByState(state: String): List<OutboxRow> = withDb { it.outboxByState(state) }
+        override fun allOutbox(): List<OutboxRow> = withDb { it.allOutbox() }
+        override fun pendingOutboxCount(): Int = withDb { it.pendingOutboxCount() }
+        override fun markOutboxAttempt(opIds: List<String>) = withDb { it.markOutboxAttempt(opIds) }
+        override fun markOutboxAcked(opIds: List<String>, nowIso: String) = withDb { it.markOutboxAcked(opIds, nowIso) }
+        override fun markOutboxFailure(opId: String, error: String, state: String) =
+            withDb { it.markOutboxFailure(opId, error, state) }
+        override fun deleteOutboxForTrack(trackId: String, pendingOnly: Boolean) =
+            withDb { it.deleteOutboxForTrack(trackId, pendingOnly) }
+        override fun replaceWanted(rows: List<WantedRow>) = withDb { it.replaceWanted(rows) }
+        override fun loadWanted(): List<WantedRow> = withDb { it.loadWanted() }
+        override fun insertTrash(row: TrashRow) = withDb { it.insertTrash(row) }
+        override fun loadTrash(): List<TrashRow> = withDb { it.loadTrash() }
+        override fun updateTrashState(relPath: String, state: String, restoredAt: String?) =
+            withDb { it.updateTrashState(relPath, state, restoredAt) }
+        override fun deleteTrash(relPath: String) = withDb { it.deleteTrash(relPath) }
+
+        override fun recordListeningEvent(event: ListeningEvent) = withDb { it.recordListeningEvent(event) }
+        override fun pendingListeningEvents(limit: Int): List<ListeningEvent> = withDb { it.pendingListeningEvents(limit) }
+        override fun markListeningEventsSynced(eventIds: List<String>) = withDb { it.markListeningEventsSynced(eventIds) }
+        override fun markListeningEventsRejected(eventIds: List<String>) = withDb { it.markListeningEventsRejected(eventIds) }
+        override fun loadListeningEvents(sinceMs: Long?, untilMs: Long?): List<ListeningEvent> =
+            withDb { it.loadListeningEvents(sinceMs, untilMs) }
+        override fun clearListeningEvents() = withDb { it.clearListeningEvents() }
+        override fun isStatsEnabled(): Boolean = withDb { it.isStatsEnabled() }
+        override fun setStatsEnabled(enabled: Boolean) = withDb { it.setStatsEnabled(enabled) }
+
+        override fun listPlaylists(includeDeleted: Boolean): List<PlaylistRow> = withDb { it.listPlaylists(includeDeleted) }
+        override fun getPlaylist(playlistId: String): PlaylistRow? = withDb { it.getPlaylist(playlistId) }
+        override fun upsertPlaylist(row: PlaylistRow) = withDb { it.upsertPlaylist(row) }
+        override fun markPlaylistDeleted(playlistId: String, updatedAt: String) = withDb { it.markPlaylistDeleted(playlistId, updatedAt) }
+        override fun replacePlaylistsFromServer(rows: List<PlaylistRow>) = withDb { it.replacePlaylistsFromServer(rows) }
+        override fun listPendingPlaylists(): List<PlaylistRow> = withDb { it.listPendingPlaylists() }
+        override fun markPlaylistSynced(playlistId: String, serverUpdatedAt: String?) =
+            withDb { it.markPlaylistSynced(playlistId, serverUpdatedAt) }
+    }
 
     private fun ponifyTrackToFullTrack(t: PonifyTrackInfo): FullTrack? {
         val uri = t.playbackUri?.takeIf { it.isNotBlank() }
@@ -1694,11 +1845,12 @@ class DesktopPonifyBridge(
             return
         }
         val locals = resolveAllLocalTracks()
-        val playable = tracks.mapNotNull { mt ->
-            ponifyPlayableTrack(mt, locals) ?: ponifyTrackToFullTrack(mt)
+        val mapped = tracks.withIndex().mapNotNull { (origIndex, mt) ->
+            val ft = ponifyPlayableTrack(mt, locals) ?: ponifyTrackToFullTrack(mt)
+            ft?.let { origIndex to it }
         }
-        val targetFull = ponifyPlayableTrack(tracks[idx], locals) ?: ponifyTrackToFullTrack(tracks[idx])
-        val startPlayable = targetFull?.let { tf -> playable.indexOfFirst { it.id == tf.id } }?.coerceAtLeast(0) ?: 0
+        val playable = mapped.map { it.second }
+        val startPlayable = mapped.indexOfFirst { it.first == idx }.takeIf { it >= 0 } ?: 0
         if (playable.isNotEmpty()) {
             player.loadPlaylist(playable, startPlayable)
         }
@@ -1715,14 +1867,9 @@ class DesktopPonifyBridge(
             runCatching { Json.parseToJsonElement(raw) }.getOrNull()
         }
         runCatching {
-            val client = newSpotikHttpClient()
-            try {
-                PonifyConnectClient(client, allowInsecureHttp = allowInsecureFor(url))
-                    .sendCommand(url, token, targetDeviceId, type, element)
-                Unit
-            } finally {
-                runCatching { client.close() }
-            }
+            PonifyConnectClient(sharedHttpClient, allowInsecureHttp = allowInsecureFor(url))
+                .sendCommand(url, token, targetDeviceId, type, element)
+            Unit
         }
     }
 
@@ -1735,131 +1882,122 @@ class DesktopPonifyBridge(
     override suspend fun setStatsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
         _statsEnabled.value = enabled
         runCatching {
-            Files.createDirectories(dbPath.parent)
-            SqliteSpotikStore(dbPath).use { store ->
-                store.setStatsEnabled(enabled)
-                _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
-            }
+            statsStore.setStatsEnabled(enabled)
+            _statsPendingCount.value = statsStore.pendingListeningEvents(limit = 500).size
         }
         Unit
     }
 
     override suspend fun recordListeningSegment(segment: PonifyListeningSegment): Boolean = withContext(Dispatchers.IO) {
         if (!_statsEnabled.value) return@withContext false
-        if (!Files.isRegularFile(dbPath)) {
-            runCatching { Files.createDirectories(dbPath.parent) }
-        }
         val url = resolveServerUrl()
-        val token = readTokenOrNull()
-        val client = if (url != null && token != null) newSpotikHttpClient() else null
+        val allowInsecure = url?.let(::allowInsecureFor) ?: false
         try {
-            SqliteSpotikStore(dbPath).use { store ->
-                val tracker = ListeningStatsTracker(
-                    store = store,
-                    api = client?.let { ListeningStatsApi(it, allowInsecureHttp = allowInsecureFor(url.orEmpty())) },
-                    serverUrlProvider = { url },
-                    tokenProvider = { token },
-                )
-                val uniqueEventId = "evt_${System.currentTimeMillis()}_${statsEventSeq.incrementAndGet()}_${segment.trackId.hashCode().toUInt()}"
-                val recorded = tracker.recordSegment(
-                    trackId = segment.trackId,
-                    title = segment.title,
-                    artists = segment.artists,
-                    album = segment.album,
-                    genres = segment.genres,
-                    startedAt = segment.startedAt,
-                    listenedMs = segment.listenedMs,
-                    durationMs = segment.durationMs,
-                    completed = segment.completed,
-                    sourceContext = segment.sourceContext,
-                    eventId = uniqueEventId,
-                )
-                _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
-                recorded
-            }
+            val tracker = getOrCreateStatsTracker(allowInsecure)
+            val uniqueEventId = "evt_${System.currentTimeMillis()}_${statsEventSeq.incrementAndGet()}_${segment.trackId.hashCode().toUInt()}"
+            val recorded = tracker.recordSegment(
+                trackId = segment.trackId,
+                title = segment.title,
+                artists = segment.artists,
+                album = segment.album,
+                genres = segment.genres,
+                startedAt = segment.startedAt,
+                listenedMs = segment.listenedMs,
+                durationMs = segment.durationMs,
+                completed = segment.completed,
+                sourceContext = segment.sourceContext,
+                eventId = uniqueEventId,
+            )
+            _statsPendingCount.value = statsStore.pendingListeningEvents(limit = 500).size
+            recorded
         } catch (e: Exception) {
             log("stats record failed: ${e.message}")
             false
-        } finally {
-            runCatching { client?.close() }
         }
     }
 
     override suspend fun loadStatsSummary(period: PonifyStatsPeriod): PonifyStatsSummary = withContext(Dispatchers.IO) {
-        if (!Files.isRegularFile(dbPath)) return@withContext PonifyStatsSummary(period = period.key)
         val corePeriod = when (period) {
             PonifyStatsPeriod.DAYS_7 -> StatsPeriod.DAYS_7
             PonifyStatsPeriod.DAYS_30 -> StatsPeriod.DAYS_30
             PonifyStatsPeriod.DAYS_365 -> StatsPeriod.DAYS_365
             PonifyStatsPeriod.ALL -> StatsPeriod.ALL
         }
+        val url = resolveServerUrl()
+        val token = readTokenOrNull()
+        val hasServer = !url.isNullOrBlank() && !token.isNullOrBlank()
+        val allowInsecure = url?.let(::allowInsecureFor) ?: false
+        val hasDb = Files.isRegularFile(dbPath)
+        if (!hasDb && !hasServer) return@withContext PonifyStatsSummary(period = period.key)
         runCatching {
-            SqliteSpotikStore(dbPath).use { store ->
-                val tracker = ListeningStatsTracker(store = store)
-                val s = tracker.localSummary(corePeriod)
-                PonifyStatsSummary(
-                    period = s.period,
-                    totalListenedMs = s.totalListenedMs,
-                    totalPlays = s.totalPlays,
-                    topTracks = s.topTracks.map {
-                        PonifyTopTrackStat(it.trackId, it.title, it.artists, it.album, it.plays, it.listenedMs)
-                    },
-                    topArtists = s.topArtists.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
-                    topAlbums = s.topAlbums.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
-                    topGenres = s.topGenres.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
-                    byDevice = s.byDevice.map { PonifyDeviceStats(it.deviceId, it.plays, it.listenedMs) },
-                )
+            val tracker = if (hasDb) getOrCreateStatsTracker(allowInsecure) else null
+            if (hasServer) {
+                if (tracker != null) {
+                    runCatching {
+                        withTimeoutOrNull(4_000L) { tracker.flushPending(url, token) }
+                    }
+                    _statsPendingCount.value = runCatching { statsStore.pendingListeningEvents(limit = 500).size }.getOrDefault(0)
+                }
+                val serverSummary = runCatching {
+                    val api = getOrCreateStatsApi(allowInsecure)
+                    api.fetchServerSummary(url!!, token!!, corePeriod)
+                }.getOrNull()
+                if (serverSummary != null) {
+                    return@runCatching serverSummary.toPonifySummary(fromServer = true)
+                }
             }
-        }.getOrElse { PonifyStatsSummary(period = period.key) }
+            tracker?.localSummary(corePeriod)?.toPonifySummary(fromServer = false)
+                ?: PonifyStatsSummary(period = period.key, fromServer = false)
+        }.onFailure {
+            log("stats summary failed: ${it.message}")
+        }.getOrElse { PonifyStatsSummary(period = period.key, fromServer = false) }
     }
 
     override suspend fun flushStatsNow(): Int = withContext(Dispatchers.IO) {
         if (!Files.isRegularFile(dbPath)) return@withContext 0
         val url = resolveServerUrl() ?: return@withContext 0
         val token = readTokenOrNull() ?: return@withContext 0
-        val client = newSpotikHttpClient()
         try {
-            SqliteSpotikStore(dbPath).use { store ->
-                val tracker = ListeningStatsTracker(
-                    store = store,
-                    api = ListeningStatsApi(client, allowInsecureHttp = allowInsecureFor(url)),
-                    serverUrlProvider = { url },
-                    tokenProvider = { token },
-                )
-                val flushed = tracker.flushPending()
-                _statsPendingCount.value = store.pendingListeningEvents(limit = 500).size
-                flushed
-            }
+            val tracker = getOrCreateStatsTracker(allowInsecureFor(url))
+            val flushed = tracker.flushPending(url, token)
+            _statsPendingCount.value = statsStore.pendingListeningEvents(limit = 500).size
+            flushed
         } catch (e: Exception) {
             log("stats flush failed: ${e.message}")
             0
-        } finally {
-            runCatching { client.close() }
         }
     }
 
     override suspend fun clearStats(includeServer: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
         val url = resolveServerUrl()
         val token = readTokenOrNull()
-        val client = if (includeServer && url != null && token != null) newSpotikHttpClient() else null
+        val allowInsecure = url?.let(::allowInsecureFor) ?: false
         runCatching {
             if (Files.isRegularFile(dbPath)) {
-                SqliteSpotikStore(dbPath).use { store ->
-                    val tracker = ListeningStatsTracker(
-                        store = store,
-                        api = client?.let { ListeningStatsApi(it, allowInsecureHttp = allowInsecureFor(url.orEmpty())) },
-                        serverUrlProvider = { url },
-                        tokenProvider = { token },
-                    )
-                    tracker.clearStats(includeServer = includeServer)
-                    _statsPendingCount.value = 0
-                }
+                val tracker = getOrCreateStatsTracker(allowInsecure)
+                tracker.clearStats(serverUrl = url, token = token, includeServer = includeServer)
+                _statsPendingCount.value = 0
+            } else if (includeServer && !url.isNullOrBlank() && !token.isNullOrBlank()) {
+                getOrCreateStatsApi(allowInsecure).clearServerStats(url, token)
             }
             Unit
-        }.also {
-            runCatching { client?.close() }
         }
     }
+
+    private fun com.varuna.rustify.spotik.core.ListeningStatsSummary.toPonifySummary(fromServer: Boolean): PonifyStatsSummary =
+        PonifyStatsSummary(
+            period = period,
+            totalListenedMs = totalListenedMs,
+            totalPlays = totalPlays,
+            topTracks = topTracks.map {
+                PonifyTopTrackStat(it.trackId, it.title, it.artists, it.album, it.plays, it.listenedMs)
+            },
+            topArtists = topArtists.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+            topAlbums = topAlbums.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+            topGenres = topGenres.map { PonifyTopNameStat(it.name, it.plays, it.listenedMs) },
+            byDevice = byDevice.map { PonifyDeviceStats(it.deviceId, it.plays, it.listenedMs) },
+            fromServer = fromServer,
+        )
 
     // --- Playlists & Import ---
 

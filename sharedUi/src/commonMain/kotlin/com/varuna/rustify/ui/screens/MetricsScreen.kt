@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -48,7 +49,7 @@ private enum class MetricsRange { TODAY, WEEK, MONTH, YEAR, ALL }
 /** Computed by the core (`metrics::stats`) since 4.0; see [ListeningTracker.stats]. */
 private typealias Stats = PlayStats
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigames: () -> Unit, onSmartPlaylists: () -> Unit) {
     val platform = com.varuna.rustify.ui.LocalAppPlatform.current
@@ -178,12 +179,26 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
                 if (pastYears.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pastYears.forEach { year -> androidx.compose.material3.TextButton(onClick = { recapOf = year }) { Text("$year", color = ChartGreen) } }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.OutlinedButton(onClick = onSmartPlaylists, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.smart_playlists), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.OutlinedButton(onClick = onSmartPlaylists) {
+                        Text(
+                            stringResource(Res.string.smart_playlists),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    androidx.compose.material3.OutlinedButton(onClick = onMinigames, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.minigames), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    androidx.compose.material3.OutlinedButton(onClick = onMinigames) {
+                        Text(
+                            stringResource(Res.string.minigames),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -312,7 +327,20 @@ fun MetricsScreen(spotifyRepo: SpotifyRepository, onBack: () -> Unit, onMinigame
             // Month
             item {
                 SectionTitle(stringResource(Res.string.metrics_by_month))
-                val m = listOf("1","2","3","4","5","6","7","8","9","10","11","12")
+                val m = listOf(
+                    stringResource(Res.string.ponify_stats_month_1),
+                    stringResource(Res.string.ponify_stats_month_2),
+                    stringResource(Res.string.ponify_stats_month_3),
+                    stringResource(Res.string.ponify_stats_month_4),
+                    stringResource(Res.string.ponify_stats_month_5),
+                    stringResource(Res.string.ponify_stats_month_6),
+                    stringResource(Res.string.ponify_stats_month_7),
+                    stringResource(Res.string.ponify_stats_month_8),
+                    stringResource(Res.string.ponify_stats_month_9),
+                    stringResource(Res.string.ponify_stats_month_10),
+                    stringResource(Res.string.ponify_stats_month_11),
+                    stringResource(Res.string.ponify_stats_month_12),
+                )
                 MiniBarChart(m.mapIndexed { i, l -> l to stats.playsByMonth[i].toFloat() }, MaterialTheme.colorScheme.tertiary)
                 Spacer(Modifier.height(20.dp))
             }

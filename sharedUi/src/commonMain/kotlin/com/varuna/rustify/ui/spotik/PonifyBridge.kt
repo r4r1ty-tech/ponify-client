@@ -384,6 +384,7 @@ data class PonifyStatsSummary(
     val topAlbums: List<PonifyTopNameStat> = emptyList(),
     val topGenres: List<PonifyTopNameStat> = emptyList(),
     val byDevice: List<PonifyDeviceStats> = emptyList(),
+    val fromServer: Boolean = false,
 )
 
 /**

@@ -1,0 +1,23 @@
+<resources>
+    <string name="ponify_stats_duration_under_min">&lt; 1 min</string>
+    <string name="ponify_stats_duration_min_fmt">%1$d min</string>
+    <string name="ponify_stats_duration_hr_fmt">%1$d h</string>
+    <string name="ponify_stats_duration_hr_min_fmt">%1$d h %2$d min</string>
+    <string name="ponify_stats_source_all_devices">All devices</string>
+    <string name="ponify_stats_source_local">Local</string>
+    <string name="ponify_stats_top_albums">Top albums</string>
+    <string name="ponify_stats_by_device">By device</string>
+    <string name="ponify_stats_total_time">Listening time</string>
+    <string name="ponify_stats_month_1">Jan</string>
+    <string name="ponify_stats_month_2">Feb</string>
+    <string name="ponify_stats_month_3">Mar</string>
+    <string name="ponify_stats_month_4">Apr</string>
+    <string name="ponify_stats_month_5">May</string>
+    <string name="ponify_stats_month_6">Jun</string>
+    <string name="ponify_stats_month_7">Jul</string>
+    <string name="ponify_stats_month_8">Aug</string>
+    <string name="ponify_stats_month_9">Sep</string>
+    <string name="ponify_stats_month_10">Oct</string>
+    <string name="ponify_stats_month_11">Nov</string>
+    <string name="ponify_stats_month_12">Dec</string>
+</resources>
