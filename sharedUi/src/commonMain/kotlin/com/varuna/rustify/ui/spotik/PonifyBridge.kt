@@ -118,6 +118,47 @@ data class PonifyWantedInfo(
     val lastError: String?,
 )
 
+data class PonifyPlaylistInfo(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val coverUrl: String? = null,
+    val sourceType: String? = null,
+    val sourceUrl: String? = null,
+    val trackIds: List<String> = emptyList(),
+    val trackCount: Int = trackIds.size,
+    val presentCount: Int = 0,
+    val updatedAt: String = "",
+    val syncState: String = "synced",
+)
+
+data class PonifyImportTrackPreview(
+    val title: String,
+    val artists: List<String> = emptyList(),
+    val album: String? = null,
+    val durationMs: Long? = null,
+    val isrc: String? = null,
+    val artworkUrl: String? = null,
+    val externalId: String? = null,
+    val externalSource: String? = null,
+    val matchedTrackId: String? = null,
+    val onDevice: Boolean = false,
+)
+
+data class PonifyImportPreview(
+    val source: String,
+    val name: String,
+    val description: String? = null,
+    val coverUrl: String? = null,
+    val sourceUrl: String? = null,
+    val tracks: List<PonifyImportTrackPreview> = emptyList(),
+    val warnings: List<String> = emptyList(),
+) {
+    val matchedCount: Int get() = tracks.count { it.matchedTrackId != null }
+    val newCount: Int get() = tracks.count { it.matchedTrackId == null }
+    val onDeviceCount: Int get() = tracks.count { it.onDevice }
+}
+
 data class PonifySyncStatus(
     val configured: Boolean = false,
     val serverUrl: String = "",
@@ -135,6 +176,10 @@ data class PonifySyncStatus(
     val wanted: List<PonifyWantedInfo> = emptyList(),
     val playlistsDir: String = "",
     val m3uFiles: List<String> = emptyList(),
+    val accountUserId: String = "",
+    val accountDisplayName: String = "",
+    val accountRole: String = "",
+    val playlists: List<PonifyPlaylistInfo> = emptyList(),
 )
 
 /** Result of a connection test; [ok] controls the UI tone without parsing localized text. */
@@ -439,6 +484,9 @@ interface PonifyBridge {
     val unifiedPushStatus: StateFlow<PonifyPushStatus>
         get() = EmptyPonifyBridge.unifiedPushStatus
 
+    val connectAuthError: StateFlow<String?>
+        get() = EmptyPonifyBridge.connectAuthError
+
     fun startConnectSession(playerController: PlayerController) {}
     fun stopConnectSession() {}
     /** Updates the cached local library snapshot so Connect resolves tracks outside the active queue. */
@@ -475,6 +523,41 @@ interface PonifyBridge {
     suspend fun flushStatsNow(): Int = 0
     suspend fun clearStats(includeServer: Boolean = false): Result<Unit> = Result.success(Unit)
 
+    // --- Playlists & Import ---
+    suspend fun parsePlaylistImport(
+        input: String,
+        sourceHint: String? = null,
+    ): Result<PonifyImportPreview> = Result.failure(UnsupportedOperationException("import unavailable"))
+
+    suspend fun commitPlaylistImport(
+        preview: PonifyImportPreview,
+        playlistName: String,
+        downloadAfterImport: Boolean = false,
+    ): Result<PonifyPlaylistInfo> = Result.failure(UnsupportedOperationException("import unavailable"))
+
+    suspend fun createPlaylist(
+        name: String,
+        trackIds: List<String> = emptyList(),
+    ): Result<PonifyPlaylistInfo> = Result.failure(UnsupportedOperationException("playlists unavailable"))
+
+    suspend fun renamePlaylist(playlistId: String, name: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("playlists unavailable"))
+
+    suspend fun deletePlaylist(playlistId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("playlists unavailable"))
+
+    suspend fun addTrackToPlaylist(playlistId: String, trackId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("playlists unavailable"))
+
+    suspend fun removeTrackFromPlaylist(playlistId: String, trackId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("playlists unavailable"))
+
+    suspend fun downloadPlaylist(
+        playlistId: String,
+        writeM3u: Boolean = true,
+        quality: PonifyDownloadQuality = PonifyDownloadQuality.BEST_AVAILABLE,
+    ): PonifyMessage = PonifyMessage(PonifyMessageCode.BRIDGE_UNAVAILABLE)
+
     // --- Platform hooks ---
     fun openExternalUrl(url: String): Boolean = false
 }
@@ -494,6 +577,8 @@ object EmptyPonifyBridge : PonifyBridge {
         MutableStateFlow(null)
     override val unifiedPushStatus: StateFlow<PonifyPushStatus> =
         MutableStateFlow(PonifyPushStatus.UNAVAILABLE)
+    override val connectAuthError: StateFlow<String?> =
+        MutableStateFlow(null)
     override val statsEnabled: StateFlow<Boolean> =
         MutableStateFlow(false)
     override val statsPendingCount: StateFlow<Int> =

@@ -91,6 +91,17 @@ data class RevokeDeviceResponse(
     @SerialName("device_id") val deviceId: String,
 )
 
+@Serializable
+data class AuthMeResponse(
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    val role: String = "",
+    @SerialName("telegram_username") val telegramUsername: String? = null,
+    @SerialName("device_id") val deviceId: String = "",
+    @SerialName("device_name") val deviceName: String = "",
+    val platform: String = "",
+)
+
 /**
  * Ktor client for `/v1/auth/...` endpoints (`server/internal/api/auth.go`).
  *
@@ -192,6 +203,14 @@ class PonifyAuthApi(
         parse(execute {
             val encodedId = deviceId.encodeURLPathPart()
             client.post("$root/v1/auth/devices/$encodedId/revoke") {
+                authenticated(token)
+            }
+        })
+
+    /** `GET /v1/auth/me` (requires Bearer token). */
+    suspend fun me(token: String? = null): AuthMeResponse =
+        parse(execute {
+            client.get("$root/v1/auth/me") {
                 authenticated(token)
             }
         })

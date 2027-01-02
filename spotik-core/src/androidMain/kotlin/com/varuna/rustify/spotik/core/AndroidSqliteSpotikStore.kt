@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Android SQLite implementation of [SpotikStore] built directly on [SQLiteOpenHelper] (no Room/KSP).
- * Schema v1..v4 matches Desktop `SqliteSpotikStore` identically. Tokens are never stored here.
+ * Schema v1..v5 matches Desktop `SqliteSpotikStore` identically. Tokens are never stored here.
  */
 class AndroidSqliteSpotikStore(
     context: Context,
@@ -499,6 +499,159 @@ class AndroidSqliteSpotikStore(
         transaction { it.delete("listening_events", null, null) }
     }
 
+    // --- Schema v5: playlists ---
+
+    private fun loadPlaylistTracksUnsafe(database: SQLiteDatabase, playlistId: String): List<String> {
+        val ids = ArrayList<String>()
+        database.rawQuery(
+            "SELECT track_id FROM playlist_tracks WHERE playlist_id=? ORDER BY position ASC",
+            arrayOf(playlistId),
+        ).use { c ->
+            while (c.moveToNext()) ids += c.getString(0)
+        }
+        return ids
+    }
+
+    private fun upsertPlaylistUnsafe(database: SQLiteDatabase, row: PlaylistRow) {
+        database.execSQL(
+            """INSERT INTO playlists(
+                playlist_id, name, description, cover_url, source_type, source_url,
+                updated_at, updated_by, deleted, sync_state
+            ) VALUES(?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(playlist_id) DO UPDATE SET
+                name=excluded.name, description=excluded.description, cover_url=excluded.cover_url,
+                source_type=excluded.source_type, source_url=excluded.source_url,
+                updated_at=excluded.updated_at, updated_by=excluded.updated_by,
+                deleted=excluded.deleted, sync_state=excluded.sync_state""",
+            arrayOf<Any?>(
+                row.playlistId,
+                row.name,
+                row.description,
+                row.coverUrl,
+                row.sourceType,
+                row.sourceUrl,
+                row.updatedAt,
+                row.updatedBy,
+                if (row.deleted) 1 else 0,
+                row.syncState,
+            ),
+        )
+        database.delete("playlist_tracks", "playlist_id=?", arrayOf(row.playlistId))
+        row.trackIds.forEachIndexed { idx, trackId ->
+            val cv = ContentValues(3).apply {
+                put("playlist_id", row.playlistId)
+                put("position", idx)
+                put("track_id", trackId)
+            }
+            database.insertOrThrow("playlist_tracks", null, cv)
+        }
+    }
+
+    override fun listPlaylists(includeDeleted: Boolean): List<PlaylistRow> {
+        val sql = if (includeDeleted) {
+            "SELECT playlist_id,name,description,cover_url,source_type,source_url,updated_at,updated_by,deleted,sync_state FROM playlists ORDER BY lower(name), playlist_id"
+        } else {
+            "SELECT playlist_id,name,description,cover_url,source_type,source_url,updated_at,updated_by,deleted,sync_state FROM playlists WHERE deleted=0 ORDER BY lower(name), playlist_id"
+        }
+        val rows = ArrayList<PlaylistRow>()
+        val database = db
+        database.rawQuery(sql, null).use { c ->
+            while (c.moveToNext()) rows += readPlaylistRow(c)
+        }
+        return rows.map { it.copy(trackIds = loadPlaylistTracksUnsafe(database, it.playlistId)) }
+    }
+
+    override fun getPlaylist(playlistId: String): PlaylistRow? {
+        val database = db
+        val row = database.rawQuery(
+            "SELECT playlist_id,name,description,cover_url,source_type,source_url,updated_at,updated_by,deleted,sync_state FROM playlists WHERE playlist_id=?",
+            arrayOf(playlistId),
+        ).use { c ->
+            if (c.moveToFirst()) readPlaylistRow(c) else null
+        } ?: return null
+        return row.copy(trackIds = loadPlaylistTracksUnsafe(database, playlistId))
+    }
+
+    override fun upsertPlaylist(row: PlaylistRow) {
+        transaction { database -> upsertPlaylistUnsafe(database, row) }
+    }
+
+    override fun markPlaylistDeleted(playlistId: String, updatedAt: String) {
+        transaction { database ->
+            val cv = ContentValues(3).apply {
+                put("deleted", 1)
+                put("updated_at", updatedAt)
+                put("sync_state", PlaylistRow.SYNC_STATE_PENDING_DELETE)
+            }
+            database.update("playlists", cv, "playlist_id=?", arrayOf(playlistId))
+        }
+    }
+
+    override fun replacePlaylistsFromServer(rows: List<PlaylistRow>) {
+        transaction { database ->
+            val pendingIds = HashSet<String>()
+            database.rawQuery(
+                "SELECT playlist_id FROM playlists WHERE sync_state<>?",
+                arrayOf(PlaylistRow.SYNC_STATE_SYNCED),
+            ).use { c ->
+                while (c.moveToNext()) pendingIds += c.getString(0)
+            }
+            val serverIds = rows.mapTo(HashSet()) { it.playlistId }
+            val existingSyncedIds = ArrayList<String>()
+            database.rawQuery(
+                "SELECT playlist_id FROM playlists WHERE sync_state=?",
+                arrayOf(PlaylistRow.SYNC_STATE_SYNCED),
+            ).use { c ->
+                while (c.moveToNext()) existingSyncedIds += c.getString(0)
+            }
+            for (id in existingSyncedIds) {
+                if (id !in serverIds) {
+                    database.delete("playlists", "playlist_id=?", arrayOf(id))
+                }
+            }
+            for (row in rows) {
+                if (row.playlistId in pendingIds) continue
+                upsertPlaylistUnsafe(database, row.copy(syncState = PlaylistRow.SYNC_STATE_SYNCED))
+            }
+        }
+    }
+
+    override fun listPendingPlaylists(): List<PlaylistRow> {
+        val rows = ArrayList<PlaylistRow>()
+        val database = db
+        database.rawQuery(
+            "SELECT playlist_id,name,description,cover_url,source_type,source_url,updated_at,updated_by,deleted,sync_state FROM playlists WHERE sync_state<>? ORDER BY updated_at, playlist_id",
+            arrayOf(PlaylistRow.SYNC_STATE_SYNCED),
+        ).use { c ->
+            while (c.moveToNext()) rows += readPlaylistRow(c)
+        }
+        return rows.map { it.copy(trackIds = loadPlaylistTracksUnsafe(database, it.playlistId)) }
+    }
+
+    override fun markPlaylistSynced(playlistId: String, serverUpdatedAt: String?) {
+        transaction { database ->
+            val cv = ContentValues(2).apply {
+                put("sync_state", PlaylistRow.SYNC_STATE_SYNCED)
+                if (serverUpdatedAt != null) put("updated_at", serverUpdatedAt)
+            }
+            database.update("playlists", cv, "playlist_id=?", arrayOf(playlistId))
+        }
+    }
+
+    private fun readPlaylistRow(c: Cursor): PlaylistRow = PlaylistRow(
+        playlistId = c.getString(0),
+        name = c.getString(1),
+        description = c.getStringOrNull(2),
+        coverUrl = c.getStringOrNull(3),
+        sourceType = c.getStringOrNull(4),
+        sourceUrl = c.getStringOrNull(5),
+        trackIds = emptyList(),
+        updatedAt = c.getString(6),
+        updatedBy = c.getString(7),
+        deleted = c.getInt(8) != 0,
+        syncState = c.getString(9),
+    )
+
     override fun close() {
         helper.close()
     }
@@ -604,6 +757,18 @@ class AndroidSqliteSpotikStore(
                 completed INTEGER NOT NULL DEFAULT 0, source_context TEXT,
                 synced INTEGER NOT NULL DEFAULT 0
             )""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS playlists (
+                playlist_id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                description TEXT, cover_url TEXT,
+                source_type TEXT, source_url TEXT,
+                updated_at TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '',
+                deleted INTEGER NOT NULL DEFAULT 0, sync_state TEXT NOT NULL DEFAULT 'synced'
+            )""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS playlist_tracks (
+                playlist_id TEXT NOT NULL, position INTEGER NOT NULL, track_id TEXT NOT NULL,
+                PRIMARY KEY(playlist_id, position),
+                FOREIGN KEY(playlist_id) REFERENCES playlists(playlist_id) ON DELETE CASCADE
+            )""")
 
             ensureColumn(db, "local_tracks", "state", "TEXT NOT NULL DEFAULT 'present'")
             ensureColumn(db, "local_tracks", "missing_scans", "INTEGER NOT NULL DEFAULT 0")
@@ -621,6 +786,7 @@ class AndroidSqliteSpotikStore(
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_trash_track ON trash_index(track_id)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_listening_events_synced ON listening_events(synced)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_listening_events_started_at ON listening_events(started_at)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track ON playlist_tracks(track_id)")
             db.execSQL(
                 "INSERT OR IGNORE INTO sync_state(key,value) VALUES(?,?)",
                 arrayOf(SpotikStore.META_STATS_ENABLED, "true"),

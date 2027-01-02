@@ -55,10 +55,15 @@ object PonifyUnifiedPushManager {
                 instance = DEFAULT_INSTANCE,
                 messageForDistributor = REGISTRATION_MESSAGE,
             )
-            _unifiedPushStatus.value = if (PonifyRuntime.accountStore(app).pushEndpoint != null) {
-                PonifyPushStatus.REGISTERED
+            val account = PonifyRuntime.accountStore(app)
+            val savedEndpoint = account.pushEndpoint
+            if (savedEndpoint != null) {
+                _unifiedPushStatus.value = PonifyPushStatus.REGISTERED
+                if (account.serverUrl.isNotBlank() && account.hasToken()) {
+                    scope.launch { syncSavedEndpointToServer(app, savedEndpoint) }
+                }
             } else {
-                PonifyPushStatus.IDLE
+                _unifiedPushStatus.value = PonifyPushStatus.IDLE
             }
             Log.i(TAG, "UnifiedPush registration requested distributor=$chosen")
             chosen

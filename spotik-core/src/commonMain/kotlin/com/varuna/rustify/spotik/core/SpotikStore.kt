@@ -49,9 +49,30 @@ data class TrashRow(
     val restoredAt: String? = null,
 )
 
+/** Schema v5 playlist row persisted in `playlists` + `playlist_tracks`. */
+data class PlaylistRow(
+    val playlistId: String,
+    val name: String,
+    val description: String? = null,
+    val coverUrl: String? = null,
+    val sourceType: String? = null,
+    val sourceUrl: String? = null,
+    val trackIds: List<String> = emptyList(),
+    val updatedAt: String = "",
+    val updatedBy: String = "",
+    val deleted: Boolean = false,
+    val syncState: String = SYNC_STATE_SYNCED,
+) {
+    companion object {
+        const val SYNC_STATE_SYNCED = "synced"
+        const val SYNC_STATE_PENDING_UPSERT = "pending_upsert"
+        const val SYNC_STATE_PENDING_DELETE = "pending_delete"
+    }
+}
+
 /**
  * Shared persistent store contract implemented by Desktop (`SqliteSpotikStore`) and Android
- * (`AndroidSqliteSpotikStore`). Schema v1..v4 stays identical across both platforms.
+ * (`AndroidSqliteSpotikStore`). Schema v1..v5 stays identical across both platforms.
  * Tokens are never persisted in this store.
  */
 interface SpotikStore : SyncStateStore, AutoCloseable {
@@ -108,8 +129,17 @@ interface SpotikStore : SyncStateStore, AutoCloseable {
     fun isStatsEnabled(): Boolean = getMeta(META_STATS_ENABLED)?.let { it != "false" && it != "0" } ?: true
     fun setStatsEnabled(enabled: Boolean) = setMeta(META_STATS_ENABLED, if (enabled) "true" else "false")
 
+    // Schema v5: offline-first playlists.
+    fun listPlaylists(includeDeleted: Boolean = false): List<PlaylistRow>
+    fun getPlaylist(playlistId: String): PlaylistRow?
+    fun upsertPlaylist(row: PlaylistRow)
+    fun markPlaylistDeleted(playlistId: String, updatedAt: String)
+    fun replacePlaylistsFromServer(rows: List<PlaylistRow>)
+    fun listPendingPlaylists(): List<PlaylistRow>
+    fun markPlaylistSynced(playlistId: String, serverUpdatedAt: String? = null)
+
     companion object {
-        const val CURRENT_SCHEMA_VERSION: Int = 4
+        const val CURRENT_SCHEMA_VERSION: Int = 5
         const val META_SCHEMA_VERSION: String = "schema_version"
         const val META_STATS_ENABLED: String = "stats_enabled"
     }

@@ -46,18 +46,18 @@ class StoreL3Test {
             assertEquals("wal", store.pragmaValue("journal_mode")!!.lowercase())
             assertEquals("5000", store.pragmaValue("busy_timeout"))
             assertEquals(SqliteSpotikStore.CURRENT_SCHEMA_VERSION, store.schemaVersion)
-            assertEquals("4", store.getMeta("schema_version"))
+            assertEquals("5", store.getMeta("schema_version"))
             assertFalse(store.initialized)
             assertEquals(0L, store.cursor)
         }
         val tables = tableNames(db)
-        assertTrue(tables.containsAll(setOf("local_tracks", "outbox_ops", "sync_state", "tracks", "field_clocks", "wanted", "trash_index")), "tables=$tables")
+        assertTrue(tables.containsAll(setOf("local_tracks", "outbox_ops", "sync_state", "tracks", "field_clocks", "wanted", "trash_index", "listening_events", "playlists", "playlist_tracks")), "tables=$tables")
         val cols = columns(db, "local_tracks")
         assertTrue(cols.containsAll(setOf("rel_path", "track_id", "abs_path", "size_bytes", "mtime_ms", "sha256", "format", "duration_ms", "isrc", "updated_at", "state", "missing_scans", "missing_since")))
         assertTrue(columns(db, "tracks").contains("lyrics"), "tracks.lyrics missing")
         assertTrue(columns(db, "tracks").contains("synced_lyrics"), "tracks.synced_lyrics missing")
         // Reopening an already migrated DB is idempotent.
-        SqliteSpotikStore(db).use { store -> assertEquals(4, store.schemaVersion) }
+        SqliteSpotikStore(db).use { store -> assertEquals(5, store.schemaVersion) }
     }
 
     @Test
@@ -73,7 +73,7 @@ class StoreL3Test {
             }
         }
         SqliteSpotikStore(db).use { store ->
-            assertEquals(4, store.schemaVersion)
+            assertEquals(5, store.schemaVersion)
             store.upsertLocalTrack(LocalTrackRow("a.flac", "trk_A", "/lib/a.flac", 1, 2, "00", "flac", 3, null, "2026-01-01T00:00:00.000Z"))
             assertEquals("present", store.loadLocalTracks().getValue("a.flac").state)
         }
@@ -81,9 +81,9 @@ class StoreL3Test {
         assertTrue(cols.containsAll(setOf("state", "missing_scans", "missing_since")))
         val outboxCols = columns(db, "outbox_ops")
         assertTrue(outboxCols.containsAll(setOf("state", "attempts", "last_error")))
-        assertTrue(tableNames(db).containsAll(setOf("tracks", "field_clocks", "wanted", "trash_index")))
+        assertTrue(tableNames(db).containsAll(setOf("tracks", "field_clocks", "wanted", "trash_index", "playlists", "playlist_tracks")))
         SqliteSpotikStore(db).use { store -> store.upsertLocalTrack(LocalTrackRow("b.flac", "trk_B", "/lib/b.flac", 1, 2, null, "flac", null, null, "2026-01-01T00:00:00.000Z")) }
-        assertEquals(4, SqliteSpotikStore(db).use { it.schemaVersion })
+        assertEquals(5, SqliteSpotikStore(db).use { it.schemaVersion })
     }
 
     @Test
@@ -215,7 +215,7 @@ class StoreL3Test {
             }
         }
         SqliteSpotikStore(db).use { store ->
-            assertEquals(4, store.schemaVersion)
+            assertEquals(5, store.schemaVersion)
             assertTrue(columns(db, "tracks").contains("lyrics"))
             val old = store.loadTracks().single()
             assertEquals("Old", old.title)
@@ -239,7 +239,7 @@ class StoreL3Test {
         }
         // Повторное открытие идемпотентно.
         SqliteSpotikStore(db).use { store ->
-            assertEquals(4, store.schemaVersion)
+            assertEquals(5, store.schemaVersion)
             assertEquals("Строка 1\nСтрока 2", store.loadTracks().single().lyrics)
             assertEquals("[00:01.00]Строка 1\n[00:02.00]Строка 2", store.loadTracks().single().syncedLyrics)
         }

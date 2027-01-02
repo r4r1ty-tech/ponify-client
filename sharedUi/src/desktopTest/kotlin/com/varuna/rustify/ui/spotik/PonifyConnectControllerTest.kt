@@ -266,4 +266,86 @@ class PonifyConnectControllerTest {
         assertEquals("Remote Missing", prompt.title)
         assertEquals("Phone", prompt.deviceName)
     }
+
+    @Test
+    fun resolveManifestTrackIdAndFallbackMatchWorkCorrectly() {
+        val manifest = listOf(
+            manifestTrack("trk_100", "Track One (Remastered 2021)", onDevice = true, artist = "Daft Punk").copy(
+                localPath = "/music/daft/one.flac",
+                playbackUri = "file:///music/daft/one.flac",
+            ),
+            manifestTrack("trk_200", "Second Song", onDevice = true, artist = "Кино").copy(
+                localPath = "/music/kino/second.flac",
+                playbackUri = "file:///music/kino/second.flac",
+            ),
+        )
+        // 1) Already trk_*
+        assertEquals("trk_direct", PonifyConnectController.resolveManifestTrackId(fullTrack("trk_direct", "X"), manifest))
+        // 2) local:<playbackUri>
+        assertEquals(
+            "trk_100",
+            PonifyConnectController.resolveManifestTrackId(
+                fullTrack("local:file:///music/daft/one.flac", "Something Else"),
+                manifest,
+            ),
+        )
+        // 2b) local:<localPath>
+        assertEquals(
+            "trk_200",
+            PonifyConnectController.resolveManifestTrackId(
+                fullTrack("local:/music/kino/second.flac", "Other"),
+                manifest,
+            ),
+        )
+        // 3) Normalized title + primary artist
+        assertEquals(
+            "trk_100",
+            PonifyConnectController.resolveManifestTrackId(
+                fullTrack("local:unknown.mp3", "Track One (feat. Someone)", "Daft Punk"),
+                manifest,
+            ),
+        )
+        // 4) Fallback to original id
+        assertEquals(
+            "unknown_id",
+            PonifyConnectController.resolveManifestTrackId(
+                fullTrack("unknown_id", "No Match At All", "Unknown"),
+                manifest,
+            ),
+        )
+
+        // Fallback resolveLocalPlayable via PonifyConnectPlaybackState title+artists
+        val locals = listOf(fullTrack("local:file:///music/daft/one.flac", "Track One", "Daft Punk"))
+        val controller = PonifyConnectController(
+            localDeviceName = { "Linux PC" },
+            localDeviceId = { "lnx_12345678" },
+            manifestTracksProvider = { manifest },
+            localTracksProvider = { locals },
+            onReportTrackMissing = { _, _, _ -> },
+            onMissingPrompt = { },
+        )
+        val found = controller.resolveLocalPlayable(
+            trackId = "trk_nonexistent",
+            fallbackState = PonifyConnectPlaybackState(
+                trackId = "trk_nonexistent",
+                title = "Track One",
+                artists = listOf("Daft Punk"),
+            ),
+        )
+        assertNotNull(found)
+        assertEquals("local:file:///music/daft/one.flac", found.id)
+    }
+
+    @Test
+    fun deviceIdentityFormatsNameAndPersistsId() {
+        assertEquals("Samsung SM-S928B", formatPonifyDeviceName("Samsung", "SM-S928B", "Android"))
+        assertEquals("Google Pixel 9", formatPonifyDeviceName("Google", "Google Pixel 9", "Android"))
+        assertEquals("Android", formatPonifyDeviceName("", "", "Android"))
+
+        val store = HashMap<String, String>()
+        val first = resolveOrPersistDeviceId("lnx", { store[it] }, { k, v -> store[k] = v }, { "ab12cd34" })
+        val second = resolveOrPersistDeviceId("lnx", { store[it] }, { k, v -> store[k] = v }, { "ffffffff" })
+        assertEquals("lnx_ab12cd34", first)
+        assertEquals("lnx_ab12cd34", second)
+    }
 }

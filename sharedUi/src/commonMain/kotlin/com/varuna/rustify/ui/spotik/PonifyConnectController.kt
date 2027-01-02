@@ -64,20 +64,133 @@ class PonifyConnectController(
     private val onMissingPrompt: (PonifyMissingTrackPrompt) -> Unit,
 ) {
     /** Finds a locally playable [FullTrack] for [trackId] if it is present on this device. */
-    fun resolveLocalPlayable(trackId: String): FullTrack? {
-        if (trackId.isBlank()) return null
+    fun resolveLocalPlayable(
+        trackId: String,
+        fallbackState: PonifyConnectPlaybackState? = null,
+    ): FullTrack? {
         val manifest = manifestTracksProvider()
         val locals = localTracksProvider()
-        val manifestMatch = manifest.firstOrNull {
-            it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
-                it.id.equals("trk_$trackId", ignoreCase = true)
+        if (trackId.isNotBlank()) {
+            val manifestMatch = manifest.firstOrNull {
+                it.id == trackId || it.isrc?.equals(trackId, ignoreCase = true) == true ||
+                    it.id.equals("trk_$trackId", ignoreCase = true)
+            }
+            if (manifestMatch != null) {
+                return if (!manifestMatch.onDevice) null else findLocalForManifest(manifestMatch, locals)
+            }
+            val directLocal = locals.firstOrNull {
+                it.id == trackId || it.id?.equals("trk_$trackId", ignoreCase = true) == true
+            }
+            if (directLocal != null) return directLocal
         }
-        if (manifestMatch != null) {
-            if (!manifestMatch.onDevice) return null
-            return localFor(manifestMatch, locals)
+        if (fallbackState != null) {
+            val fbTitle = normalizeText(fallbackState.title.orEmpty())
+            val fbArtist = fallbackState.artists.firstOrNull()?.let(::normalizeText).orEmpty()
+            if (fbTitle.isNotEmpty()) {
+                val manifestByMeta = manifest.firstOrNull { m ->
+                    normalizeText(m.title) == fbTitle &&
+                        (fbArtist.isEmpty() || m.artists.any { a ->
+                            val na = normalizeText(a)
+                            na == fbArtist || na.contains(fbArtist) || fbArtist.contains(na)
+                        })
+                }
+                if (manifestByMeta != null) {
+                    return if (!manifestByMeta.onDevice) null else findLocalForManifest(manifestByMeta, locals)
+                }
+                return locals.firstOrNull { t ->
+                    normalizeText(t.name) == fbTitle &&
+                        (fbArtist.isEmpty() || t.artists.any { a ->
+                            val na = normalizeText(a.name)
+                            na == fbArtist || na.contains(fbArtist) || fbArtist.contains(na)
+                        })
+                }
+            }
         }
-        return locals.firstOrNull {
-            it.id == trackId || it.id?.equals("trk_$trackId", ignoreCase = true) == true
+        return null
+    }
+
+    private fun findLocalForManifest(manifestTrack: PonifyTrackInfo, locals: List<FullTrack>): FullTrack? {
+        localFor(manifestTrack, locals)?.let { return it }
+        val uri = manifestTrack.playbackUri?.trim().orEmpty()
+        val path = manifestTrack.localPath?.trim().orEmpty()
+        if (uri.isNotEmpty() || path.isNotEmpty()) {
+            locals.firstOrNull { local ->
+                val raw = local.id?.removePrefix("local:")?.trim().orEmpty()
+                val rawNoScheme = raw.removePrefix("file://")
+                (uri.isNotEmpty() && (raw == uri || rawNoScheme == uri.removePrefix("file://"))) ||
+                    (path.isNotEmpty() && (raw == path || rawNoScheme == path))
+            }?.let { return it }
+        }
+        val mTitle = normalizeText(manifestTrack.title)
+        val mArtist = manifestTrack.artists.firstOrNull()?.let(::normalizeText).orEmpty()
+        if (mTitle.isNotEmpty()) {
+            return locals.firstOrNull { local ->
+                normalizeText(local.name) == mTitle &&
+                    (mArtist.isEmpty() || local.artists.any { a ->
+                        val na = normalizeText(a.name)
+                        na == mArtist || na.contains(mArtist) || mArtist.contains(na)
+                    })
+            }
+        }
+        return null
+    }
+
+    /** Resolves a local/queue [FullTrack] to its canonical manifest `trk_...` ID. */
+    fun resolveManifestTrackId(track: FullTrack): String? =
+        Companion.resolveManifestTrackId(track, manifestTracksProvider())
+
+    companion object {
+        private val parenNoiseRegex = Regex("""[\(\[](?:[^\]\)]*\b(?:feat\.?|ft\.?|with|remaster(?:ed)?|deluxe|radio edit|explicit|clean)\b[^\]\)]*)[\)\]]""", RegexOption.IGNORE_CASE)
+        private val nonWordRegex = Regex("""[^\p{L}\p{N}]+""")
+        private val multiSpaceRegex = Regex("""\s+""")
+
+        internal fun normalizeText(raw: String): String =
+            raw.lowercase()
+                .replace(parenNoiseRegex, " ")
+                .replace(nonWordRegex, " ")
+                .replace(multiSpaceRegex, " ")
+                .trim()
+
+        /**
+         * Resolves a [FullTrack] to its manifest track ID (`trk_...`):
+         * 1. If `track.id` already starts with `trk_` → return it.
+         * 2. Compare `track.id` (with optional `"local:"` prefix stripped) against
+         *    `manifestTrack.playbackUri` / `manifestTrack.localPath`.
+         * 3. Match by normalized `title` + first artist.
+         * 4. Otherwise fall back to `track.id`.
+         */
+        fun resolveManifestTrackId(
+            track: FullTrack,
+            manifestTracks: List<PonifyTrackInfo>,
+        ): String? {
+            val rawId = track.id?.trim()?.takeIf { it.isNotEmpty() }
+            if (rawId != null && rawId.startsWith("trk_")) return rawId
+
+            if (rawId != null) {
+                val stripped = rawId.removePrefix("local:").trim()
+                val strippedNoScheme = stripped.removePrefix("file://")
+                val byPath = manifestTracks.firstOrNull { m ->
+                    val uri = m.playbackUri?.trim().orEmpty()
+                    val path = m.localPath?.trim().orEmpty()
+                    (uri.isNotEmpty() && (uri == stripped || uri == rawId || uri.removePrefix("file://") == strippedNoScheme)) ||
+                        (path.isNotEmpty() && (path == stripped || path == strippedNoScheme))
+                }
+                if (byPath != null) return byPath.id
+            }
+
+            val normTitle = normalizeText(track.name)
+            val normArtist = track.artists.firstOrNull()?.name?.let(::normalizeText).orEmpty()
+            if (normTitle.isNotEmpty()) {
+                val byMeta = manifestTracks.firstOrNull { m ->
+                    normalizeText(m.title) == normTitle &&
+                        (normArtist.isEmpty() || m.artists.firstOrNull()?.let(::normalizeText)?.let { ma ->
+                            ma == normArtist || ma.contains(normArtist) || normArtist.contains(ma)
+                        } == true)
+                }
+                if (byMeta != null) return byMeta.id
+            }
+
+            return rawId
         }
     }
 

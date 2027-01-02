@@ -36,14 +36,14 @@ class ListeningStatsTest {
             }
         }
         SqliteSpotikStore(db).use { store ->
-            assertEquals(4, store.schemaVersion)
+            assertEquals(5, store.schemaVersion)
             assertTrue(store.isStatsEnabled())
             assertEquals("true", store.getMeta(SpotikStore.META_STATS_ENABLED))
             store.setStatsEnabled(false)
             assertFalse(store.isStatsEnabled())
         }
         SqliteSpotikStore(db).use { store ->
-            assertEquals(4, store.schemaVersion)
+            assertEquals(5, store.schemaVersion)
             assertFalse(store.isStatsEnabled())
         }
     }
